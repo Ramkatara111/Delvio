@@ -118,6 +118,7 @@ Records important choices: what was decided, what else was considered, and why. 
 - **Decision:** If needed, install Python 3.12 alongside 3.14 and use it for this project's virtual environment. Tell the user before installing.
 - **Reasons:** Keeps the chosen stack; does not affect the user's existing Python.
 - **Consequences:** Only triggered if a real incompatibility is found in Phase 0 (would also be logged in `CHALLENGES.md`).
+- **Update (2026-12-17):** Tested — Python 3.14.5 works with chromadb 1.5.9, sentence-transformers 6.3.0 and torch 2.16.0+cpu. Fallback not needed; we stay on 3.14.
 
 ## D-012: Default research size
 - **Date:** 2026-12-17
@@ -145,6 +146,15 @@ Records important choices: what was decided, what else was considered, and why. 
 - **Decision:** Maintain `EXPLAIN.md`, updated after every task.
 - **Reasons:** Chat history is hard to revisit; a single document can be read in order like a course.
 - **Consequences:** Every task's workflow includes updating `EXPLAIN.md`.
+
+## D-015: Install the CPU-only build of PyTorch
+- **Date:** 2026-12-17
+- **Status:** Decided
+- **Context:** sentence-transformers needs PyTorch. PyTorch has GPU (CUDA) builds, which are much larger, and CPU-only builds. The laptop has no NVIDIA GPU.
+- **Options considered:** default PyTorch install; CPU-only build from PyTorch's CPU package index.
+- **Decision:** Install `torch` from `https://download.pytorch.org/whl/cpu`.
+- **Reasons:** A GPU build would be a large download with no benefit on this laptop.
+- **Consequences:** The setup instructions and dependency file must point `torch` at the CPU index. Embedding runs on the CPU, which the test showed is fast enough (4 sentences in 0.04 s).
 
 ---
 

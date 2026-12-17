@@ -4,7 +4,7 @@ This file explains the whole project in simple language: what we are building, t
 
 It is updated after every completed task. Sections for phases that are not built yet say so; nothing here describes code that does not exist.
 
-> **Current status (2026-12-17):** Planning done, tech stack chosen, local git set up. No application code written yet.
+> **Current status (2026-12-17):** Planning done, tech stack chosen, local git set up, Python 3.14 compatibility confirmed. No application code written yet.
 
 ---
 
@@ -173,6 +173,39 @@ Each entry is written only after the task is built and tested.
 **Useful commands for you:**
 - `git status` — what changed since the last commit
 - `git log --oneline` — list of commits
+
+#### Task: Check that Python 3.14 works with ChromaDB and sentence-transformers (done 2026-12-17)
+
+**Why check first?** Python 3.14 is new. Libraries with compiled parts (ChromaDB, PyTorch) must publish a separate build for every Python version, so a new version can be unsupported for a while. Finding that out *before* writing code saves pain later.
+
+**What we did:**
+1. Made a **throwaway virtual environment** (outside the project) so the test could not mess up the project.
+2. Installed **PyTorch (CPU-only build)**, then **ChromaDB** and **sentence-transformers**. PyTorch is the maths engine that sentence-transformers runs on. We chose the CPU build because your laptop has no NVIDIA graphics card (decision D-015).
+3. Ran a **mini RAG round trip** — the same idea the real agent will use in Phase 4–5:
+   - Four sentences (about DeepSeek, banana bread, the Eiffel Tower, Python) were turned into embeddings with the small model `all-MiniLM-L6-v2`.
+   - They were stored in ChromaDB.
+   - We asked **"Who started DeepSeek?"** and asked ChromaDB for the closest sentence.
+
+**Result:**
+```
+python 3.14.5 | chromadb 1.5.9 | sentence-transformers 6.3.0 | torch 2.16.0+cpu
+embedded 4 docs, 384 numbers each, in 0.04s
+question:  Who started DeepSeek?
+top match: DeepSeek is a Chinese AI company founded by Liang Wenfeng in 2023.
+RESULT: PASS
+```
+
+**What this shows you about RAG:** the question says "started", the sentence says "founded". There is no shared keyword, yet the right sentence won, because the embeddings capture *meaning*. Each sentence became a list of **384 numbers**, and ChromaDB found the stored list closest to the question's list.
+
+**Speed on your laptop:** loading the model took ~18 s the first time (it downloaded ~90 MB) and ~2 s afterwards. Embedding 4 sentences took 0.04 s. So local embeddings are easily fast enough.
+
+**A problem we hit (see `CHALLENGES.md` C-001):** the test crashed *after* passing, while deleting its temporary database folder. On Windows, a file that a program has open cannot be deleted, and ChromaDB keeps its files open. We fixed the test and noted the lesson for later tests.
+
+**Harmless warnings you may see later:**
+- *"unauthenticated requests to the HF Hub"* — Hugging Face (where the model is downloaded from) suggests a free account token for faster downloads. Not needed for us.
+- *"your machine does not support symlinks"* — the model cache uses a bit more disk space on Windows. No effect on results.
+
+The downloaded model is kept in `C:\Users\Gen 10\.cache\huggingface\`, so the project will not need to download it again.
 
 - _Remaining Phase 0 setup (folders, virtual environment, API keys, first LLM call) not built yet._
 

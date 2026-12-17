@@ -75,7 +75,7 @@ Legend: `[ ]` not started · `[~]` in progress · `[x]` done and tested
 - [x] Agree on the tech stack (language, LLM provider, search API, vector DB) — see `DECISIONS.md`
 - [ ] Create free Gemini and Tavily accounts and API keys (you do this; Groq optional)
 - [x] Initialise local git repository and `.gitignore` (no GitHub until the project is final)
-- [ ] Confirm Python 3.14 works with ChromaDB and sentence-transformers (fallback: Python 3.12, see D-011)
+- [x] Confirm Python 3.14 works with ChromaDB and sentence-transformers (fallback: Python 3.12, see D-011) — works, fallback not needed
 - [ ] Create project folder structure
 - [ ] Set up virtual environment / package manager and dependency file
 - [ ] Set up `.env` for API keys (never committed) and a `.env.example`

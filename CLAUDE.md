@@ -84,7 +84,8 @@ An AI research agent: give it a topic, it researches the web, writes a sourced r
 - As of 2026-12-17: Python 3.14.5 is installed at `C:\Users\Gen 10\AppData\Local\Programs\Python\Python314\`; Node.js 22 is installed.
 - On this machine plain `python` can resolve to the Microsoft Store shortcut. Use `py` (the Python launcher) or the project's virtual environment instead.
 - Laptop: integrated graphics (no dedicated GPU), 16 GB RAM. Heavy local LLMs are not practical; small local models (e.g. embeddings) are fine.
-- If key libraries do not work on Python 3.14, the user has approved installing Python 3.12 alongside it for this project (tell the user before doing it).
+- Python 3.14 is confirmed working with chromadb, sentence-transformers and CPU-only torch (tested 2026-12-17). Install torch from `https://download.pytorch.org/whl/cpu`.
+- On Windows, ChromaDB keeps its files locked while Python runs: never delete a ChromaDB folder from the same process (see CHALLENGES C-001).
 
 ## Budget constraint
 - **The project must cost nothing.** Only free tools, free tiers and free API keys (no card required).
