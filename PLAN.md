@@ -1,6 +1,6 @@
 # PLAN.md — AI Research Agent
 
-> **Status:** Phases 0–3 complete. Phase 4 in progress: decided to store full-text chunks and notes (D-041); page text is saved; chunking done. Next: embeddings.
+> **Status:** Phases 0–3 complete. Phase 4 in progress: decided to store full-text chunks and notes (D-041); page text is saved; chunking and embeddings done. Next: storing them in ChromaDB.
 > **Last updated:** 2026-12-17
 
 ## 1. What we are building
@@ -122,7 +122,7 @@ Legend: `[ ]` not started · `[~]` in progress · `[x]` done and tested
 - [x] Decide whether the knowledge base stores the full page text — **option C: both full-text chunks and notes**, each labelled with its type and source (user's choice, D-041). Research runs now keep up to 100,000 characters per page (note-taking still reads the first 20,000) and save each page's full text in `data/pages/`
 - [ ] Older runs (8 saved before D-041) have notes only: re-download their pages to add full text? (ask the user first)
 - [x] Chunk fetched pages into pieces with overlap — `knowledge/chunking.py`: whole sentences, at most 250 tokens counted with the embedding model's own tokenizer, 50 tokens overlap (D-042). Counting words first was badly wrong: 74% of chunks were over the model's 256-token window (C-017). On 4 real pages: 377 chunks, all ≤ 252 tokens
-- [ ] Create embeddings for each chunk
+- [x] Create embeddings for each chunk — `knowledge/embeddings.py`: `Embedder.embed(texts)` with the local all-MiniLM-L6-v2 (384 numbers, normalised, batches of 32, warns about texts over the 256-token window; D-043). On the CPU: 377 real chunks in ~11 s, 941 notes in ~4 s. First look at meaning: notes matched 5 test questions better than raw chunks (0.77–0.87 vs 0.58–0.76)
 - [ ] Store chunks and notes + embeddings + metadata (type chunk/note, URL, title, topic, date, reliability) in a vector DB
 - [ ] Avoid storing duplicates (same URL / same text)
 - [ ] Retrieval function: question → top-k most relevant chunks

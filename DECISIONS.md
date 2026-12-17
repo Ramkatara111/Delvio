@@ -400,6 +400,15 @@ Records important choices: what was decided, what else was considered, and why. 
 - **Reasons:** Whole sentences keep each chunk readable for the LLM in Phase 5 and keep facts intact; overlap protects a fact on a boundary; counting tokens guarantees the model sees the whole chunk. Simple, fast (a 15,000-word paper in 0.1 s), and testable without the model by passing a word counter.
 - **Consequences:** ~20% more chunks than with 180 words (377 vs 302 for 4 pages), each about 125–150 words. The sentence splitter is a heuristic: unusual abbreviations or text without punctuation (code, tables) can be split oddly; such pieces are still kept within the size limit.
 
+## D-043: One Embedder class around the local model; normalised vectors
+- **Date:** 2026-12-17
+- **Status:** Decided
+- **Context:** Chunks and notes must be turned into embeddings (Phase 4). The model was chosen in D-006 and tested in Phase 0 (all-MiniLM-L6-v2, 384 numbers, CPU).
+- **Options considered:** (A) call `SentenceTransformer` directly wherever needed; (B) let ChromaDB embed automatically with its built-in embedding function; (C) our own small `Embedder` class used by the knowledge base.
+- **Decision:** C (`research_agent/knowledge/embeddings.py`): the model is loaded on first use (~4 s), texts are embedded in batches of 32 (`EMBEDDING_BATCH_SIZE`), vectors are **normalised** to length 1, and texts longer than the model's window are logged as a warning (C-017). `similarity(a, b)` is the dot product.
+- **Reasons:** One place that knows the model name and its limits, like `LLMClient` for Gemini. Unlike B, you can see and test what happens (the user is learning how RAG works), and the same embedder can embed questions later. Normalised vectors make cosine similarity a plain dot product, and every embedding is comparable. A fake model can be passed in, so tests run offline in milliseconds.
+- **Consequences:** The model takes ~4 s to load the first time in each program run. Changing the model later means re-embedding everything stored (vectors from different models can't be compared).
+
 ---
 
 ## Open questions (need the user's approval — NOT decided)

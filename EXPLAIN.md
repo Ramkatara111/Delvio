@@ -4,7 +4,7 @@ This file explains the whole project in simple language: what we are building, t
 
 It is updated after every completed task. Sections for phases that are not built yet say so; nothing here describes code that does not exist.
 
-> **Current status (2026-12-17):** Phases 0–3 complete. Phase 4: the knowledge base will store full-text chunks and notes (D-041); research runs save each page's full text; pages can be cut into token-sized chunks. Next: embeddings.
+> **Current status (2026-12-17):** Phases 0–3 complete. Phase 4: the knowledge base will store full-text chunks and notes (D-041); pages are saved, chunked and can be embedded. Next: storing them in ChromaDB.
 
 ---
 
@@ -1463,6 +1463,37 @@ Both saved (30 KB and 102 KB) and loaded back identical. A full research run tha
 **0 of 377 chunks over 256 tokens**, and the chunker's own size count matched the tokenizer exactly. Chunking the 15,000-word paper takes 0.1 s.
 
 **Tests.** 13 new: sentence splitting (paragraphs, abbreviations, decimals), short and empty text, size limit with whole sentences, overlap, every sentence kept somewhere, no chunk that is only overlap, too-long sentence cut by words, invalid sizes refused, URL and title attached, and a different `length` function giving different chunks. **246 offline tests pass.**
+
+#### Task: Create embeddings (done 2026-12-17)
+
+**What an embedding is, once more.** The local model reads a text and outputs **384 numbers**. Think of them as the text's position on a "map of meaning" with 384 directions: texts about the same thing land close together, even with different words. We already saw it in Phase 0 ("Who started DeepSeek?" found "…founded by Liang Wenfeng").
+
+**The code** — `research_agent/knowledge/embeddings.py` (decision D-043):
+```python
+embedder = Embedder()
+vectors = embedder.embed(["DeepSeek was founded in 2023.", ...])   # one list of 384 numbers per text
+question = embedder.embed_one("Who started DeepSeek?")
+similarity(question, vectors[0])                                     # 1.0 = same meaning, ~0 = unrelated
+```
+- **Loaded on first use.** Loading the model takes ~4 s, so `Embedder()` doesn't load it until the first `embed`. (A test checks this with a model name that doesn't exist: creating the `Embedder` doesn't fail.)
+- **Batches.** Texts go to the model 32 at a time: the computer does maths on many texts at once much faster than one by one.
+- **Normalised.** Every vector is scaled to length 1. Then "how similar are two texts?" (the **cosine similarity**: do the two arrows point the same way?) is simply the sum of the numbers multiplied pair by pair — the **dot product**. 1.0 means the same direction, around 0 means unrelated.
+- **The C-017 guard.** If a text is longer than the model's 256-token window, a warning is logged instead of the model silently cutting it. Live: embedding a whole Wikipedia page logged *"1 of 1 text(s) are longer than the model's 256-token window and will be cut"*.
+- Like `LLMClient` for Gemini, this is the **one place** that knows the model; ChromaDB could embed automatically (it has a built-in option), but then you couldn't see or test this step.
+
+**Live check on your laptop's CPU** (no quota):
+- 377 real chunks in ~11 s (30 ms each); 941 short notes in ~4 s (5 ms each).
+- Five questions, looking for the closest chunk and the closest note:
+| Question | Best chunk | Best note |
+|---|---|---|
+| Who started the company behind DeepSeek? | 0.70 ✅ "…founded in July 2023 by Liang Wenfeng…" | 0.79 ✅ same fact |
+| How do mRNA vaccines teach the body to fight a virus? | 0.76 ✅ the page's introduction | 0.81 ✅ |
+| Can Python 3.14 run without the global interpreter lock? | 0.64 ❌ the *multiple interpreters* section | 0.86 ✅ "the GIL is disabled…" |
+| How much did it cost to train DeepSeek R1? | 0.62 ❌ numbers from a figure in the R1 paper | 0.87 ✅ (a note from a source with the "$6 million" mix-up) |
+| Which countries banned the DeepSeek app? | 0.58 ❌ military use | 0.77 ✅ "banned … in seven or more countries" |
+**What this shows:** notes are short, clean, single facts, so their embeddings are sharp; raw chunks mix several things (and PDF figures produce number soup). This is exactly why we store **both** (D-041). Note the scale too: a good match is ~0.7–0.9, unrelated text is ~0. Retrieval quality will be measured properly in the last Phase 4 task.
+
+**Tests.** 7 new, with a fake model that "embeds" a text by counting its letters: one vector per text in order, plain floats of length 1, no model call for an empty list, `embed_one` and `dimension`, similar texts score higher, the too-long warning, and lazy loading. **253 offline tests pass.**
 
 ### Phase 5 — Follow-up Q&A (answering with RAG)
 _Not built yet._

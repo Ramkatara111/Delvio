@@ -111,6 +111,7 @@ REPORT_RETRY_WAIT_SECONDS: float = 30.0   # wait before retrying a section Gemin
 # --- Knowledge base (Phase 4) ------------------------------------------------------
 # Local embedding model (D-006/D-015), tested in Phase 0.
 EMBEDDING_MODEL: str = "sentence-transformers/all-MiniLM-L6-v2"
+EMBEDDING_BATCH_SIZE: int = 32   # texts embedded together; faster than one by one
 # The model reads at most 256 tokens and silently ignores the rest. Chunks
 # are measured with the model's own tokenizer (C-017), not in words: real
 # pages average ~1.8 tokens per word. 256 - 2 special tokens - a small margin:
