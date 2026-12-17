@@ -281,3 +281,44 @@ def test_safe_file_only_allows_plain_names_inside_the_folder(tmp_path) -> None:
     assert safe_file(tmp_path, "ok", ".md") == tmp_path / "ok.md"
     for name in ["../ok", "..", "C:\\ok", "/ok", "ok/../ok", ".hidden", "", "a" * 200]:
         assert safe_file(tmp_path, name, ".md") is None, name
+
+
+# --- CORS: which web pages may call the server (D-063) ---------------------------------------------
+
+REACT = "http://localhost:5173"
+
+
+def test_the_react_app_may_call_the_server() -> None:
+    client, _ = client_with(fake_runner)
+    response = client.get("/api/health", headers={"Origin": REACT})
+    assert response.headers["access-control-allow-origin"] == REACT
+
+
+def test_the_browser_check_before_a_post_is_answered() -> None:
+    """Before a JSON POST, browsers send an OPTIONS 'preflight' asking for permission."""
+    client, _ = client_with(fake_runner)
+    response = client.options("/api/research", headers={
+        "Origin": REACT, "Access-Control-Request-Method": "POST",
+        "Access-Control-Request-Headers": "content-type"})
+    assert response.status_code == 200
+    assert response.headers["access-control-allow-origin"] == REACT
+    assert "POST" in response.headers["access-control-allow-methods"]
+
+
+def test_other_websites_are_not_allowed() -> None:
+    client, _ = client_with(fake_runner)
+    response = client.get("/api/health", headers={"Origin": "https://evil.example"})
+    assert "access-control-allow-origin" not in response.headers      # the browser hides the answer
+    preflight = client.options("/api/research", headers={
+        "Origin": "https://evil.example", "Access-Control-Request-Method": "POST"})
+    assert preflight.status_code == 400
+    delete = client.options("/api/research", headers={"Origin": REACT, "Access-Control-Request-Method": "DELETE"})
+    assert delete.status_code == 400                                    # only GET and POST
+
+
+def test_allowed_origins_can_be_changed() -> None:
+    app = create_app(JobManager(fake_runner, run_in_thread=False), allowed_origins=["http://localhost:3000"])
+    client = TestClient(app)
+    assert client.get("/api/health", headers={"Origin": "http://localhost:3000"}).headers[
+        "access-control-allow-origin"] == "http://localhost:3000"
+    assert "access-control-allow-origin" not in client.get("/api/health", headers={"Origin": REACT}).headers

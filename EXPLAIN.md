@@ -2059,6 +2059,32 @@ These reuse the code behind `.\agent list` and `.\agent show` (`research_agent/a
 
 **Checked.** 5 offline tests (the topic list, one topic's details, a report with its research, missing names, and unsafe names such as `../secret`, `..\secret`, `C:\…`, `.hidden`). **414 offline tests pass.** Live on the real files: 8 topics in 0.5 s; the Python 3.14 research (4 sub-questions, 22 sources) and its report (3,398 characters); four `../.env`-style requests all got 404.
 
+#### Task: Letting the React app call the server: CORS (done 2026-12-18)
+
+**The rule browsers follow.** A web page may only *read the answers* of the server it came from. A page from `http://127.0.0.1:5173` (where the React app will run during development) asking `http://127.0.0.1:8000` (our server) counts as **another site**, because the port differs. Without permission, the browser sends the request but hides the answer from the page. This protects you: otherwise any website you visit could quietly call servers on your computer, or sites you're logged into.
+
+**CORS** (Cross-Origin Resource Sharing) is how a server gives that permission: its answers carry a header like `Access-Control-Allow-Origin: http://127.0.0.1:5173`, meaning "this page may read me". Before a JSON `POST`, the browser even asks first with a small `OPTIONS` request, the **preflight**: "may a page from 5173 send a POST with Content-Type?"
+
+**What I set up** (decision D-063): FastAPI's ready-made `CORSMiddleware` (a "middleware" is code that runs on every request before and after our endpoints), allowing **only** the React app's addresses in `config.API_ALLOWED_ORIGINS`, only GET and POST, and only the headers we use. Not `*` ("everyone"), because the server spends your free quota.
+
+**Seen in a real browser.** The same small test page, served from two addresses:
+```
+page address: http://127.0.0.1:5173
+GET /api/topics: OK, 8 topics
+POST /api/ask: OK, reason=nothing_relevant, offer=missing_answer
+
+page address: http://127.0.0.1:5174
+GET /api/topics: BLOCKED (Failed to fetch)
+POST /api/ask: BLOCKED (Failed to fetch)
+```
+and the browser's own explanation for 5174: *"has been blocked by CORS policy: No 'Access-Control-Allow-Origin' header is present"*.
+
+Port 5173 is the default of **Vite**, a common React build tool. The React tooling is still your choice (the first Phase 6c task); if it uses another address, one line in `config.py` changes.
+
+**Checked.** 4 offline tests (the React address allowed; the preflight before a POST answered; other websites, and methods other than GET/POST, refused; the list can be changed). **418 offline tests pass**, plus the browser check above.
+
+**Phase 6b is now complete** except its test task.
+
 
 ### Phase 7 — Testing and evaluation
 _Not built yet._

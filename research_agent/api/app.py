@@ -22,6 +22,7 @@ import logging
 import threading
 
 from fastapi import FastAPI, Header, HTTPException, Query
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
@@ -85,7 +86,8 @@ def make_research_runner(knowledge_base):
 
 
 def create_app(jobs: JobManager | None = None, poll_seconds: float = 0.5,
-               chats: ChatStore | None = None, runs_dir=None, reports_dir=None) -> FastAPI:
+               chats: ChatStore | None = None, runs_dir=None, reports_dir=None,
+               allowed_origins: list[str] | None = None) -> FastAPI:
     """Build the app. Tests pass a JobManager with a fake runner (and a short poll)
     and a ChatStore with a fake knowledge base and Gemini."""
     knowledge_base = SharedKnowledgeBase()
@@ -95,6 +97,14 @@ def create_app(jobs: JobManager | None = None, poll_seconds: float = 0.5,
     reports_dir = reports_dir or config.REPORTS_DIR
     app = FastAPI(title="AI Research Agent", version="0.1",
                   description="Research topics on the web, then ask questions about them.")
+    # CORS (D-063): browsers only let a page from another address read our answers if we
+    # say so. Only the React app's address is allowed - not every website on the internet.
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=config.API_ALLOWED_ORIGINS if allowed_origins is None else allowed_origins,
+        allow_methods=["GET", "POST"],
+        allow_headers=["Content-Type", "Last-Event-ID"],
+    )
 
     @app.get("/api/health")
     def health() -> dict:

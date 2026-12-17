@@ -151,6 +151,10 @@ ROUTE_TOPIC_MIN_SIMILARITY: float = 0.65
 # --- Web server (Phase 6b, D-059) ---
 API_HOST: str = "127.0.0.1"   # only this computer can reach the server
 API_PORT: int = 8000
+# Web pages allowed to call the server from the browser (CORS, D-063): the React
+# development server. Vite's default port is 5173; change this if the React
+# tooling (decided in Phase 6c) uses another address.
+API_ALLOWED_ORIGINS: list[str] = ["http://localhost:5173", "http://127.0.0.1:5173"]
 # The model reads at most 256 tokens and silently ignores the rest. Chunks
 # are measured with the model's own tokenizer (C-017), not in words: real
 # pages average ~1.8 tokens per word. 256 - 2 special tokens - a small margin:

@@ -582,6 +582,15 @@ Records important choices: what was decided, what else was considered, and why. 
 - **Reasons:** No new storage; the same files the command line shows. Sending Markdown keeps one report format for the CLI, the files and the web.
 - **Consequences:** The React app needs a Markdown renderer (Phase 6c).
 
+## D-063: CORS: only the React app's address may call the server
+- **Date:** 2026-12-18
+- **Status:** Decided
+- **Context:** During development the React app runs on its own small server (another port), so the browser treats the agent's server as a different site and hides its answers unless the server allows that page (CORS).
+- **Options considered:** (A) allow every origin (`*`) — simplest, but then any website you visit could call your agent and spend your quota; (B) allow only the React app's address(es); (C) a proxy in the React dev server so the browser sees one site (decided with the React tooling; CORS is still needed for other setups).
+- **Decision:** B. FastAPI's `CORSMiddleware` with `config.API_ALLOWED_ORIGINS = ["http://localhost:5173", "http://127.0.0.1:5173"]` (Vite's default port — the React tooling is still the user's choice in 6c, so this may change), methods GET and POST, headers Content-Type and Last-Event-ID (used by the event stream). `create_app(allowed_origins=…)` for tests.
+- **Reasons:** The server spends free quota; even on 127.0.0.1, a page from any website open in your browser could otherwise reach it.
+- **Consequences:** Opening the React app on another address/port needs that address added to the list.
+
 ---
 
 ## Open questions (need the user's approval — NOT decided)
