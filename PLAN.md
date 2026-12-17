@@ -1,6 +1,6 @@
 # PLAN.md — AI Research Agent
 
-> **Status:** Phases 0–4 complete. Phase 5 built and tested offline (Gemini parts wait for the quota reset, 2026-12-18 ~13:30 IST). Phase 6 started: command line `.\agent research` / `.\agent ask` done.
+> **Status:** Phases 0–4 complete. Phase 5 built and tested offline (Gemini parts wait for the quota reset, 2026-12-18 ~13:30 IST). Phase 6a (command line) done: `.\agent research / ask / list / show`. Next: 6b FastAPI backend.
 > **Last updated:** 2026-12-17
 
 ## 1. What we are building
@@ -143,7 +143,7 @@ Legend: `[ ]` not started · `[~]` in progress · `[x]` done and tested
 **6a. Command line**
 - [x] Command-line interface: `research "topic"` and `ask "question"` — `research_agent/cli.py`, run as `.\agent research "…"` / `.\agent ask "…"` / `.\agent ask --chat` (`agent.cmd` = `python -m research_agent`, D-056). Tested: 10 offline tests; live in PowerShell: `ask` ("I don't know" with no Gemini call, `--passages`), `research` stops cleanly at planning while the quota is out. The Gemini-dependent paths are the Phase 5 ones still waiting for the quota reset
 - [x] Show live progress (which step the agent is on) — `research_agent/progress.py` (D-057): a `ProgressTracker` turns the agent's progress messages into `ProgressEvent`s (stage 2 of 4, question 2 of 5, elapsed seconds; `to_dict()` for the web server); the pipeline and report announce their stages; `.\agent research` prints them. Tested: 6 offline tests + an offline demo with the real Researcher and fake tools; a live run waits for the quota reset like every Gemini step
-- [ ] List past topics and reports
+- [x] List past topics and reports — `research_agent/agent/history.py` `list_research()` pairs each saved run with its reports by file name, newest first (D-058); `.\agent list`, `.\agent show <number | topic words>` prints the newest report, `--write` writes a new one (~1 Gemini call per sub-question + 1). Tested: 9 offline tests; live: lists the 8 saved runs, `show 3` / `show "python 3.14"` print the Python 3.14 report (`--write` waits for the quota reset)
 
 **6b. FastAPI backend (Python web server)**
 - [ ] Endpoint to start a research run

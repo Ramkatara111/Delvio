@@ -4,6 +4,9 @@ r"""The command-line interface of the research agent (Phase 6a, D-056).
     .\agent ask "Who founded DeepSeek?"                       answer from the saved research
     .\agent ask --chat                                        chat; follow-ups like "how much did it cost?"
     .\agent ask "Who founded DeepSeek?" --passages            what Gemini would see (no Gemini call)
+    .\agent list                                              past research and reports (D-058)
+    .\agent show 1                                            print the report of research no. 1
+    .\agent show "deepseek v3" --write                        write a report for it first (~1 Gemini call per sub-question + 1)
 
 `.\agent` is agent.cmd in the project root, a shortcut for
 `.\.venv\Scripts\python.exe -m research_agent`. This module only calls into
@@ -46,6 +49,12 @@ def build_parser() -> argparse.ArgumentParser:
     research.add_argument("--pages", type=int, default=config.RESEARCH_PAGES_PER_QUESTION,
                           help=f"pages read per sub-question (default {config.RESEARCH_PAGES_PER_QUESTION})")
 
+    commands.add_parser("list", help="list past research and their reports")
+    show = commands.add_parser("show", help="print the report of one past research")
+    show.add_argument("choice", help="its number from 'list', or words from its topic")
+    show.add_argument("--write", action="store_true",
+                      help="write a new report first (about 1 Gemini call per sub-question + 1)")
+
     ask = commands.add_parser("ask", help="ask a question; the answer comes from the saved research")
     ask.add_argument("question", nargs="?", help="the question, in quotes")
     ask.add_argument("--chat", action="store_true", help="keep asking; follow-ups are understood")
@@ -70,11 +79,77 @@ def main(argv: list[str] | None = None, say: Say = print, ask_user: Callable[[st
     if args.command == "ask" and args.passages and not args.question:
         parser.error("--passages needs a question")
 
+    if args.command == "list":
+        return list_command(say)
+    if args.command == "show" and not args.write:
+        return show_command(args.choice, False, say)
     log_file = setup_logging(args.command)
     say(f"Log file: {log_file}\n")
+    if args.command == "show":
+        return show_command(args.choice, True, say)
     if args.command == "research":
         return 0 if research_command(args.topic, args.questions, args.pages, open_knowledge_base(), say) else 1
     return ask_command(args, open_knowledge_base(), say, ask_user)
+
+
+# --- list / show ----------------------------------------------------------------------
+
+def list_command(say: Say, runs_dir=None, reports_dir=None) -> int:
+    """Print every saved research, newest first, with its report (if any)."""
+    from research_agent.agent.history import list_research
+
+    past = list_research(runs_dir or config.RUNS_DIR, reports_dir or config.REPORTS_DIR)
+    if not past:
+        say('No saved research yet. Start one: .\\agent research "topic"')
+        return 0
+    say(f"{len(past)} saved research run(s), newest first:\n")
+    for item in past:
+        when = item.when.strftime("%Y-%m-%d %H:%M") if item.when else "unknown time"
+        reports = (f"report: {item.latest_report.name}" + (f" (+{len(item.reports) - 1} older)" if len(item.reports) > 1 else "")
+                   if item.reports else "no report")
+        say(f"{item.number:>3}. {item.topic}\n     {when} | {item.questions} sub-questions, "
+            f"{item.sources} sources | {reports}")
+    say("\nPrint a report: .\\agent show <number>   (add --write to write one)")
+    return 0
+
+
+def show_command(choice: str, write: bool, say: Say, runs_dir=None, reports_dir=None) -> int:
+    """Print the newest report of one past research; with `write`, write a new one first."""
+    from research_agent.agent.history import find_research, list_research
+
+    reports_dir = reports_dir or config.REPORTS_DIR
+    item = find_research(choice, list_research(runs_dir or config.RUNS_DIR, reports_dir))
+    if item is None:
+        say(f"No saved research matches {choice!r}. See the list: .\\agent list")
+        return 1
+    if write:
+        path = write_report_for(item, reports_dir, say)
+        if path is None:
+            return 1
+    elif item.latest_report is None:
+        say(f"Research {item.number} ({item.topic}) has no report yet. Write one: "
+            f".\\agent show {item.number} --write   (about {item.questions + 1} Gemini calls)")
+        return 1
+    else:
+        path = item.latest_report
+    say(path.read_text(encoding="utf-8"))
+    say(f"\n(Report file: {path})")
+    return 0
+
+
+def write_report_for(item, reports_dir, say: Say):
+    """Write and save a new report for a past run; returns its path (None if it failed)."""
+    from research_agent.agent.run_store import load_run
+    from research_agent.llm import LLMError
+    from research_agent.report.writer import render_markdown, save_report, write_report
+
+    say(f"Writing a report for: {item.topic}")
+    try:
+        report = write_report(load_run(item.run_file), progress=say)
+    except LLMError as error:
+        say(f"Writing the report failed: {error}")
+        return None
+    return save_report(render_markdown(report), report.topic, folder=reports_dir, name=item.name)
 
 
 # --- research -------------------------------------------------------------------------

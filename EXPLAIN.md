@@ -1927,6 +1927,30 @@ The tracker hands every event to a **listener**: the command line's `ProgressPri
 
 **Checked:** 6 offline tests (messages → events, a new stage resets the step, JSON form, plain functions still work, the pipeline announces its stages, the printed format) and an offline demo with the real Researcher and fake search/pages/Gemini. **381 offline tests pass.** A live run waits for the quota reset like every Gemini step.
 
+#### Task: Past topics and reports (done 2026-12-18)
+
+```powershell
+.\agent list                       # every saved research, newest first
+.\agent show 3                     # print the newest report of research no. 3
+.\agent show "python 3.14"         # ... or pick it by words of its topic
+.\agent show 1 --write             # write a report for it first (~1 Gemini call per sub-question + 1)
+```
+The real list today:
+```
+  3. What's new in Python 3.14?
+     2026-12-17 18:45 | 4 sub-questions, 22 sources | report: 20261217-184516_what-s-new-in-python-3-14-2.md (+1 older)
+  4. Is intermittent fasting effective for weight loss?
+     2026-12-17 18:39 | 4 sub-questions, 21 sources | no report
+```
+
+**How it works** (`research_agent/agent/history.py`, decision D-058). There is **no separate list of past research** to keep up to date: the folders already are that list. Every `data/runs/<name>.json` is one research, and since Phase 3 its reports are saved under the same name (`reports/<name>.md`, `<name>-2.md`…). So `list_research()` reads the runs folder (newest first, because the names start with the date and time), loads each run for its topic and counts, and pairs it with its reports by name. Nothing can get out of step, because the files *are* the record. A broken run file is skipped, not a crash.
+
+**Why two ways to pick one:** numbers are quick, but they shift when a new run is added (1 is always the newest); topic words ("python 3.14") keep working.
+
+**Checked:** 9 offline tests (newest first; reports paired by name — "-2" yes, "-extra" no; "-10" sorts after "-2"; a broken file is skipped; pick by number or words; the list text; show, no report, no match; `--write` saves a new report). **390 offline tests pass.** Live: `.\agent list` shows the 8 saved runs; `show 3` and `show "python 3.14"` print the Python 3.14 report. `--write` waits for the quota reset.
+
+**Phase 6a (the command line) is complete:** `.\agent research`, `ask` (with `--chat`), `list` and `show`.
+
 
 ### Phase 7 — Testing and evaluation
 _Not built yet._

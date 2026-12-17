@@ -537,6 +537,15 @@ Records important choices: what was decided, what else was considered, and why. 
 - **Reasons:** No change to the researcher or report writer, their 100+ tests or the log lines; one small module gives both the CLI and the future web server structured progress. B would touch many call sites for the same result.
 - **Consequences:** The step pattern "[i/n] …" is now a contract between the agent's messages and the tracker — a message in another format shows up as a detail, not a step. Elapsed time is per run.
 
+## D-058: Past research is found from the file names — no index
+- **Date:** 2026-12-18
+- **Status:** Decided
+- **Context:** Phase 6a: list past topics and reports, and open one.
+- **Options considered:** (A) a separate index file (or database table) updated after every run; (B) read the folders: every `data/runs/<name>.json` is one research, and its reports are `reports/<name>.md`, `<name>-2.md`… (they share the name since D-039).
+- **Decision:** B. `research_agent/agent/history.py`: `list_research()` → `PastResearch(number, name, topic, when, questions, sources, run_file, reports)`, newest first (number 1 = newest); `find_research(choice)` by number or by words of the topic. CLI: `.\agent list`, `.\agent show <choice>` (newest report), `--write` to write a new report from the saved run.
+- **Reasons:** Nothing can get out of step — the files *are* the record. Reading 8 run files takes well under a second; an index would only pay off with hundreds of runs.
+- **Consequences:** Numbers change when a new run is added (1 is always the newest) — the topic words are the stable way to pick one. A broken run file is skipped and logged. Renaming a run file by hand breaks its pairing with its reports.
+
 ---
 
 ## Open questions (need the user's approval — NOT decided)
