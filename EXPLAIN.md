@@ -4,7 +4,7 @@ This file explains the whole project in simple language: what we are building, t
 
 It is updated after every completed task. Sections for phases that are not built yet say so; nothing here describes code that does not exist.
 
-> **Current status (2026-12-17):** Phases 0 and 1 complete. Phase 2 in progress: planner, research loop, the agent deciding when it knows enough, and source tracking (numbered sources, saved runs) are done.
+> **Current status (2026-12-17):** Phases 0 and 1 complete. Phase 2 in progress: planner, research loop, the agent deciding when it knows enough, source tracking, and source quality ratings are done.
 
 ---
 
@@ -937,6 +937,61 @@ The run also shows again why the next task matters:
 - one blog lists oddly exact "reward weights" (0.4 / 0.3 / 0.2 / 0.1) that appear in no technical source.
 
 Now that every note has a numbered, dated source, the next step is to **judge how much to trust each source**.
+
+#### Task: Judge source quality (done 2026-12-17)
+
+**Why.** Search engines rank pages by *relevance*, not *truth*. For DeepSeek, the top results were often SEO blogs and content farms, and our notes copied their mistakes faithfully. A good researcher asks of every source: *who published this, and why should I believe it?* Now the agent asks that too.
+
+##### Rating each page — for free
+The page is already being read by Gemini to take notes, so we ask it to rate the source **in the same call** (no extra calls, no extra quota). The note-taking JSON now starts with:
+```json
+{"source_type": "blog",
+ "reliability": "low",
+ "reliability_reason": "The source is a personal Medium blog post with sensationalized claims and lacks rigorous editorial oversight or primary citations.",
+ "relevant": true,
+ "notes": ["..."]}
+```
+- **`source_type`**: official, academic, news, reference, blog, forum, other.
+- **`reliability`**: high (official/primary, peer-reviewed, established news), medium (reference works like Wikipedia, specialist publications, technical blogs with a named author and sources), low (content farms, anonymous or promotional pages, vague or unsourced claims, forums).
+- **`reliability_reason`**: one sentence, so *you* can check every rating.
+
+**`Literal` — fixed choices.** In the pydantic model, `reliability: Literal["high", "medium", "low"]` means only those three words are allowed. Gemini receives this as an "enum" in the schema, and if a reply ever contains anything else (say `"very good"`), validation fails and the page is recorded as a failed note — never a crash.
+
+##### How the ratings change what the agent does
+1. **The reflection step sees them:** `[Source 2] ... (https://...) - blog, reliability low`. Its rules say key facts on low-reliability sources are not enough, so it searches for stronger ones.
+2. **A rule in code:** low-reliability pages keep their notes, but **don't count** towards the 2-source minimum (`trusted_sources()`). Two weak blogs = zero trusted sources = search again.
+3. **They are saved** with every source (run file format 2; old format-1 files still load, with `unknown` ratings), and printed in the source list. The report will use them in Phase 3.
+
+##### The full live run
+"Tell me everything about DeepSeek": **27 sources, 9 searches, 36 LLM calls (+1 plan), 216 s.** 4 of the 5 questions now did a follow-up search because their first sources were weak, for example:
+```
+   read HTML 699 words: DeepSeek AI's Shocking Impact on Global Markets & AI🔥
+   took 5 notes (blog, reliability low)
+   ...
+   decided: missing The claims about Nvidia dropping 70% in a single day are factually exaggerated/unreliable ...
+   follow-up search 1: 'Nvidia stock market crash DeepSeek January 2025'
+```
+— the agent spotted an exaggerated claim in a low-rated blog and went looking for real financial news.
+
+The cost: more searches and calls. 36 of the 45-call budget were used; a bigger topic could reach the limit, and the budget would then stop the run safely.
+
+##### Two real problems found by reading every rating
+**C-009 — the reflection didn't know today's date.** It called 2026 release dates "future or speculative projections". The LLM only knows the world up to its training data; the planner was told today's date, the reflection wasn't. Fixed: the reflection prompt now starts with `Today's date is 2026-12-17.`
+
+**C-010 — ratings fooled by surface signals.** A community GitHub repo named `deepseek-official-tracker` was rated **official, high** (because of its name!), while another page of the *same* repo got low. A content site got "news, high" because it was "detailed and structured". Three rules were added: *official* means published by the organisation itself; detail is not reliability; same website → same rating. Re-rating the same pages:
+
+| Page | Before | After |
+|---|---|---|
+| community "official" tracker (GitHub) | official / high | reference / **low** |
+| scriptbyai.com timeline | news / high | blog / medium |
+| deepseek-usa.ai comparison | news / medium | blog / medium |
+| Wikipedia | reference / high | reference / medium (matches the rules) |
+| Medium post (control) | blog / low | blog / low |
+
+**Lesson:** an LLM's rating is a *judgement*, not a fact. Define each category precisely, read the real outputs, and treat ratings as hints — the report will say "according to a low-reliability source" rather than hide or blindly trust anything.
+
+##### Tests
+8 new offline tests (139 in total): ratings stored on notes and sources; the request asks for a rating with the right fields first; an invalid rating value is a failed note, not a crash; low-reliability pages don't count towards the minimum (the agent keeps searching up to 3 rounds); the reflection request shows each rating; today's date is the first line of the reflection; the anti-surface-signal rules are in the instructions; old run files still load. **139 offline tests pass.**
 
 ### Phase 3 — Analysis and report writing
 _Not built yet._

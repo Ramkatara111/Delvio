@@ -22,7 +22,10 @@ from research_agent.agent.planner import SubQuestion
 from research_agent.agent.researcher import PageNotes, QuestionFindings, ResearchResult
 
 # Bump this if the file layout changes, so old files can be recognised.
-RUN_FORMAT_VERSION = 1
+# 1: first version.  2: pages carry source_type / reliability (D-031).
+RUN_FORMAT_VERSION = 2
+# Older versions we can still read (missing fields get their defaults).
+READABLE_FORMAT_VERSIONS = (1, 2)
 
 
 class RunFileError(RuntimeError):
@@ -51,6 +54,9 @@ def run_to_dict(result: ResearchResult) -> dict[str, Any]:
                         "kind": p.kind,
                         "published_date": p.published_date,
                         "fetched_at": p.fetched_at,
+                        "source_type": p.source_type,
+                        "reliability": p.reliability,
+                        "reliability_reason": p.reliability_reason,
                         "notes": p.notes,
                     }
                     for p in f.pages
@@ -61,7 +67,8 @@ def run_to_dict(result: ResearchResult) -> dict[str, Any]:
         # Not needed to load the run (it is rebuilt from the pages), but it
         # makes the file easy to read for a human.
         "sources": [
-            {"id": s.id, "url": s.url, "title": s.title, "questions": s.questions}
+            {"id": s.id, "url": s.url, "title": s.title, "source_type": s.source_type,
+             "reliability": s.reliability, "questions": s.questions}
             for s in result.sources
         ],
     }
@@ -69,8 +76,10 @@ def run_to_dict(result: ResearchResult) -> dict[str, Any]:
 
 def run_from_dict(data: dict[str, Any]) -> ResearchResult:
     """Rebuild a ResearchResult from the dict made by `run_to_dict`."""
-    if data.get("format") != RUN_FORMAT_VERSION:
-        raise RunFileError(f"Unknown run file format {data.get('format')!r} (expected {RUN_FORMAT_VERSION})")
+    if data.get("format") not in READABLE_FORMAT_VERSIONS:
+        raise RunFileError(
+            f"Unknown run file format {data.get('format')!r} (can read {READABLE_FORMAT_VERSIONS})"
+        )
     try:
         findings = [
             QuestionFindings(

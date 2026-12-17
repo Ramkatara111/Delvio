@@ -57,7 +57,8 @@ class FakeFetcher:
 
 class FakeLLM:
     """Takes 'notes' by rule: pages whose URL contains 'useless' are not relevant,
-    'llm-error' raises LLMError, 'bad-json' returns broken JSON.
+    'llm-error' raises LLMError, 'bad-json' returns broken JSON, 'lowq' is
+    rated a low-reliability blog (others: reference, high).
 
     Reflection calls return the next scripted decision from `reflections`
     (each a dict, or an Exception to raise); by default "enough"."""
@@ -79,9 +80,10 @@ class FakeLLM:
         if "bad-json" in url:
             text = "not json"
         elif "useless" in url:
-            text = json.dumps({"relevant": False, "notes": []})
+            text = json.dumps({**rating(url), "relevant": False, "notes": []})
         else:
-            text = json.dumps({"relevant": True, "notes": [f"Fact A from {url}.", f"  Fact   B from {url}. "]})
+            text = json.dumps({**rating(url), "relevant": True,
+                               "notes": [f"Fact A from {url}.", f"  Fact   B from {url}. "]})
         return self._reply(text)
 
     @staticmethod
@@ -92,6 +94,13 @@ class FakeLLM:
     def count(self, schema: type) -> int:
         """How many calls used this response schema (notes or reflection)."""
         return sum(1 for call in self.calls if call.get("response_schema") is schema)
+
+
+def rating(url: str) -> dict:
+    """The fake LLM's source rating: 'lowq' URLs are weak blogs."""
+    if "lowq" in url:
+        return {"source_type": "blog", "reliability": "low", "reliability_reason": "Anonymous  SEO page."}
+    return {"source_type": "reference", "reliability": "high", "reliability_reason": "Well sourced."}
 
 
 def enough() -> dict:
@@ -345,7 +354,7 @@ def test_code_overrides_enough_when_too_few_sources() -> None:
     assert findings.queries == ["q1", "Question about q1?"]
     assert [p.url for p in findings.pages] == ["https://blog.com", "https://paper.org"]
     assert findings.stop_reason == "enough information"
-    assert "   decided: missing only 1 source(s); need 2" in messages
+    assert "   decided: missing only 1 trusted source(s); need 2" in messages
 
 
 def test_too_few_sources_uses_the_llms_query_when_it_gives_one() -> None:
@@ -402,3 +411,87 @@ def test_page_notes_keep_the_fetch_time() -> None:
     assert fetched_at.endswith("+00:00")          # UTC
     assert result.sources[0].fetched_at == fetched_at
     assert result.created_at.endswith("+00:00")
+
+
+# --- Source quality (D-031) ----------------------------------------------------------
+
+def test_notes_carry_the_source_rating() -> None:
+    researcher, _, _, messages = make_researcher({"q1": ["https://a.com", "https://lowq.com"]})
+    result = researcher.research(plan("q1"))
+    good, weak = result.findings[0].pages
+    assert (good.source_type, good.reliability) == ("reference", "high")
+    assert (weak.source_type, weak.reliability) == ("blog", "low")
+    assert weak.reliability_reason == "Anonymous SEO page."      # spaces tidied
+    assert weak.notes                                            # low pages keep their notes
+    assert result.sources[1].reliability == "low"
+    assert "   took 2 notes (blog, reliability low)" in messages
+
+
+def test_notes_request_asks_for_a_source_rating() -> None:
+    researcher, _, llm, _ = make_researcher({"q1": ["https://a.com"]})
+    researcher.research(plan("q1"))
+    assert "reliability" in NOTES_SYSTEM_INSTRUCTION
+    assert list(_LLMNotes.model_fields)[:3] == ["source_type", "reliability", "reliability_reason"]
+
+
+def test_invalid_rating_value_is_a_failed_note_not_a_crash() -> None:
+    class BadRatingLLM(FakeLLM):
+        def generate(self, prompt: str, **kwargs: object) -> LLMResponse:
+            self.calls.append({"prompt": prompt, **kwargs})
+            return self._reply(json.dumps({"source_type": "blog", "reliability": "very good",
+                                           "reliability_reason": "", "relevant": True, "notes": ["x"]}))
+    researcher = Researcher(llm=BadRatingLLM(), search=FakeSearch({"q1": ["https://a.com"]}),
+                            fetcher=FakeFetcher(), max_rounds=1)
+    findings = researcher.research(plan("q1")).findings[0]
+    assert findings.pages == []
+    assert findings.skipped[0].startswith("notes failed for https://a.com")
+
+
+def test_low_reliability_sources_do_not_count_towards_the_minimum() -> None:
+    researcher, _, _, messages = make_researcher(
+        {"q1": ["https://lowq1.com", "https://lowq2.com"], "official source": ["https://paper.org"],
+         "Question about q1?": ["https://news.com"]},
+        pages=2, rounds=3, min_sources=2,
+        reflections=[{"missing": "", "enough": True, "next_search_query": "official source"},
+                     {"missing": "", "enough": True, "next_search_query": ""}],
+    )
+    findings = researcher.research(plan("q1")).findings[0]
+    # 2 low pages after round 1 = 0 trusted sources -> "enough" overridden.
+    assert "   decided: missing only 0 trusted source(s); need 2" in messages
+    # After round 2 there is still only 1 trusted source (paper.org), so the
+    # agent searches a third time (falling back to the question itself).
+    assert findings.queries == ["q1", "official source", "Question about q1?"]
+    assert [p.url for p in findings.pages] == [
+        "https://lowq1.com", "https://lowq2.com", "https://paper.org", "https://news.com",
+    ]
+    assert findings.stop_reason == "reached 3 search rounds"
+
+
+def test_reflection_request_shows_each_sources_rating() -> None:
+    researcher, _, llm, _ = make_researcher(
+        {"q1": ["https://lowq.com", "https://a.com"]}, rounds=2, reflections=[enough()]
+    )
+    researcher.research(plan("q1"))
+    call = next(c for c in llm.calls if c.get("response_schema") is _LLMReflection)
+    assert "(https://lowq.com) - blog, reliability low" in call["prompt"]
+    assert "(https://a.com) - reference, high" not in call["prompt"]
+    assert "(https://a.com) - reference, reliability high" in call["prompt"]
+
+
+def test_reflection_is_told_todays_date() -> None:
+    # Without the date, the LLM treated 2026 events as "future" claims (C-009).
+    from datetime import date
+    llm = FakeLLM([enough()])
+    researcher = Researcher(llm=llm, search=FakeSearch({"q1": ["https://a.com"]}), fetcher=FakeFetcher(),
+                            max_rounds=2, min_sources=1, today=date(2026, 12, 17))
+    researcher.research(plan("q1"))
+    call = next(c for c in llm.calls if c.get("response_schema") is _LLMReflection)
+    assert call["prompt"].startswith("Today's date is 2026-12-17.\n")
+
+
+def test_rating_rules_guard_against_surface_signals() -> None:
+    # C-010: a community repo named "...-official-tracker" was rated "official".
+    text = NOTES_SYSTEM_INSTRUCTION
+    assert "only calls itself \"official\"" in text
+    assert "not evidence of reliability" in text
+    assert "same website should get the same rating" in text

@@ -108,3 +108,23 @@ Copy this template, give it the next number, and fill it in:
 - **Verification:** Same question again: the agent wrote "the current source is an unofficial blog", searched `DeepSeek R1 technical report training cost`, and found the official figure — $294,000 for R1 according to the supplementary information of DeepSeek's Nature paper, plus $5.576M for the V3 base model. 4 new offline tests check the rule.
 - **Lesson:** Put the rules that *must* hold in code; use the prompt for judgement. And make the model reason (list gaps) before it decides.
 - **Status:** Fixed
+
+## C-009: The reflection step did not know today's date
+- **Date:** 2026-12-17
+- **Phase / task:** Phase 2 — judging source quality (seen in a full live run)
+- **Symptom:** While researching DeepSeek's releases, the reflection said the notes were not enough because "the dates and milestones extend into 2026 which implies future or speculative projections" — but today is 2026-12-17.
+- **Cause:** An LLM only knows the world up to its training data. The planner's prompt included today's date (D-027), but the reflection prompt did not, so the model treated recent events as "future" claims.
+- **Solution:** `build_reflection_prompt` now starts with "Today's date is …". `Researcher(today=...)` lets tests pass a fixed date (like the planner).
+- **Verification:** New offline test checks the date is the first line of the reflection request. Not yet re-run in a full live run (the fix is one line of prompt text).
+- **Lesson:** Every prompt that asks the LLM to judge time ("recent", "future", "outdated") needs today's date.
+- **Status:** Fixed
+
+## C-010: Source ratings were fooled by surface signals
+- **Date:** 2026-12-17
+- **Phase / task:** Phase 2 — judging source quality
+- **Symptom:** In a full run, a community GitHub repository called `awesome-deepseekharness/deepseek-official-tracker` was rated "official, high" for one page and "blog, low" for another page of the same repository. A content site was rated "news, high" with the reason that it "provides a detailed and structured chronological overview".
+- **Cause:** The LLM judged by surface signals: the word "official" in a name, and how detailed a page looks. Nothing in the instructions said what "official" really means, or that detail is not reliability.
+- **Solution:** Three rules added to the note-taking instructions: "official" means published by the organisation itself on its own site or accounts (a page that only calls itself official, or a fan/clone/tracker site, is not); length and detail are not evidence of reliability; pages from the same website get the same rating.
+- **Verification:** Re-rated the same pages (fresh download, one Gemini call each, no searches): the "official" tracker → reference/low ("an unofficial community tracker repository"); the two content sites → blog/medium; the Medium post stayed low (control); Wikipedia → reference/medium, which matches the rules.
+- **Lesson:** LLM ratings are judgements, not facts. Define every category precisely, check real outputs one by one, and treat ratings as hints (one unknown site was still rated "high" and could not be verified).
+- **Status:** Improved (accepted limitation: ratings remain LLM judgements)

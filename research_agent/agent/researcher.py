@@ -19,7 +19,8 @@ uses up the free quota (D-029).
     result = Researcher(progress=print).research(make_plan("DeepSeek"))
 """
 from dataclasses import dataclass, field
-from typing import Callable
+from datetime import date
+from typing import Callable, Literal
 
 from pydantic import BaseModel, ValidationError
 
@@ -42,6 +43,10 @@ class PageNotes:
     published_date: str | None
     notes: list[str]            # facts from this page relevant to the question
     fetched_at: str = ""        # when the page was downloaded (UTC, ISO 8601)
+    # How much to trust this page, judged by the LLM while taking notes (D-031).
+    source_type: str = "unknown"      # official, academic, news, reference, blog, forum, other
+    reliability: str = "unknown"      # high, medium, low
+    reliability_reason: str = ""
 
 
 @dataclass
@@ -71,6 +76,9 @@ class Source:
     fetched_at: str
     questions: list[int]        # which sub-questions (1-based) it gave notes for
     notes_count: int            # notes taken from it, over all sub-questions
+    source_type: str = "unknown"
+    reliability: str = "unknown"
+    reliability_reason: str = ""
 
 
 @dataclass
@@ -109,6 +117,9 @@ class ResearchResult:
                         fetched_at=page.fetched_at,
                         questions=[],
                         notes_count=0,
+                        source_type=page.source_type,
+                        reliability=page.reliability,
+                        reliability_reason=page.reliability_reason,
                     )
                     by_url[page.url] = source
                 if question_number not in source.questions:
@@ -149,11 +160,22 @@ class Budget:
 
 # --- LLM instructions ----------------------------------------------------------------
 
-class _LLMNotes(BaseModel):
-    """The JSON shape the LLM returns when taking notes from one page."""
+SourceType = Literal["official", "academic", "news", "reference", "blog", "forum", "other"]
+Reliability = Literal["high", "medium", "low"]
 
-    relevant: bool      # does the page help answer the question at all?
-    notes: list[str]    # self-contained facts, taken only from the page
+
+class _LLMNotes(BaseModel):
+    """The JSON shape the LLM returns when taking notes from one page.
+
+    The LLM rates the source in the same call it takes notes in: it is
+    reading the page anyway, so judging it costs no extra call (D-031).
+    """
+
+    source_type: SourceType    # what kind of source the page is
+    reliability: Reliability   # how much to trust its facts
+    reliability_reason: str    # one short sentence explaining the rating
+    relevant: bool             # does the page help answer the question at all?
+    notes: list[str]           # self-contained facts, taken only from the page
 
 
 class _LLMReflection(BaseModel):
@@ -179,7 +201,30 @@ Rules:
 - If the source says something is an estimate, a claim or disputed, say so
   in the note ("According to ...", "reportedly", "estimated").
 - Only include notes that help answer the question.
-- If nothing in the source helps, set relevant to false and notes to []."""
+- If nothing in the source helps, set relevant to false and notes to [].
+
+Also judge the SOURCE itself, from its URL, title and text:
+- source_type: official (the organisation itself, its paper, docs, code or
+  announcement; a government), academic (research papers, journals,
+  universities), news (established news outlets), reference (encyclopedias
+  such as Wikipedia, documentation sites), blog (personal, company or content
+  blogs, newsletters), forum (Reddit, Q&A sites, discussions), or other.
+- reliability:
+  high   = official or primary sources, peer-reviewed research, established
+           news outlets with editorial standards;
+  medium = reference works, specialist publications, technical blogs with a
+           named author, specific details and their own sources;
+  low    = content farms and SEO articles, anonymous or promotional pages,
+           pages with vague or unsourced claims, forums, aggregators.
+- reliability_reason: one short sentence saying why.
+Judge what the page shows, not what you know about the topic. Be careful:
+- "official" means published BY the organisation itself on its own website
+  or accounts (e.g. its own domain, its own GitHub organisation, its own
+  paper). A page that only calls itself "official", or a fan, community,
+  clone or tracker site about the organisation, is NOT official.
+- Being long, detailed or well structured is not evidence of reliability.
+  Look for who published it, named authors, and sources for its claims.
+- Pages from the same website should get the same rating."""
 
 
 REFLECTION_SYSTEM_INSTRUCTION = """You are the lead researcher checking progress.
@@ -190,8 +235,8 @@ First, in `missing`, list what is missing or weakly supported. Then decide
 whether the notes answer the question well enough for a reliable, balanced
 report section.
 - enough = false if something IMPORTANT is missing; if key facts (numbers,
-  dates, names) rest on a single source, on estimates, or on weak sources
-  such as anonymous blogs; or if sources contradict each other on a key fact.
+  dates, names) rest on a single source, on estimates, or on low-reliability
+  sources; or if sources contradict each other on a key fact.
 - enough = true if the main points are covered and key facts are supported by
   more than one reasonable source. Do not chase minor details.
 - If not enough: give ONE new, short web-search query (3-8 words) that is
@@ -214,26 +259,44 @@ def build_notes_prompt(question: str, page: Page, max_notes: int) -> str:
     )
 
 
-def build_reflection_prompt(findings: QuestionFindings) -> str:
-    """The message sent to the LLM to decide whether to keep searching."""
-    lines = [f"Research question: {findings.sub_question.question}", "", "Notes so far:"]
+def build_reflection_prompt(findings: QuestionFindings, today: date) -> str:
+    """The message sent to the LLM to decide whether to keep searching.
+
+    It includes today's date: the LLM only knows the world up to its training
+    data, so without it, recent events look like "future" claims (C-009).
+    """
+    lines = [
+        f"Today's date is {today.isoformat()}.",
+        f"Research question: {findings.sub_question.question}",
+        "",
+        "Notes so far:",
+    ]
     if not findings.pages:
         lines.append("(none yet)")
     for number, page in enumerate(findings.pages, start=1):
-        lines.append(f"[Source {number}] {page.title} ({page.url})")
+        lines.append(
+            f"[Source {number}] {page.title} ({page.url}) "
+            f"- {page.source_type}, reliability {page.reliability}"
+        )
         lines.extend(f"  - {note}" for note in page.notes)
     lines += ["", "Search queries already used:"]
     lines += [f"- {query}" for query in findings.queries]
     return "\n".join(lines)
 
 
+def trusted_sources(findings: QuestionFindings) -> int:
+    """How many pages gave notes AND were not rated low-reliability."""
+    return sum(1 for page in findings.pages if page.reliability != "low")
+
+
 def too_few_sources(findings: QuestionFindings, min_sources: int) -> bool:
-    """True if the question has notes from fewer than `min_sources` pages.
+    """True if fewer than `min_sources` trusted pages gave notes.
 
     This is a rule in code, not in the prompt: the LLM tends to say "enough"
-    too easily (C-008), and code rules are always followed.
+    too easily (C-008), and code rules are always followed. Low-reliability
+    pages keep their notes but do not count towards the minimum (D-031).
     """
-    return len(findings.pages) < min_sources
+    return trusted_sources(findings) < min_sources
 
 
 # --- The researcher -------------------------------------------------------------------
@@ -258,6 +321,7 @@ class Researcher:
         max_searches: int = config.RESEARCH_MAX_SEARCHES,
         max_llm_calls: int = config.RESEARCH_MAX_LLM_CALLS,
         progress: Callable[[str], None] | None = None,
+        today: date | None = None,
     ) -> None:
         self.llm = llm or LLMClient()
         self.search = search or WebSearch()
@@ -269,6 +333,7 @@ class Researcher:
         self.max_searches = max_searches
         self.max_llm_calls = max_llm_calls
         self._progress = progress or (lambda message: None)
+        self.today = today   # None = the real date; tests pass a fixed one
         self.budget = Budget(max_searches, max_llm_calls)
         # Pages already downloaded in this run, by URL. A page found again
         # for another sub-question is reused instead of downloaded twice.
@@ -323,7 +388,9 @@ class Researcher:
             if decision.enough and too_few_sources(findings, self.min_sources):
                 # Code overrides the LLM: one source is never enough (C-008).
                 decision.enough = False
-                decision.missing = f"only {len(findings.pages)} source(s); need {self.min_sources}"
+                decision.missing = (
+                    f"only {trusted_sources(findings)} trusted source(s); need {self.min_sources}"
+                )
             if decision.enough:
                 findings.stop_reason = "enough information"
                 self._progress("   decided: enough information")
@@ -371,18 +438,9 @@ class Researcher:
             page = self._get_page(result.url, findings)
             if page is None or page.final_url in used_urls:
                 continue
-            notes = self._take_notes(findings.sub_question.question, page, findings)
-            if notes:
-                findings.pages.append(
-                    PageNotes(
-                        url=page.final_url,
-                        title=page.title,
-                        kind=page.kind,
-                        published_date=page.published_date,
-                        notes=notes,
-                        fetched_at=page.fetched_at,
-                    )
-                )
+            page_notes = self._take_notes(findings.sub_question.question, page, findings)
+            if page_notes is not None:
+                findings.pages.append(page_notes)
                 used_urls.add(page.final_url)
                 new_pages += 1
 
@@ -405,8 +463,11 @@ class Researcher:
         self._progress(f"   read {page.kind.upper()} {page.word_count} words: {page.title[:70]}")
         return page
 
-    def _take_notes(self, question: str, page: Page, findings: QuestionFindings) -> list[str]:
-        """Ask the LLM for notes from `page` that help answer `question`."""
+    def _take_notes(self, question: str, page: Page, findings: QuestionFindings) -> PageNotes | None:
+        """Ask the LLM for notes from `page` and a rating of the source.
+
+        Returns None if the call failed or the page did not help.
+        """
         self.budget.llm_calls += 1
         try:
             answer = self.llm.generate(
@@ -419,16 +480,28 @@ class Researcher:
         except (LLMError, ValidationError) as error:
             findings.skipped.append(f"notes failed for {page.final_url}: {error}")
             self._progress(f"   notes failed: {type(error).__name__}")
-            return []
+            return None
 
         notes = [" ".join(n.split()) for n in llm_notes.notes if n.strip()]
         notes = notes[: self.max_notes_per_page]
         if not llm_notes.relevant or not notes:
             findings.skipped.append(f"not relevant: {page.final_url}")
             self._progress("   not relevant, skipped")
-            return []
-        self._progress(f"   took {len(notes)} notes")
-        return notes
+            return None
+        self._progress(
+            f"   took {len(notes)} notes ({llm_notes.source_type}, reliability {llm_notes.reliability})"
+        )
+        return PageNotes(
+            url=page.final_url,
+            title=page.title,
+            kind=page.kind,
+            published_date=page.published_date,
+            notes=notes,
+            fetched_at=page.fetched_at,
+            source_type=llm_notes.source_type,
+            reliability=llm_notes.reliability,
+            reliability_reason=" ".join(llm_notes.reliability_reason.split()),
+        )
 
     # --- Reflection: does the agent know enough? -------------------------------------
 
@@ -437,7 +510,7 @@ class Researcher:
         self.budget.llm_calls += 1
         try:
             answer = self.llm.generate(
-                build_reflection_prompt(findings),
+                build_reflection_prompt(findings, self.today or date.today()),
                 system=REFLECTION_SYSTEM_INSTRUCTION,
                 temperature=config.REFLECTION_TEMPERATURE,
                 response_schema=_LLMReflection,

@@ -292,6 +292,15 @@ Records important choices: what was decided, what else was considered, and why. 
 - **Reasons:** JSON is plain text, readable in any editor, needs no new library, and fits the data shape. Later steps (report, knowledge base) can be developed and re-run from a saved run without spending searches or LLM calls. A database is not needed yet; ChromaDB comes in Phase 4 for the knowledge base itself.
 - **Consequences:** Source numbers are derived from the findings, not stored separately, so they can never get out of step with the notes. The file name uses local time (easy to recognise), the timestamps inside use UTC (unambiguous). If the file layout changes, `RUN_FORMAT_VERSION` must be bumped.
 
+## D-031: Judge source quality with the LLM, in the same call as the notes
+- **Date:** 2026-12-17
+- **Status:** Decided
+- **Context:** Search results are often SEO blogs and content farms; notes copy their mistakes faithfully (D-028). The agent needs to know how much to trust each page, and to look further when its sources are weak.
+- **Options considered:** (A) a hand-made list of trusted/untrusted domains; (B) a separate LLM call per page to rate it; (C) let the LLM rate the page in the same call that takes its notes; (D) let the LLM choose which search results to read before downloading them.
+- **Decision:** C. `_LLMNotes` gets `source_type` (official, academic, news, reference, blog, forum, other), `reliability` (high/medium/low, enforced as fixed choices with `Literal`) and a one-sentence `reliability_reason`, with precise definitions in the instructions (C-010). The rating is stored on `PageNotes` and `Source`, shown in the reflection prompt, and saved in run files (format 2; format-1 files still load). Rule in code: low-reliability pages keep their notes but do not count towards `RESEARCH_MIN_SOURCES_PER_QUESTION`.
+- **Reasons:** No extra LLM calls (the page is being read anyway); works for any topic, unlike a domain list; the reason sentence makes each rating checkable. D would save downloads but adds a call per round and judges only from titles and snippets.
+- **Consequences:** Ratings are judgements, not facts — the report must present them as such. The agent now searches more: full DeepSeek run 27 sources, 9 searches, 36 LLM calls (+1 plan), 216 s, with 4 of 5 questions doing a follow-up search for stronger sources. That is close to the 45-call budget; bigger topics may hit it (the budget then stops the run safely).
+
 ---
 
 ## Open questions (need the user's approval — NOT decided)

@@ -20,7 +20,8 @@ def sample_result() -> ResearchResult:
     page = PageNotes(
         url="https://en.wikipedia.org/wiki/DeepSeek", title="DeepSeek", kind="html",
         published_date=None, notes=["DeepSeek was founded in July 2023 by Liang Wenfeng."],
-        fetched_at="2026-12-17T10:00:00+00:00",
+        fetched_at="2026-12-17T10:00:00+00:00", source_type="reference", reliability="medium",
+        reliability_reason="Encyclopedia with citations.",
     )
     findings = QuestionFindings(
         sub_question=SubQuestion(question="Who founded DeepSeek?", search_query="DeepSeek founder"),
@@ -44,10 +45,11 @@ def test_save_then_load_gives_the_same_run(tmp_path: Path) -> None:
 def test_saved_file_is_readable_json_with_a_source_list(tmp_path: Path) -> None:
     path = save_run(sample_result(), folder=tmp_path)
     data = json.loads(path.read_text(encoding="utf-8"))
-    assert data["format"] == 1
+    assert data["format"] == 2
     assert "深度求索" in path.read_text(encoding="utf-8")  # non-English text kept as is
     assert data["sources"] == [{"id": 1, "url": "https://en.wikipedia.org/wiki/DeepSeek",
-                                "title": "DeepSeek", "questions": [1]}]
+                                "title": "DeepSeek", "source_type": "reference",
+                                "reliability": "medium", "questions": [1]}]
 
 
 def test_file_name_is_readable_and_windows_safe() -> None:
@@ -81,3 +83,16 @@ def test_wrong_format_or_missing_field_gives_clear_error(tmp_path: Path) -> None
     path.write_text(json.dumps(data), encoding="utf-8")
     with pytest.raises(RunFileError, match="missing or has a wrong field"):
         load_run(path)
+
+
+def test_old_format_1_files_still_load(tmp_path: Path) -> None:
+    data = run_to_dict(sample_result())
+    data["format"] = 1
+    for page in data["findings"][0]["pages"]:      # version 1 had no ratings
+        for key in ("source_type", "reliability", "reliability_reason"):
+            del page[key]
+    path = tmp_path / "old.json"
+    path.write_text(json.dumps(data), encoding="utf-8")
+    page = load_run(path).findings[0].pages[0]
+    assert (page.source_type, page.reliability) == ("unknown", "unknown")
+    assert page.notes == ["DeepSeek was founded in July 2023 by Liang Wenfeng."]

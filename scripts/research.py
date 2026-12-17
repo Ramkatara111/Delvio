@@ -41,6 +41,7 @@ def print_result(result: ResearchResult) -> None:
         print(f"    {source.url}")
         print(f"    {source.kind.upper()}{date}, read {source.fetched_at}, "
               f"{source.notes_count} notes, used for question(s) {source.questions}")
+        print(f"    {source.source_type}, reliability {source.reliability}: {source.reliability_reason}")
     print(f"\nSources used: {len(result.sources)}   "
           f"Searches: {result.searches_used}   LLM calls: {result.llm_calls_used} (+1 plan)")
 
