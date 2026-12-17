@@ -1,6 +1,6 @@
 # PLAN.md — AI Research Agent
 
-> **Status:** Phases 0–3 complete. Phase 4 in progress (decided: store full-text chunks and notes; page text is now saved).
+> **Status:** Phases 0–3 complete. Phase 4 in progress: decided to store full-text chunks and notes (D-041); page text is saved; chunking done. Next: embeddings.
 > **Last updated:** 2026-12-17
 
 ## 1. What we are building
@@ -121,7 +121,7 @@ Legend: `[ ]` not started · `[~]` in progress · `[x]` done and tested
 ### Phase 4 — Knowledge base (the "R" in RAG)
 - [x] Decide whether the knowledge base stores the full page text — **option C: both full-text chunks and notes**, each labelled with its type and source (user's choice, D-041). Research runs now keep up to 100,000 characters per page (note-taking still reads the first 20,000) and save each page's full text in `data/pages/`
 - [ ] Older runs (8 saved before D-041) have notes only: re-download their pages to add full text? (ask the user first)
-- [ ] Chunk fetched pages into pieces with overlap
+- [x] Chunk fetched pages into pieces with overlap — `knowledge/chunking.py`: whole sentences, at most 250 tokens counted with the embedding model's own tokenizer, 50 tokens overlap (D-042). Counting words first was badly wrong: 74% of chunks were over the model's 256-token window (C-017). On 4 real pages: 377 chunks, all ≤ 252 tokens
 - [ ] Create embeddings for each chunk
 - [ ] Store chunks and notes + embeddings + metadata (type chunk/note, URL, title, topic, date, reliability) in a vector DB
 - [ ] Avoid storing duplicates (same URL / same text)

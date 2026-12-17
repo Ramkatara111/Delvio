@@ -4,7 +4,7 @@ This file explains the whole project in simple language: what we are building, t
 
 It is updated after every completed task. Sections for phases that are not built yet say so; nothing here describes code that does not exist.
 
-> **Current status (2026-12-17):** Phases 0–3 complete. Phase 4 started: the knowledge base will store full-text chunks and notes (D-041); research runs now save each page's full text. Next: chunking pages.
+> **Current status (2026-12-17):** Phases 0–3 complete. Phase 4: the knowledge base will store full-text chunks and notes (D-041); research runs save each page's full text; pages can be cut into token-sized chunks. Next: embeddings.
 
 ---
 
@@ -1431,6 +1431,38 @@ Both saved (30 KB and 102 KB) and loaded back identical. A full research run tha
 
 **Still open:** the 8 runs saved earlier have notes but no page text. Re-downloading their 137 pages would be free (no Gemini, no Tavily), but some pages may have changed — I'll ask before doing it.
 
+
+#### Task: Cut pages into chunks (done 2026-12-17)
+
+**Why cut at all?** An embedding squeezes the meaning of a text into 384 numbers. For a whole 4,000-word page those numbers become a blurry average of everything on it, so a question about one detail doesn't match well. A small piece stays "about" one thing. And there is a hard limit: our embedding model (`all-MiniLM-L6-v2`) reads **at most 256 tokens** and silently ignores the rest. A **chunk** is one such piece.
+
+**How the chunker works** — `research_agent/knowledge/chunking.py` (decision D-042):
+1. **Split into sentences.** A regular expression finds sentence ends: `.`, `!` or `?`, then a space, then something that can start a sentence (a capital letter, digit, quote). "$5.6" or "3.14" are no sentence end (no space after the dot), and neither is "U.S. Senate" or "Dr. Liang": a piece ending in a known abbreviation is joined to the next piece again.
+2. **Pack whole sentences** into a chunk until the next sentence would make it longer than 250 tokens. A sentence is never cut in half, so every chunk reads as complete thoughts (important when Gemini reads it in Phase 5). Only a single sentence that is too long on its own is cut, word by word.
+3. **Overlap.** Each new chunk starts with the last sentences of the previous one (up to 50 tokens). A fact that sits on the boundary is then whole in at least one chunk. Real example from the DeepSeek page:
+   ```
+   chunk 3 ends:   ... DeepSeek's models have been widely adopted through third-party AI platforms.
+   chunk 4 starts: DeepSeek's models have been widely adopted through third-party AI platforms. A December 2025 study ...
+   ```
+
+**The problem testing found (C-017): words are not tokens.** My first version measured chunks in words (180 words, assuming ~190 words fit in 256 tokens). Then I counted the real chunks of 4 pages with the **model's own tokenizer** — the part of the model that cuts text into tokens:
+- **74% of chunks were too long** (up to 864 tokens). The model would never have "seen" the end of most chunks.
+- Real web text averages **~1.8 tokens per word**: technical words, numbers, citation marks "[18]" and code are split into several tokens (`DeepSeek` → `deep`, `##see`, `##k`).
+
+**The fix: measure with the thing that has the limit.** `chunk_text` now takes a `length` function, "how long is this text?":
+- by default `model_token_counter()`: counts tokens exactly like the embedding model does;
+- the tests pass `count_words` instead, so they stay fast and need no model. (The same "pass the tool in" idea as the fake Gemini — dependency injection.)
+
+**Live result** (4 real pages, 41,990 words, no quota used):
+| Page | Words | Chunks | Tokens per chunk (avg / max) |
+|---|---|---|---|
+| Wikipedia, DeepSeek | 4,465 | 42 | 233 / 252 |
+| DeepSeek-R1 paper (PDF) | 15,292 | 124 | 244 / 252 |
+| Python 3.14 "What's new" | 14,201 | 137 | 239 / 252 |
+| Wikipedia, mRNA vaccine | 8,032 | 74 | 232 / 252 |
+**0 of 377 chunks over 256 tokens**, and the chunker's own size count matched the tokenizer exactly. Chunking the 15,000-word paper takes 0.1 s.
+
+**Tests.** 13 new: sentence splitting (paragraphs, abbreviations, decimals), short and empty text, size limit with whole sentences, overlap, every sentence kept somewhere, no chunk that is only overlap, too-long sentence cut by words, invalid sizes refused, URL and title attached, and a different `length` function giving different chunks. **246 offline tests pass.**
 
 ### Phase 5 — Follow-up Q&A (answering with RAG)
 _Not built yet._

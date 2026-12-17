@@ -188,3 +188,13 @@ Copy this template, give it the next number, and fill it in:
 - **Verification:** 5 new offline tests (quota details read from a real-shaped error, several violations and missing fields, the log line, `out_of_quota()`, no retry waits in the report when the quota is gone). Live: a call to the exhausted gemini-3.8-flash logs the line above.
 - **Lesson:** Log enough to explain a failure *the first time it happens*. "429" alone wasn't enough (see also C-013).
 - **Status:** Explained (daily limit of 500); the logic of D-034 was right
+
+## C-017: Chunks sized in words were too long for the embedding model
+- **Date:** 2026-12-17
+- **Symptom:** The first chunker cut pages into pieces of at most 180 words, assuming ~190 English words fit in the embedding model's 256-token window. Counting the real chunks of 4 pages (Wikipedia DeepSeek, the R1 paper, Python 3.14 "What's new", Wikipedia mRNA vaccine) with the model's own tokenizer: **223 of 302 chunks (74%) were longer than 256 tokens**, up to 864. The model would silently ignore everything past token 256, so the end of most chunks could never be found by a search.
+- **Cause:** A wrong rule of thumb. On these real pages a word is **~1.8 tokens** on average, not ~1.3: the tokenizer splits technical words, numbers, citation marks like "[18]" and code into several pieces ("DeepSeek" → "deep", "##see", "##k").
+- **Solution:** Measure in the model's tokens, not words. `chunk_text` takes a `length` function; by default `model_token_counter()`, which counts tokens with the embedding model's tokenizer (loaded once). Limits: 250 tokens per chunk (256 minus 2 special tokens, minus a small margin), 50 tokens overlap. Tests pass a simple word counter to stay fast and offline.
+- **Verification:** Same 4 pages: 377 chunks, **largest 252 tokens including the 2 special tokens, 0 over 256**; each chunk's computed size equals the tokenizer's count of the finished chunk exactly. New test: the same text is cut differently with a different `length` function.
+- **Lesson:** Check a limit with the tool that enforces it (here the model's tokenizer), not with an estimate. Same lesson as C-003 and the trafilatura title surprise (D-033).
+- **Status:** Fixed
+

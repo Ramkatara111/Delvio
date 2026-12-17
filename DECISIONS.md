@@ -391,6 +391,15 @@ Records important choices: what was decided, what else was considered, and why. 
 - **Reasons:** Chunks answer detailed follow-ups in the source's own words; notes are short, clear and work immediately with older runs. Separate page files keep run files small, store a page used by several runs once, and need no change to the run format.
 - **Consequences:** More text to embed and store (Wikipedia's DeepSeek page: 29,841 characters, kept whole now; the R1 paper: 100,000, still cut). Chunks and notes can repeat each other; retrieval may return both. A saved page holds the latest download.
 
+## D-042: Chunk pages by sentences, sized in the embedding model's tokens
+- **Date:** 2026-12-17
+- **Status:** Decided
+- **Context:** The knowledge base stores chunks of each page's full text (D-041). Embeddings of whole pages are a blurry average, and the embedding model (all-MiniLM-L6-v2) reads at most 256 tokens and ignores the rest, so pages must be cut into small pieces.
+- **Options considered:** (A) fixed-size pieces of N characters or words, cut anywhere; (B) whole sentences packed up to a size limit, with overlap; (C) "semantic" chunking: cut where the topic changes (needs embeddings of every sentence, more code and time); (D) a library splitter (e.g. LangChain's) — against D-008 (plain code).
+- **Decision:** B, in `research_agent/knowledge/chunking.py`. Sentences are found with a regular expression (with exceptions for abbreviations like "U.S.", "Dr.", "Inc."); chunks hold whole sentences up to **250 tokens** measured with the model's own tokenizer (not words: C-017), and each starts with the last sentences of the previous chunk, up to **50 tokens** of overlap. A single sentence longer than the limit is cut by words. Settings: `EMBEDDING_MODEL`, `CHUNK_MAX_TOKENS`, `CHUNK_OVERLAP_TOKENS` in config.
+- **Reasons:** Whole sentences keep each chunk readable for the LLM in Phase 5 and keep facts intact; overlap protects a fact on a boundary; counting tokens guarantees the model sees the whole chunk. Simple, fast (a 15,000-word paper in 0.1 s), and testable without the model by passing a word counter.
+- **Consequences:** ~20% more chunks than with 180 words (377 vs 302 for 4 pages), each about 125–150 words. The sentence splitter is a heuristic: unusual abbreviations or text without punctuation (code, tables) can be split oddly; such pieces are still kept within the size limit.
+
 ---
 
 ## Open questions (need the user's approval — NOT decided)

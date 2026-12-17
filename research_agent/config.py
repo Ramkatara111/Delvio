@@ -108,6 +108,15 @@ REPORT_MAX_OPEN_QUESTIONS: int = 5
 REPORT_TEMPERATURE: float = 0.3
 REPORT_RETRY_WAIT_SECONDS: float = 30.0   # wait before retrying a section Gemini failed
 
+# --- Knowledge base (Phase 4) ------------------------------------------------------
+# Local embedding model (D-006/D-015), tested in Phase 0.
+EMBEDDING_MODEL: str = "sentence-transformers/all-MiniLM-L6-v2"
+# The model reads at most 256 tokens and silently ignores the rest. Chunks
+# are measured with the model's own tokenizer (C-017), not in words: real
+# pages average ~1.8 tokens per word. 256 - 2 special tokens - a small margin:
+CHUNK_MAX_TOKENS: int = 250
+CHUNK_OVERLAP_TOKENS: int = 50    # tokens repeated from the end of the previous chunk
+
 # Hard limits for a whole run, so the agent can never use up the free quota.
 RESEARCH_MAX_SEARCHES: int = 12      # Tavily credits per run
 RESEARCH_MAX_LLM_CALLS: int = 45     # Gemini calls per run (notes + reflections)
