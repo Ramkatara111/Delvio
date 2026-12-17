@@ -120,9 +120,10 @@ def test_http_errors_become_clear_messages(status: int, message: str) -> None:
         fetcher_for(FakeResponse(b"", status=status)).fetch("https://a.com")
 
 
-def test_pdf_is_rejected_for_now() -> None:
-    with pytest.raises(FetchError, match="application/pdf"):
-        fetcher_for(FakeResponse(b"%PDF-1.7", content_type="application/pdf")).fetch("https://a.com/x.pdf")
+@pytest.mark.parametrize("content_type", ["image/png", "application/zip", "video/mp4"])
+def test_unsupported_file_types_are_rejected(content_type: str) -> None:
+    with pytest.raises(FetchError, match="Unsupported file type"):
+        fetcher_for(FakeResponse(b"...", content_type=content_type)).fetch("https://a.com/file")
 
 
 def test_huge_page_is_stopped() -> None:
@@ -132,8 +133,110 @@ def test_huge_page_is_stopped() -> None:
 
 def test_page_without_article_text_is_rejected() -> None:
     html = b"<html><body><nav>Home | Login</nav><footer>(c) 2025</footer></body></html>"
-    with pytest.raises(FetchError, match="No readable article text"):
+    with pytest.raises(FetchError, match="No readable text"):
         fetcher_for(FakeResponse(html)).fetch("https://a.com")
+
+
+def test_html_page_kind() -> None:
+    page = fetcher_for(FakeResponse(ARTICLE_HTML.encode())).fetch("https://a.com")
+    assert page.kind == "html"
+
+
+# --- PDFs ---------------------------------------------------------------------------
+
+def make_pdf(lines: list[str], title: str | None = None, created: str | None = None) -> bytes:
+    """Build a tiny but real PDF file in memory with the given lines of text.
+
+    A PDF is a list of numbered "objects" (catalog, pages, page, font, text
+    content) plus a table of where each object starts in the file (the xref).
+    """
+    text_ops = " ".join(f"({line}) Tj 0 -16 Td" for line in lines)
+    content = f"BT /F1 11 Tf 40 800 Td {text_ops} ET".encode()
+    info = ""
+    if title:
+        info += f"/Title ({title}) "
+    if created:
+        info += f"/CreationDate ({created}) "
+    objects = [
+        b"<< /Type /Catalog /Pages 2 0 R >>",
+        b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+        b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 842] "
+        b"/Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>",
+        b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+        b"<< /Length %d >>\nstream\n%s\nendstream" % (len(content), content),
+        f"<< {info}>>".encode(),
+    ]
+    out = b"%PDF-1.4\n"
+    offsets = []
+    for number, body in enumerate(objects, start=1):
+        offsets.append(len(out))
+        out += b"%d 0 obj\n%s\nendobj\n" % (number, body)
+    xref_start = len(out)
+    out += b"xref\n0 %d\n0000000000 65535 f \n" % (len(objects) + 1)
+    out += b"".join(b"%010d 00000 n \n" % offset for offset in offsets)
+    out += b"trailer\n<< /Size %d /Root 1 0 R /Info 6 0 R >>\n" % (len(objects) + 1)
+    out += b"startxref\n%d\n%%%%EOF\n" % xref_start
+    return out
+
+
+PAPER_LINES = [
+    "DeepSeek-R1: Reasoning via Reinforcement Learning",
+    "DeepSeek-AI",
+    "Abstract",
+    "We introduce DeepSeek-R1, a reasoning model trained with large scale reinforce-",
+    "ment learning. The model shows strong performance on math, code and logic",
+    "benchmarks while keeping training costs low compared with similar models.",
+]
+
+
+def test_pdf_text_title_and_date_are_extracted() -> None:
+    pdf = make_pdf(PAPER_LINES, title="DeepSeek-R1 Paper", created="D:20250122093000Z")
+    page = fetcher_for(FakeResponse(pdf, content_type="application/pdf")).fetch("https://arxiv.org/pdf/x")
+    assert page.kind == "pdf"
+    assert page.title == "DeepSeek-R1 Paper"
+    assert page.published_date == "2025-01-22"
+    assert "math, code and logic" in page.text
+    assert page.word_count >= 30
+
+
+def test_pdf_hyphenated_line_breaks_are_joined() -> None:
+    pdf = make_pdf(PAPER_LINES)
+    page = fetcher_for(FakeResponse(pdf, content_type="application/pdf")).fetch("https://a.com/p.pdf")
+    assert "reinforcement learning" in page.text
+    assert "reinforce-" not in page.text
+
+
+def test_pdf_without_title_metadata_uses_first_line() -> None:
+    pdf = make_pdf(PAPER_LINES)
+    page = fetcher_for(FakeResponse(pdf, content_type="application/pdf")).fetch("https://a.com/p.pdf")
+    assert page.title == "DeepSeek-R1: Reasoning via Reinforcement Learning"
+    assert page.published_date is None
+
+
+def test_pdf_detected_when_server_does_not_say_the_type() -> None:
+    pdf = make_pdf(PAPER_LINES)
+    for content_type in ("", "application/octet-stream"):
+        page = fetcher_for(FakeResponse(pdf, content_type=content_type)).fetch("https://a.com/p")
+        assert page.kind == "pdf"
+
+
+def test_pdf_size_limit_is_separate_from_html_limit() -> None:
+    pdf = make_pdf(PAPER_LINES)
+    fetcher = fetcher_for(
+        FakeResponse(pdf, content_type="application/pdf"), max_bytes=100, max_pdf_bytes=1_000_000
+    )
+    assert fetcher.fetch("https://a.com/p.pdf").kind == "pdf"  # bigger than max_bytes: OK
+
+
+def test_pdf_with_almost_no_text_mentions_scans() -> None:
+    pdf = make_pdf(["Figure 1"])
+    with pytest.raises(FetchError, match="scanned image"):
+        fetcher_for(FakeResponse(pdf, content_type="application/pdf")).fetch("https://a.com/p.pdf")
+
+
+def test_broken_pdf_gives_fetch_error() -> None:
+    with pytest.raises(FetchError, match="Could not read PDF"):
+        fetcher_for(FakeResponse(b"%PDF-1.7 garbage", content_type="application/pdf")).fetch("https://a.com/p.pdf")
 
 
 def test_missing_content_type_is_still_tried() -> None:
@@ -160,3 +263,13 @@ def test_live_fetch_wikipedia() -> None:
     assert "DeepSeek" in page.title
     assert page.word_count > 300
     assert "Liang Wenfeng" in page.text
+
+
+@pytest.mark.live
+def test_live_fetch_deepseek_r1_paper_pdf() -> None:
+    """Downloads DeepSeek's R1 paper from arXiv (~5 MB PDF). Run: pytest -m live"""
+    page = PageFetcher().fetch("https://arxiv.org/pdf/2501.12948")
+    assert page.kind == "pdf"
+    assert "DeepSeek-R1" in page.title
+    assert "reinforcement learning" in page.text.lower()
+    assert page.truncated is True  # 86 pages > FETCH_MAX_CHARS

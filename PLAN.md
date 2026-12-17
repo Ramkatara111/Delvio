@@ -88,7 +88,7 @@ Legend: `[ ]` not started · `[~]` in progress · `[x]` done and tested
 - [x] Decide main/fallback model order — swapped: main `gemini-2.5-flash`, fallback `gemini-3.8-flash` (D-022)
 - [x] Web search tool: query → list of `{title, url, snippet}` — `research_agent/tools/search.py`
 - [x] Page fetch tool: URL → clean readable text (strip menus, ads, scripts) — `research_agent/tools/fetch.py` (trafilatura)
-- [~] Handle failures: timeouts, blocked sites, PDFs, non-English pages — timeouts, HTTP errors (403/404/429/5xx), huge pages and empty pages done; **PDFs** (DeepSeek's own R1 paper on arXiv is a PDF) and non-English pages still to do
+- [~] Handle failures: timeouts, blocked sites, PDFs, non-English pages — timeouts, HTTP errors (403/404/429/5xx), huge pages, empty pages and **PDFs** (pypdf, D-025) done; **non-English pages** still to do
 - [ ] Unit tests for each tool
 
 ### Phase 2 — The research agent (agentic loop)

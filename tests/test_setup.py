@@ -30,6 +30,7 @@ THIRD_PARTY_LIBRARIES = [
     "requests",
     "trafilatura",
     "httpx2",
+    "pypdf",
 ]
 
 

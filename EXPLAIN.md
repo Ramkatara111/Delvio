@@ -4,7 +4,7 @@ This file explains the whole project in simple language: what we are building, t
 
 It is updated after every completed task. Sections for phases that are not built yet say so; nothing here describes code that does not exist.
 
-> **Current status (2026-12-17):** Phase 0 (setup) complete. Phase 1 in progress: LLM client, web search and page fetcher done. Next: PDFs and other fetch failures.
+> **Current status (2026-12-17):** Phase 0 (setup) complete. Phase 1 in progress: LLM client, web search and page fetcher (HTML + PDF) done. Next: non-English pages.
 
 ---
 
@@ -577,6 +577,48 @@ A new Python idea in the fake: `__enter__` / `__exit__` let an object be used in
 3. **Page dates can mislead.** Wikipedia came back with `2024-11-26`, probably an edit date, not when the facts are from. The agent should treat dates as hints.
 
 `requests`, `trafilatura` and `httpx2` are now pinned in `requirements.txt` because our own code uses them directly.
+
+#### Task: Reading PDFs (done 2026-12-17)
+
+**Why.** The last task showed that the most reliable source on DeepSeek R1 — DeepSeek's own research paper — is a PDF, and the fetcher refused it. Research papers, reports and official documents are very often PDFs.
+
+**What is different about a PDF?** An HTML page describes *structure* (paragraphs, headings). A PDF describes *positions on a printed page*: "draw these letters at x=40, y=800". So text comes out line by line, and a word split by the printer's line break stays split: `intelli-` / `gence`. There is no menu or ad clutter to remove, but there is this line-break mess to fix.
+
+**How the fetcher decides what it downloaded:**
+
+| Server says (`Content-Type`) | We treat it as | Size limit |
+|---|---|---|
+| `text/html` | HTML → trafilatura | 5 MB |
+| `application/pdf` | PDF → pypdf | 25 MB |
+| nothing / `application/octet-stream` | look at the first bytes: `%PDF` → PDF, else HTML | 25 MB |
+| anything else (image, zip, video) | refused: "Unsupported file type" | – |
+
+Every PDF file starts with the characters `%PDF` — a **"magic number"**, a fixed signature that identifies the file type no matter what the server claims.
+
+**Reading the PDF (`_extract_pdf`) with `pypdf` (D-025):**
+1. Open the downloaded bytes with `PdfReader(io.BytesIO(data))`. `BytesIO` makes bytes in memory behave like a file, so nothing is written to disk.
+2. If the PDF is locked, try an empty password (many "encrypted" PDFs only restrict printing); otherwise give up with a clear message.
+3. Read pages one by one, **stopping early** once we have more text than we keep. The R1 paper has 86 pages; we only need the first ~8 to fill 20,000 characters, so this saves time.
+4. Clean the text (`_clean_pdf_text`) with **regular expressions** — patterns for finding text:
+   - `([a-z])-\n([a-z])` → join `intelli-` + newline + `gence` into `intelligence`;
+   - many spaces → one space; many blank lines → one.
+5. **Title:** from the PDF's built-in metadata, unless it is junk like "Untitled" or "Microsoft Word - draft.docx"; then the first line of text.
+6. **Date:** PDF metadata stores dates like `D:20250122093000Z`; we turn that into `2025-01-22`.
+
+**Shared checks (`_make_page`).** HTML and PDF now go through the same final step: at least 30 words (for a PDF the error adds "it may be a scanned image without a text layer"), cut to 20,000 characters, build the `Page`. `Page` has a new field, **`kind`**: `"html"` or `"pdf"`.
+
+**Testing PDFs offline: building a PDF by hand.** The tests need sample PDFs, so `make_pdf()` in `tests/test_fetch.py` writes a tiny but real PDF from scratch. A PDF is a list of numbered **objects** — catalog, page list, page, font, text content, info (title/date) — followed by an **xref table** that records the byte position where each object starts, so a reader can jump straight to it. 10 new tests check: text, title and date extraction; hyphen joining; first-line title fallback; PDF detected without a content type; the separate size limit; nearly-empty PDF; a broken PDF; and refusing images/zips/videos.
+
+**Result:** **74** offline tests pass. Live (real downloads, no credits):
+
+| PDF | Time | Result |
+|---|---|---|
+| DeepSeek-R1 paper (arXiv, 5.0 MB, 86 pages) | 0.8 s | ✅ correct title, 2,840 words kept, truncated |
+| DeepSeek-V3 Technical Report (arXiv) | 0.3 s | ✅ correct title, 3,734 words kept, date 2025-02-19 |
+
+The abstract came out clean: "artificial intelli-gence" was joined to "intelligence", while the real hyphens in "chain-of-thought" (mid-line) were kept.
+
+**Limits to know:** scanned PDFs (photos of pages) have no text to read — that would need OCR (reading text from images), which we are not adding. And a real hyphen that happens to fall at a line end gets joined too; rare and harmless for our purpose.
 
 ### Phase 2 — The research agent loop
 _Not built yet._

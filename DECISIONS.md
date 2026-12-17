@@ -238,6 +238,15 @@ Records important choices: what was decided, what else was considered, and why. 
 - **Reasons:** trafilatura handles messy real sites far better than hand-written rules; doing the download ourselves keeps control over limits and error messages.
 - **Consequences:** Pages under 30 words count as "no article". Text is capped at 20,000 characters (`FETCH_MAX_CHARS`). Non-HTML (e.g. PDF) is rejected for now. `requests`, `trafilatura` and `httpx2` (already used directly by our code) are now pinned in `requirements.txt`.
 
+## D-025: pypdf for reading PDFs
+- **Date:** 2026-12-17
+- **Status:** Decided
+- **Context:** The best primary sources (e.g. DeepSeek's R1 paper on arXiv) are often PDFs, which the fetcher rejected.
+- **Options considered:** `pypdf` (pure Python, BSD licence, simple); `PyMuPDF` (faster, better layout, but AGPL licence with sharing obligations); `pdfplumber` (good for tables, slower, more dependencies).
+- **Decision:** `pypdf`. The fetcher detects PDFs by `Content-Type: application/pdf`, or by the file starting with `%PDF` when the server does not say. PDFs get their own size limit (`FETCH_MAX_PDF_BYTES`, 25 MB); pages are read only until `FETCH_MAX_CHARS` is reached. Words split across lines ("intelli-\ngence") are re-joined.
+- **Reasons:** Pure Python installs anywhere (no build problems on Python 3.14); permissive licence; it read both DeepSeek papers correctly in under 1 s.
+- **Consequences:** Scanned PDFs (images, no text layer) give "no readable text"; reading them would need OCR, not planned. A rare real hyphen at a line end gets joined too.
+
 ---
 
 ## Open questions (need the user's approval — NOT decided)

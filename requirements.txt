@@ -17,6 +17,7 @@ httpx2==2.18.1          # network library under google-genai; llm.py catches its
 tavily-python==0.8.5    # Tavily search API client (D-005)
 requests==2.34.2        # downloads web pages (fetch.py); search.py catches its errors
 trafilatura==2.4.0      # extracts the main article text from HTML (D-024)
+pypdf==7.4.0            # reads the text of PDF files, e.g. research papers (D-025)
 
 # --- Knowledge base / RAG (Phase 4) ---
 torch==2.16.0+cpu       # maths engine used by sentence-transformers (CPU build)

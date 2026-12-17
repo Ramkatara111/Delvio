@@ -48,7 +48,8 @@ SEARCH_RETRY_DELAY: float = 2.0    # seconds to wait before the retry
 
 # --- Page fetching -------------------------------------------------------------
 FETCH_TIMEOUT_SECONDS: float = 20.0
-FETCH_MAX_BYTES: int = 5_000_000   # stop downloading pages bigger than ~5 MB
+FETCH_MAX_BYTES: int = 5_000_000   # stop downloading web pages bigger than ~5 MB
+FETCH_MAX_PDF_BYTES: int = 25_000_000  # PDFs are bigger (DeepSeek's R1 paper is 5.0 MB)
 FETCH_MAX_CHARS: int = 20_000      # keep at most this much text per page (~3,000 words)
 FETCH_MIN_WORDS: int = 30          # less than this = no real article found
 # A generic, honest name for our program, sent with every request so site

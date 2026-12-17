@@ -1,28 +1,37 @@
-"""Page fetcher tool: download a web page and keep only its readable text.
+"""Page fetcher tool: download a web page or PDF and keep only its readable text.
 
 A web page's HTML is mostly clutter for our purpose: menus, ads, cookie
 banners, scripts, footers. The agent only needs the article itself. We:
 
-1. download the HTML with `requests` (with a timeout and a size limit), then
-2. hand it to `trafilatura`, a library built to find the main text of a page
-   and its title / publish date (decision D-024).
+1. download the file with `requests` (with a timeout and a size limit), then
+2. extract the text:
+   - HTML pages -> `trafilatura`, which finds the main article text plus the
+     title and publish date (D-024);
+   - PDF files  -> `pypdf`, which reads the text of each page (D-025).
+     Research papers (e.g. DeepSeek's own R1 paper) are often PDFs.
 
     from research_agent.tools.fetch import PageFetcher
     page = PageFetcher().fetch("https://en.wikipedia.org/wiki/DeepSeek")
-    print(page.title, page.word_count)
+    print(page.kind, page.title, page.word_count)
     print(page.text[:500])
 """
+import io
+import re
 from dataclasses import dataclass
 from typing import Any
 
 import requests
 import trafilatura
+from pypdf import PdfReader
+from pypdf.errors import PdfReadError
 
 from research_agent import config
 
-# Content types we can extract text from. PDFs and other files are not
-# supported yet (see PLAN.md, Phase 1 "Handle failures").
 _HTML_TYPES = ("text/html", "application/xhtml+xml")
+_PDF_TYPE = "application/pdf"
+# Some servers do not say what they send. We then look at the first bytes:
+# every PDF file starts with "%PDF".
+_UNKNOWN_TYPES = ("", "application/octet-stream", "binary/octet-stream")
 
 
 class FetchError(RuntimeError):
@@ -31,19 +40,20 @@ class FetchError(RuntimeError):
 
 @dataclass
 class Page:
-    """The readable content of one web page."""
+    """The readable content of one web page or PDF."""
 
     url: str                    # the address we asked for
     final_url: str              # the address after redirects (use this to cite)
+    kind: str                   # "html" or "pdf"
     title: str
-    text: str                   # the main article text only
-    published_date: str | None  # e.g. "2025-02-01", if the page states one
+    text: str                   # the main text only
+    published_date: str | None  # e.g. "2025-02-01", if found (treat as a hint)
     word_count: int
     truncated: bool             # True if text was cut to FETCH_MAX_CHARS
 
 
 class PageFetcher:
-    """Downloads pages and extracts their main text.
+    """Downloads pages/PDFs and extracts their main text.
 
     `session` can be replaced by a fake in tests (dependency injection).
     """
@@ -52,12 +62,14 @@ class PageFetcher:
         self,
         timeout_seconds: float = config.FETCH_TIMEOUT_SECONDS,
         max_bytes: int = config.FETCH_MAX_BYTES,
+        max_pdf_bytes: int = config.FETCH_MAX_PDF_BYTES,
         max_chars: int = config.FETCH_MAX_CHARS,
         min_words: int = config.FETCH_MIN_WORDS,
         session: Any = None,
     ) -> None:
         self.timeout_seconds = timeout_seconds
         self.max_bytes = max_bytes
+        self.max_pdf_bytes = max_pdf_bytes
         self.max_chars = max_chars
         self.min_words = min_words
         if session is None:
@@ -72,42 +84,61 @@ class PageFetcher:
 
         Raises:
             FetchError: bad URL, network problem, blocked/missing page,
-                not an HTML page, too big, or no readable text found.
+                unsupported file type, too big, or no readable text found.
         """
         url = url.strip()
         if not url.startswith(("http://", "https://")):
             raise FetchError(f"Not a web address: {url!r}")
 
-        html, final_url = self._download(url)
-        return self._extract(html, url, final_url)
+        body, final_url, kind = self._download(url)
+        if kind == "pdf":
+            title, text, date = self._extract_pdf(body, final_url)
+        else:
+            title, text, date = self._extract_html(body, final_url)
+        return self._make_page(url, final_url, kind, title, text, date)
 
-    def _download(self, url: str) -> tuple[bytes, str]:
-        """Download the page's HTML. Returns (raw bytes, final URL)."""
+    # --- Step 1: download --------------------------------------------------------
+
+    def _download(self, url: str) -> tuple[bytes, str, str]:
+        """Download the file. Returns (raw bytes, final URL, "html" or "pdf")."""
         try:
-            # stream=True: read the page in pieces so we can stop if it is huge.
+            # stream=True: read the file in pieces so we can stop if it is huge.
             with self._session.get(url, timeout=self.timeout_seconds, stream=True) as response:
                 self._check_status(response, url)
 
-                content_type = response.headers.get("Content-Type", "").lower()
-                if content_type and not content_type.startswith(_HTML_TYPES):
-                    raise FetchError(
-                        f"Not an HTML page ({content_type.split(';')[0]}): {url}"
-                    )
+                content_type = response.headers.get("Content-Type", "")
+                content_type = content_type.split(";")[0].strip().lower()
+                if content_type.startswith(_HTML_TYPES):
+                    kind, limit = "html", self.max_bytes
+                elif content_type == _PDF_TYPE:
+                    kind, limit = "pdf", self.max_pdf_bytes
+                elif content_type in _UNKNOWN_TYPES:
+                    kind, limit = "unknown", self.max_pdf_bytes
+                else:
+                    raise FetchError(f"Unsupported file type ({content_type}): {url}")
 
-                chunks: list[bytes] = []
-                size = 0
-                for chunk in response.iter_content(chunk_size=64_000):
-                    size += len(chunk)
-                    if size > self.max_bytes:
-                        raise FetchError(
-                            f"Page is larger than {self.max_bytes // 1_000_000} MB: {url}"
-                        )
-                    chunks.append(chunk)
-                return b"".join(chunks), response.url or url
+                body = self._read_limited(response, limit, url)
+                final_url = response.url or url
         except requests.Timeout as error:
             raise FetchError(f"Timed out after {self.timeout_seconds:.0f}s: {url}") from error
         except requests.RequestException as error:
             raise FetchError(f"Could not download {url} ({type(error).__name__})") from error
+
+        if kind == "unknown":
+            kind = "pdf" if body.startswith(b"%PDF") else "html"
+        return body, final_url, kind
+
+    @staticmethod
+    def _read_limited(response: Any, limit: int, url: str) -> bytes:
+        """Read the response body, stopping with an error past `limit` bytes."""
+        chunks: list[bytes] = []
+        size = 0
+        for chunk in response.iter_content(chunk_size=64_000):
+            size += len(chunk)
+            if size > limit:
+                raise FetchError(f"File is larger than {limit // 1_000_000} MB: {url}")
+            chunks.append(chunk)
+        return b"".join(chunks)
 
     @staticmethod
     def _check_status(response: Any, url: str) -> None:
@@ -123,19 +154,58 @@ class PageFetcher:
             reason = "the site returned an error"
         raise FetchError(f"HTTP {code}, {reason}: {url}")
 
-    def _extract(self, html: bytes, url: str, final_url: str) -> Page:
+    # --- Step 2a: HTML -----------------------------------------------------------
+
+    @staticmethod
+    def _extract_html(html: bytes, url: str) -> tuple[str, str, str | None]:
         """Use trafilatura to pull out the main text, title and date."""
         document = trafilatura.bare_extraction(
             html,
-            url=final_url,
-            with_metadata=True,     # also find title and publish date
+            url=url,
+            with_metadata=True,      # also find title and publish date
             include_comments=False,  # reader comments are not reliable sources
             include_tables=True,     # tables often hold facts (dates, numbers)
         )
         text = (getattr(document, "text", None) or "").strip()
+        title = (getattr(document, "title", None) or "").strip()
+        return title, text, getattr(document, "date", None)
+
+    # --- Step 2b: PDF ------------------------------------------------------------
+
+    def _extract_pdf(self, data: bytes, url: str) -> tuple[str, str, str | None]:
+        """Use pypdf to read the text of a PDF, page by page."""
+        try:
+            reader = PdfReader(io.BytesIO(data))
+            if reader.is_encrypted and not reader.decrypt(""):
+                raise FetchError(f"PDF is password-protected: {url}")
+
+            page_texts: list[str] = []
+            total_chars = 0
+            for pdf_page in reader.pages:
+                # Stop early once we have more than we will keep: a long
+                # paper can have 80+ pages and we only keep max_chars.
+                if total_chars > self.max_chars:
+                    break
+                page_text = pdf_page.extract_text() or ""
+                page_texts.append(page_text)
+                total_chars += len(page_text)
+            metadata = reader.metadata
+        except PdfReadError as error:
+            raise FetchError(f"Could not read PDF ({error}): {url}") from error
+
+        text = _clean_pdf_text("\n".join(page_texts))
+        return _pdf_title(metadata, text), text, _pdf_date(metadata)
+
+    # --- Step 3: checks shared by HTML and PDF -------------------------------------
+
+    def _make_page(
+        self, url: str, final_url: str, kind: str, title: str, text: str, date: str | None
+    ) -> Page:
+        """Check there is enough text, cut it to max_chars and build the Page."""
         word_count = len(text.split())
         if word_count < self.min_words:
-            raise FetchError(f"No readable article text found ({word_count} words): {url}")
+            hint = " (it may be a scanned image without a text layer)" if kind == "pdf" else ""
+            raise FetchError(f"No readable text found ({word_count} words){hint}: {url}")
 
         truncated = len(text) > self.max_chars
         if truncated:
@@ -145,9 +215,43 @@ class PageFetcher:
         return Page(
             url=url,
             final_url=final_url,
-            title=(getattr(document, "title", None) or final_url).strip(),
+            kind=kind,
+            title=title or final_url,
             text=text,
-            published_date=getattr(document, "date", None),
+            published_date=date,
             word_count=word_count,
             truncated=truncated,
         )
+
+
+# --- PDF helper functions ----------------------------------------------------------
+
+def _clean_pdf_text(text: str) -> str:
+    """Tidy text extracted from a PDF.
+
+    PDFs store lines, not paragraphs, so words get split at line ends:
+    "intelli-\\ngence" -> "intelligence". We only join when both sides are
+    lowercase letters, which covers most hyphenated line breaks (a rare real
+    hyphen at a line end, like "chain-of-\\nthought", gets joined too).
+    """
+    text = re.sub(r"([a-z])-\n([a-z])", r"\1\2", text)
+    text = re.sub(r"[ \t]+", " ", text)        # repeated spaces -> one space
+    text = re.sub(r"\n{3,}", "\n\n", text)     # many blank lines -> one
+    return text.strip()
+
+
+def _pdf_title(metadata: Any, text: str) -> str:
+    """The PDF's title from its metadata, else its first line of text."""
+    title = str((metadata or {}).get("/Title") or "").strip()
+    # Metadata titles are often junk left by the program that made the PDF.
+    if title and not title.lower().startswith(("untitled", "microsoft word")):
+        return title
+    first_line = next((line.strip() for line in text.splitlines() if line.strip()), "")
+    return first_line[:200]
+
+
+def _pdf_date(metadata: Any) -> str | None:
+    """Creation date from PDF metadata ("D:20250122..." -> "2025-01-22")."""
+    raw = str((metadata or {}).get("/CreationDate") or "")
+    match = re.match(r"D:(\d{4})(\d{2})(\d{2})", raw)
+    return f"{match[1]}-{match[2]}-{match[3]}" if match else None
