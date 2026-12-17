@@ -32,6 +32,7 @@ from research_agent import config
 from research_agent.agent.researcher import ResearchResult, Source
 from research_agent.agent.run_store import run_file_name
 from research_agent.llm import LLMClient, LLMError
+from research_agent.report.verify import verify_sections
 from research_agent.report.synthesis import (
     KeyPoint,
     QuestionSynthesis,
@@ -56,6 +57,10 @@ class Report:
     open_questions: list[str]
     sources: list[Source]                # the run's full numbered source list
     problems: list[str] = field(default_factory=list)   # summary problems, for the log/script
+    # The number check (verify.py, D-040): facts with numbers, and how many
+    # had a number not found in their cited sources' notes.
+    facts_with_numbers: int = 0
+    facts_unverified: int = 0
 
 
 # --- Summary and open questions (one LLM call) -----------------------------------------
@@ -187,6 +192,12 @@ def write_report(
         sleep(retry_wait)
         report.problems.clear()
         write_overview(report, llm)
+
+    # Do the cited sources contain the numbers each fact states? (free, D-040)
+    report.facts_with_numbers, report.facts_unverified = verify_sections(
+        report.sections, report.summary, run)
+    show(f"number check: {report.facts_with_numbers} facts with numbers, "
+         f"{report.facts_unverified} with a number not found in their sources")
     return report
 
 
@@ -250,6 +261,13 @@ def report_numbering(report: Report) -> dict[int, int]:
 UNCERTAIN = "*(uncertain: only low-reliability sources)*"
 
 
+def check_note(point: KeyPoint) -> str:
+    """' *(check: 2024 not found in the cited sources)*', or '' if all numbers were found."""
+    if not point.unverified:
+        return ""
+    return f" *(check: {', '.join(point.unverified)} not found in the cited sources)*"
+
+
 def render_markdown(report: Report) -> str:
     """The report as a Markdown document."""
     numbers = report_numbering(report)
@@ -261,11 +279,16 @@ def render_markdown(report: Report) -> str:
         "written by an AI research agent from web sources: check important facts "
         "in the sources. Source ratings are the agent's own judgement.*",
         "",
+        f"*Number check: {report.facts_with_numbers} facts contain numbers; "
+        f"{report.facts_unverified} have a number that was not found in the notes from "
+        "their cited sources and are marked \"check\".*",
+        "",
         "## Summary",
         "",
     ]
     if report.summary:
-        lines.append(" ".join(f"{p.text} {cite_links(p.source_ids, numbers)}" for p in report.summary))
+        lines.append(" ".join(
+            f"{p.text} {cite_links(p.source_ids, numbers)}{check_note(p)}" for p in report.summary))
     else:
         lines.append("*No summary could be written for this report.*")
 
@@ -278,12 +301,12 @@ def render_markdown(report: Report) -> str:
                 lines.append("*The research found no usable sources for this question.*")
         for point in section.key_points:
             uncertain = f" {UNCERTAIN}" if point.weak else ""
-            lines.append(f"- {point.text} {cite_links(point.source_ids, numbers)}{uncertain}")
+            lines.append(f"- {point.text} {cite_links(point.source_ids, numbers)}{uncertain}{check_note(point)}")
         for contradiction in section.contradictions:
             lines += ["", f"> ⚠️ **Sources disagree: {contradiction.subject}**"]
             for claim in contradiction.claims:
                 uncertain = f" {UNCERTAIN}" if claim.weak else ""
-                lines.append(f"> - {claim.text} {cite_links(claim.source_ids, numbers)}{uncertain}")
+                lines.append(f"> - {claim.text} {cite_links(claim.source_ids, numbers)}{uncertain}{check_note(claim)}")
             if contradiction.explanation:
                 lines.append(f">\n> Reason given in the sources: {contradiction.explanation}")
 

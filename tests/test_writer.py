@@ -50,7 +50,8 @@ def test_one_call_per_question_with_notes_plus_one_for_the_summary() -> None:
     assert [p.text for p in report.summary] == ["DeepSeek is a Chinese AI lab founded in 2023."]
     assert report.open_questions == ["Who else founded it?"]
     assert sleeps == []                             # nothing failed, nothing to retry
-    assert messages[-1] == "writing the summary"
+    assert messages[-2] == "writing the summary"
+    assert messages[-1].startswith("number check: ")
 
 
 def test_summary_may_only_cite_sources_used_by_key_points() -> None:
@@ -227,3 +228,33 @@ def test_no_retry_waits_when_the_quota_is_used_up() -> None:
     assert "1 section(s) failed; not retrying: Gemini's free quota is used up" in messages
     assert "summary failed; not retrying: Gemini's free quota is used up" in messages
     assert report.summary == []
+
+
+# --- The number check in the report (D-040) ------------------------------------------------
+
+def test_report_marks_facts_whose_numbers_are_not_in_their_sources() -> None:
+    # The notes of source 1 say "founded in 2023"; nobody says 2022 or 270.
+    q1 = points(("DeepSeek was founded in 2023 by Liang Wenfeng.", [1]),
+                ("It was founded in 2022 with 270 staff.", [1, 3]))
+    report, *_ = build(q1, points(("R1 was released in January 2025.", [1])),
+                       overview(("Founded in 2023.", [1])))
+    md = render_markdown(report)
+    assert "- DeepSeek was founded in 2023 by Liang Wenfeng. [[1]](#source-1)\n" in md
+    assert "*(check: 270, 2022 not found in the cited sources)*" in md
+    assert (report.facts_with_numbers, report.facts_unverified) == (4, 1)
+    assert "*Number check: 4 facts contain numbers; 1 have a number" in md
+
+
+def test_number_check_uses_only_the_cited_sources() -> None:
+    # "2025" is in source 1's notes (question 2) but this fact cites only source 3.
+    report, *_ = build(points(("High-Flyer funded it in 2025.", [3])), points(("R1 in 2025.", [1])),
+                       overview(("x", [1])))
+    assert report.sections[0].key_points[0].unverified == ["2025"]
+    assert report.sections[1].key_points[0].unverified == []
+
+
+def test_contradiction_versions_and_summary_are_checked_too() -> None:
+    report, *_ = build(Q1, Q2, overview(("R1 cost $9.9M to train.", [4])))
+    assert report.summary[0].unverified == ["9.9"]
+    claims = report.sections[1].contradictions[0].claims
+    assert [c.unverified for c in claims] == [[], ["294"]]   # source 1 never says $294K

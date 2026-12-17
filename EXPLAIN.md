@@ -4,7 +4,7 @@ This file explains the whole project in simple language: what we are building, t
 
 It is updated after every completed task. Sections for phases that are not built yet say so; nothing here describes code that does not exist.
 
-> **Current status (2026-12-17):** Phases 0, 1 and 2 complete. Phase 3 in progress: from a saved run the agent writes a Markdown report (summary, sections, contradictions, open questions, clickable sources) and saves it in `reports/`. Open: a puzzling quota error (C-016); the last Phase 3 check (every claim has a source).
+> **Current status (2026-12-17):** Phases 0–3 complete. The agent researches a topic (`scripts.research`) and writes a checked Markdown report with clickable sources (`scripts.report`). Next: Phase 4 — the knowledge base for RAG.
 
 ---
 
@@ -1356,6 +1356,50 @@ model:      gemini-3.8-flash
 **Tests.** 5 new: details read from an error shaped like the real one; several violations and missing fields; the log line; `out_of_quota()` only true when *every* model is out; no retry waits in a report when the quota is gone. The fake 429 in the tests now carries the real QuotaFailure details. **216 offline tests pass.**
 
 **Live check.** gemini-3.8-flash is still out of its daily quota, so one call (which costs nothing when refused) produced a real 429; the log line above is its output.
+
+#### Task: Check that every claim has a source (done 2026-12-17)
+
+**Two levels of "has a source".**
+1. *Cites* a source: already guaranteed by code since the first Phase 3 task: every fact cites at least one source that gave notes for its question (D-035).
+2. The source *says* it. That is what this task adds, for the part that matters most and can be checked exactly: **numbers**.
+
+**Why numbers?** A wrong year, amount or percentage is the most harmful mistake a report can make, and numbers can be compared by code exactly, for free. Checking whether the *meaning* of a sentence matches would need another Gemini call per section (an "LLM judge"); with Gemini's free daily limit reached on the very same day (C-016), a free check was the better first step (D-040).
+
+**How it works** — `research_agent/report/verify.py`:
+1. `numbers_in(fact)` finds the numbers in a fact with a **regular expression** (a pattern for text: here "digits, maybe with commas and a decimal part"). It **normalises** them, so the same value always looks the same: `128,000` → `128000`, `5.60` → `5.6`. Whole numbers below 10 are skipped, because "V3", "R1" or "6 models" (when the notes say "six") would cause false alarms.
+2. `note_numbers(notes)` collects the numbers in the notes of the cited sources, in every form a fact might use: `128K` counts as `128` *and* `128000`, and `2,788,000` also as `2788`.
+3. A number in the fact that isn't among them is **unverified**. The fact gets a mark in the report:
+   ```
+   - It was founded in 2022 with 270 staff. [1][3] *(check: 270, 2022 not found in the cited sources)*
+   ```
+   and the header line says e.g. *"Number check: 9 facts contain numbers; 0 have a number that was not found…"*. The fact is **marked, not deleted**: the check can't read "six" as 6.
+
+Key points, both sides of every "Sources disagree" box, and the summary sentences are all checked. Only the sources a fact *cites* count: a number found in some other source doesn't help (a test checks exactly that).
+
+**Testing on real data (no Gemini needed).** I ran the check on the 941 real notes of all 8 saved runs:
+- **336 notes contain numbers. Checked against their own source: 0 false alarms.** So the normalisation handles real formats ("$5.6M", "97.3%", "2,788,000", "₹30 lakh").
+- I then **planted a wrong number** in each note (changing its first digit): **212 of 218 caught.** The 6 misses show the honest limit: the changed number already appeared *elsewhere* in that source's notes (e.g. "10%" was also mentioned for something else). The check asks "is this number in the cited source?", not "is it attached to the same thing?".
+
+**Live report.** A new Python 3.14 report ran the check (9 facts with numbers, 0 marked), but only one section could be written: Gemini's quota ran out again, and this time the new logging (previous task) said exactly why:
+```
+LLM gemini-2.5-flash quota details: GenerateRequestsPerDayPerProjectPerModel-FreeTier (limit 500, model gemini-3.5-flash-lite); retry delay: 17h 30m
+```
+**Our main model's free tier allows 500 requests per day**, and a day of development used them up. That explains C-016. The report writer also skipped its pointless retries, as intended.
+
+**Tests.** 10 new (7 for `verify.py`: finding and normalising numbers, small numbers ignored, trailing zeros, 128K vs 128,000, missing numbers sorted, "202" not matched inside "2023", only cited sources count; 3 in the report: marks, cited sources only, contradictions and summary checked). **226 offline tests pass.**
+
+#### Phase 3 summary
+From a saved run, `python -m scripts.report data\runs\<file>.json` writes `reports/<file>.md`:
+| Step | Where | Gemini calls |
+|---|---|---|
+| Merge notes into key points + find contradictions | `synthesis.py` | 1 per sub-question |
+| Check citations (valid source for the question) | `synthesis.py` | 0 |
+| Retry a failed section once (unless the quota is gone) | `writer.py` | 0–1 per section |
+| Summary + open questions, citations checked | `writer.py` | 1 |
+| Number check against cited sources' notes | `verify.py` | 0 |
+| Markdown with clickable, renumbered citations; saved | `writer.py` | 0 |
+
+The idea running through the whole phase: **the LLM writes small, structured pieces; code checks them** (citations, contradictions, numbers) and assembles the report. Where code can't check (wording, explanations), the report says so.
 
 ### Phase 4 — Knowledge base (storing for RAG)
 _Not built yet._

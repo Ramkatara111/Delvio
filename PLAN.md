@@ -1,6 +1,6 @@
 # PLAN.md — AI Research Agent
 
-> **Status:** Phases 0, 1 and 2 complete. Phase 3 in progress (key points, contradictions, the Markdown report, clickable citations and saving to reports/ done).
+> **Status:** Phases 0, 1, 2 and 3 complete. Next: Phase 4 (knowledge base for RAG).
 > **Last updated:** 2026-12-17
 
 ## 1. What we are building
@@ -114,7 +114,9 @@ Legend: `[ ]` not started · `[~]` in progress · `[x]` done and tested
 - [x] Inline citations like `[1]` linking to the source list — each `[n]` is a Markdown link to an anchor in the source list, and each source title links to the page (D-038); checked in a browser
 - [x] Save reports to `reports/` — `save_report()`: `reports/<run file name>.md` so a report pairs with its run; never overwrites (adds `-2`, `-3`); generated reports are git-ignored like saved runs (D-039)
 - [x] Log the full details of a 429 (which quota and limit, retry delay) and skip report retries when the quota is used up (C-016; the cause of the original puzzle is still unknown, now diagnosable)
-- [ ] Check: every claim in the report has a source
+- [x] Check: every claim in the report has a source — code already guarantees a valid citation (D-035); new free number check: every number in a fact must appear in the notes of its cited sources, else the fact is marked "check" (D-040). On all 8 saved runs: 336 real notes with numbers, 0 false alarms; 212 of 218 planted wrong numbers caught
+
+**Phase 3 complete (2026-12-17).**
 
 ### Phase 4 — Knowledge base (the "R" in RAG)
 - [ ] Decide whether the knowledge base stores the full page text (the fetcher currently keeps at most 20,000 characters; Wikipedia's DeepSeek page was cut off)

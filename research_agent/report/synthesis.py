@@ -47,6 +47,8 @@ class KeyPoint:
     text: str
     source_ids: list[int]       # citation numbers from the run's source list
     weak: bool = False          # True if every supporting source is rated low
+    # Numbers in the text not found in the cited sources' notes (verify.py, D-040).
+    unverified: list[str] = field(default_factory=list)
 
 
 @dataclass

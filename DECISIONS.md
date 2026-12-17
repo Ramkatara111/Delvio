@@ -373,6 +373,15 @@ Records important choices: what was decided, what else was considered, and why. 
 - **Reasons:** The same name makes it obvious which run a report came from (useful when re-writing a report from the same research). Never overwriting keeps earlier versions to compare. Reports are research *output* — like the saved runs in `data/` — and would fill Ram's repository with web-derived text; the code that makes them is what belongs in git.
 - **Consequences:** To share a report, copy the file. If the user wants reports in git later, remove one line from `.gitignore`.
 
+## D-040: Check claims against their sources with a free number check
+- **Date:** 2026-12-17
+- **Status:** Decided
+- **Context:** Last Phase 3 task, "every claim has a source". Code already guarantees every fact cites a source used for its question (D-035), but not that the source says it.
+- **Options considered:** (A) an LLM "judge" call per section: does each cited source support each point?; (B) a code check of numbers: every number in a fact must appear in the notes of the sources it cites; (C) A and B.
+- **Decision:** B (`research_agent/report/verify.py`). Numbers are normalised ("128,000" = "128K" = 128000; "5.60" = "5.6"); whole numbers below 10 are skipped ("V3", "6 models" vs "six models"). A fact with a missing number is **marked** "check: … not found in the cited sources", not deleted. Key points, contradiction versions and summary sentences are all checked; the report header states how many facts with numbers were checked and how many are marked.
+- **Reasons:** Wrong numbers are the most harmful report errors and the easiest to check exactly. B costs no Gemini calls (the free daily limit was reached the same day, C-016), is deterministic and testable. A would add ~5 calls per report and is itself an LLM judgement; it can be added later.
+- **Consequences:** Only numbers are checked, not names or wording. The check compares with the *notes* (not the full page), and asks whether a number appears in the cited sources' notes, not whether it belongs to the same thing (6 of 218 planted errors slipped through that way). Marked facts may occasionally be false alarms; none were seen on 336 real notes.
+
 ---
 
 ## Open questions (need the user's approval — NOT decided)
