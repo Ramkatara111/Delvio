@@ -4,7 +4,8 @@ import json
 from research_agent.knowledge.store import SearchHit
 from research_agent.llm import LLMError, LLMResponse
 from research_agent.qa.answer import (
-    QA_SYSTEM_INSTRUCTION, answer_question, build_answer_prompt, build_passages, format_answer,
+    FAILED, IDK, NOT_IN_PASSAGES, NOTHING_RELEVANT, QA_SYSTEM_INSTRUCTION,
+    answer_question, build_answer_prompt, build_passages, format_answer,
 )
 
 
@@ -25,10 +26,11 @@ class FakeLLM:
                            seconds=0.1, attempts=1, failures=[])
 
 
-def hit(text: str, url: str, kind: str = "note", reliability: str = "high", similar=()) -> SearchHit:
-    return SearchHit(text=text, score=0.8, type=kind, url=url, title=f"Title of {url}", other_urls=[],
+def hit(text: str, url: str, kind: str = "note", reliability: str = "high", similar=(),
+        similarity: float = 0.8) -> SearchHit:
+    return SearchHit(text=text, score=similarity, type=kind, url=url, title=f"Title of {url}", other_urls=[],
                      metadata={"reliability": reliability, "source_type": "news", "published_date": "2025-01-28"},
-                     similar=list(similar), similarity=0.8)
+                     similar=list(similar), similarity=similarity)
 
 
 class FakeKB:
@@ -99,8 +101,10 @@ def test_numbers_not_in_the_cited_passages_are_marked() -> None:
 def test_llm_failure_gives_no_answer_instead_of_crashing() -> None:
     answer = answer_question("Who founded DeepSeek?", kb=FakeKB(HITS), llm=FakeLLM(LLMError("Gemini is busy")))
     assert not answer.answered
-    assert answer.problems == ["answering failed: Gemini is busy"]
-    assert "No answer found in the saved research." in format_answer(answer)
+    assert answer.problems == ["answering failed: Gemini is busy"] and answer.reason == FAILED
+    text = format_answer(answer)
+    assert "Could not answer right now - answering failed: Gemini is busy" in text
+    assert IDK not in text            # a failure is not "I don't know"
 
 
 def test_bad_json_gives_no_answer() -> None:
@@ -116,8 +120,10 @@ def test_empty_knowledge_base_needs_no_llm_call() -> None:
 
 def test_no_sentences_means_no_answer_with_what_is_missing() -> None:
     llm = FakeLLM(reply(missing="The passages don't say who invests in DeepSeek."))
-    text = format_answer(answer_question("Who invests in DeepSeek?", kb=FakeKB(HITS), llm=llm))
-    assert "No answer found in the saved research." in text
+    answer = answer_question("Who invests in DeepSeek?", kb=FakeKB(HITS), llm=llm)
+    assert answer.reason == NOT_IN_PASSAGES
+    text = format_answer(answer)
+    assert IDK in text and "related but doesn't answer" in text
     assert "Missing: The passages don't say who invests in DeepSeek." in text
 
 
@@ -126,3 +132,31 @@ def test_format_lists_sentences_then_sources() -> None:
     text = format_answer(answer_question("Where is DeepSeek?", kb=FakeKB(HITS), llm=llm))
     assert "DeepSeek is based in Hangzhou. [1][2]" in text
     assert "[1] Title of https://b.com - b.com (news, reliability high)\n    https://b.com" in text
+
+
+# --- "I don't know" (D-052) ---------------------------------------------------------------------
+
+def test_nothing_relevant_means_i_dont_know_without_a_gemini_call() -> None:
+    llm = FakeLLM()
+    unrelated = [hit("DeepSeek is based in Hangzhou.", "https://b.com", similarity=0.21)]
+    answer = answer_question("What is the capital of Australia?", kb=FakeKB(unrelated), llm=llm)
+    assert llm.calls == [] and not answer.answered
+    assert answer.reason == NOTHING_RELEVANT and answer.best_similarity == 0.21
+    text = format_answer(answer)
+    assert IDK in text and "closest match: similarity 0.21" in text
+
+
+def test_passages_below_the_cut_off_are_not_shown_to_gemini() -> None:
+    hits = [hit("Founded by Liang Wenfeng.", "https://a.com", similarity=0.7),
+            hit("Bananas are yellow.", "https://x.com", similarity=0.3,
+                similar=[hit("Founder: Liang Wenfeng.", "https://c.com", similarity=0.65)])]
+    llm = FakeLLM(reply(("Liang Wenfeng founded it.", [1, 2])))
+    answer = answer_question("Who founded DeepSeek?", kb=FakeKB(hits), llm=llm, min_similarity=0.4)
+    assert [p.url for p in answer.passages] == ["https://a.com", "https://c.com"]
+    assert "Bananas" not in llm.calls[0]["prompt"]
+    assert answer.reason == "" and answer.answered
+
+
+def test_empty_knowledge_base_is_i_dont_know() -> None:
+    answer = answer_question("Q?", kb=FakeKB([]), llm=FakeLLM())
+    assert answer.reason == NOTHING_RELEVANT and answer.best_similarity == 0.0

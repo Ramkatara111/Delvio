@@ -481,6 +481,16 @@ Records important choices: what was decided, what else was considered, and why. 
 - **Reasons:** A would give citations code can't check; C isn't an answer. B reuses patterns that already work, and "every fact carries its source" stays enforced by code. Passages (not sources) are numbered for Gemini because one source can give several passages.
 - **Consequences:** 1 Gemini call per question. Whether a sentence really says what its passage says is not checked (only numbers are). "I don't know" is only the LLM returning no sentences for now — a score cut-off without a Gemini call is the next task.
 
+## D-052: "I don't know": a similarity cut-off for off-topic questions, Gemini for near-topic ones
+- **Date:** 2026-12-17
+- **Status:** Decided
+- **Context:** Phase 5, second task. The answer must say "I don't know from the saved research" when the knowledge base can't answer.
+- **Measured first** (real knowledge base, best similarity per question): off-topic questions 0.19–0.25; passages that contain a known answer ≥ 0.52; questions **near** the research but not answered by it ("Who is the CEO of OpenAI?", "What is new in Python 3.15?", "How do flu vaccines work?") 0.46–0.72 — the same range as answerable ones.
+- **Options considered:** (A) only Gemini decides (costs a call for every off-topic question); (B) only a score cut-off (can't tell near-topic from answerable — the ranges overlap); (C) both.
+- **Decision:** C. `QA_MIN_SIMILARITY = 0.40` (between 0.25 and 0.52): passages below it are not shown to Gemini; if none is left, the answer is "I don't know from the saved research. Nothing in it is about this question (closest match: …)" with **no Gemini call** (`reason = nothing_relevant`). Otherwise Gemini answers and returns no sentences when the passages don't answer (`not_in_passages`, with what is missing). A Gemini failure is shown as "Could not answer right now" (`failed`) — not as "I don't know".
+- **Reasons:** The cut-off is free and certain for clearly unrelated questions; only Gemini can tell "about DeepSeek's CEO" from "about OpenAI's CEO". Measured: 6/6 off-topic questions get "I don't know" with no call; all 23 known answers stay among the passages.
+- **Consequences:** The near-topic path depends on Gemini following the rule — not yet checked live (quota used up). 0.40 was set on this knowledge base and model; a new embedding model means measuring again.
+
 ---
 
 ## Open questions (need the user's approval — NOT decided)

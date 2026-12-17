@@ -12,6 +12,12 @@ Steps:
 4. Code checks the answer: citations must name a real passage, and every
    number in a sentence must appear in the passages it cites (like D-040).
 5. The cited passages' sources are numbered [1], [2]... in order of first use.
+
+"I don't know" (D-052): passages below `QA_MIN_SIMILARITY` aren't about the
+question and are left out; if none is left, the answer is "I don't know from
+the saved research" without a Gemini call. Questions close to the research
+but not answered by it score like answerable ones, so for those Gemini decides
+(it returns no sentences).
 """
 from __future__ import annotations
 
@@ -76,10 +82,20 @@ class Answer:
     missing: str = ""                                        # what the passages don't say (LLM)
     problems: list[str] = field(default_factory=list)       # removed citations, errors
     model: str = ""
+    best_similarity: float = 0.0                             # closest saved item to the question
+    # Why there is no answer: NOTHING_RELEVANT, NOT_IN_PASSAGES or FAILED ("" if answered).
+    reason: str = ""
 
     @property
     def answered(self) -> bool:
         return bool(self.sentences)
+
+
+NOTHING_RELEVANT = "nothing_relevant"   # no saved item is about the question (no Gemini call)
+NOT_IN_PASSAGES = "not_in_passages"     # related research found, but it doesn't answer (Gemini said so)
+FAILED = "failed"                       # Gemini failed: not the same as "I don't know"
+
+IDK = "I don't know from the saved research."
 
 
 # --- LLM instructions ----------------------------------------------------------------
@@ -120,11 +136,16 @@ def site(url: str) -> str:
     return host.removeprefix("www.")
 
 
-def build_passages(hits: list, max_passages: int = config.QA_MAX_PASSAGES) -> list[Passage]:
-    """Number the search results, each followed by its attached near-duplicates."""
+def build_passages(
+    hits: list, max_passages: int = config.QA_MAX_PASSAGES, min_similarity: float = 0.0,
+) -> list[Passage]:
+    """Number the search results, each followed by its attached near-duplicates;
+    items less similar to the question than `min_similarity` are left out."""
     passages: list[Passage] = []
     for hit in hits:
         for item in (hit, *hit.similar):
+            if item.similarity < min_similarity:
+                continue
             if len(passages) >= max_passages:
                 return passages
             passages.append(Passage(
@@ -162,6 +183,7 @@ def answer_question(
     llm: LLMClient | None = None,
     k: int = config.RETRIEVAL_TOP_K,
     where: dict | None = None,
+    min_similarity: float = config.QA_MIN_SIMILARITY,
 ) -> Answer:
     """Answer `question` from the knowledge base, with checked citations.
 
@@ -173,9 +195,14 @@ def answer_question(
     if kb is None:
         from research_agent.knowledge.store import KnowledgeBase   # loads ChromaDB (slow)
         kb = KnowledgeBase()
-    answer.passages = build_passages(kb.search(question, k=k, where=where))
+    hits = kb.search(question, k=k, where=where)
+    answer.best_similarity = max((h.similarity for hit in hits for h in (hit, *hit.similar)), default=0.0)
+    answer.passages = build_passages(hits, min_similarity=min_similarity)
     if not answer.passages:
-        answer.problems.append("the knowledge base returned nothing")
+        # Nothing saved is about this question: say so without spending a Gemini call.
+        answer.reason = NOTHING_RELEVANT
+        logger.info("no answer for %r: best similarity %.2f is below %.2f (no LLM call)",
+                    question, answer.best_similarity, min_similarity)
         return answer
 
     llm = llm or LLMClient()
@@ -189,11 +216,14 @@ def answer_question(
         llm_answer = _LLMAnswer.model_validate_json(response.text)
     except (LLMError, ValidationError) as error:
         answer.problems.append(f"answering failed: {error}")
+        answer.reason = FAILED
         logger.warning("answering %r failed: %s", question, error)
         return answer
     answer.model = response.model
     answer.missing = " ".join(llm_answer.missing.split())
     check_answer(answer, llm_answer)
+    if not answer.answered:
+        answer.reason = NOT_IN_PASSAGES
     logger.info("answered %r: %d sentence(s), %d source(s), %d passage(s) shown, %d problem(s)",
                 question, len(answer.sentences), len(answer.sources), len(answer.passages), len(answer.problems))
     for problem in answer.problems:
@@ -240,11 +270,19 @@ def check_answer(answer: Answer, llm_answer: _LLMAnswer) -> None:
 def format_answer(answer: Answer) -> str:
     """The answer as plain text: sentences with [n], then the numbered sources."""
     lines = [f"Q: {answer.question}", ""]
-    if not answer.answered:
-        lines.append("No answer found in the saved research.")
+    if answer.reason == FAILED:
+        problem = next((p for p in answer.problems if p.startswith("answering failed")), "unknown error")
+        lines.append(f"Could not answer right now - {problem}")
+        return "\n".join(lines)
+    if answer.reason == NOTHING_RELEVANT:
+        lines.append(IDK)
+        lines.append(f"Nothing in it is about this question (closest match: similarity {answer.best_similarity:.2f}).")
+        return "\n".join(lines)
+    if answer.reason == NOT_IN_PASSAGES:
+        lines.append(IDK)
+        lines.append("The closest saved research is related but doesn't answer this question.")
         if answer.missing:
             lines.append(f"Missing: {answer.missing}")
-        lines += [f"({problem})" for problem in answer.problems if problem.startswith(("answering failed", "the knowledge"))]
         return "\n".join(lines)
     for sentence in answer.sentences:
         cites = "".join(f"[{n}]" for n in sentence.source_ids)

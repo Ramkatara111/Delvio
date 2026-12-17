@@ -31,13 +31,19 @@ def main() -> int:
     kb = KnowledgeBase()
     where = {"topic": args.topic} if args.topic else None
     if args.passages:
-        for passage in build_passages(kb.search(args.question, k=args.k, where=where)):
+        passages = build_passages(kb.search(args.question, k=args.k, where=where),
+                                  min_similarity=config.QA_MIN_SIMILARITY)
+        if not passages:
+            print(f"No passage reaches similarity {config.QA_MIN_SIMILARITY}: the answer would be "
+                  "\"I don't know\" (no Gemini call).")
+        for passage in passages:
             print(f"{describe_passage(passage)}  similarity {passage.similarity:.2f}\n    {passage.text[:300]}\n")
         return 0
     start = time.time()
     answer = answer_question(args.question, kb=kb, k=args.k, where=where)
     print(format_answer(answer))
-    print(f"\n({len(answer.passages)} passages shown to {answer.model or 'Gemini'}, {time.time() - start:.1f}s)")
+    gemini = f"{len(answer.passages)} passages shown to {answer.model or 'Gemini'}" if answer.passages else "no Gemini call"
+    print(f"\n({gemini}, {time.time() - start:.1f}s)")
     return 0 if answer.answered else 1
 
 

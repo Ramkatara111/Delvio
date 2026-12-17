@@ -1762,6 +1762,32 @@ RAG = **R**etrieval-**A**ugmented **G**eneration. Phase 4 built the **R**: findi
 **What was checked.** 10 offline tests with a fake Gemini and a fake knowledge base: passages in order (near-duplicates included), labels in the prompt, sources renumbered in order of first use, made-up citations removed, uncited sentences dropped, wrong numbers marked, Gemini errors and bad replies give "no answer" instead of a crash, an empty knowledge base makes no Gemini call. **305 offline tests pass.** On the real knowledge base, `--passages` for the V3 cost question shows the two right notes ($5.576M, ~$5.6M) — and also the R1 "$6 million" note, a good test of the "similar names" rule. The real Gemini answer is **not checked yet**: the daily quota was used up today, and the script reported that clearly ("quota used up … resets in 13h 45m") without crashing.
 
 
+#### Task: "I don't know from the saved research" (built 2026-12-17 — Gemini part pending)
+
+A good assistant says "I don't know" instead of making something up. There are two very different kinds of "don't know", and the measurements showed they need two different checks.
+
+**Measured first** (best similarity between the question and anything saved):
+| Kind of question | Example | Best score |
+|---|---|---|
+| off-topic | "What is the capital of Australia?" | 0.19 – 0.25 |
+| a passage that really answers | "Who started DeepSeek?" | 0.52 and up |
+| **near-topic, not researched** | "Who is the CEO of OpenAI?", "What is new in Python 3.15?" | **0.46 – 0.72** |
+
+The surprise is the last row: questions *near* our research score just like answerable ones. "CEO of OpenAI" finds "Liang Wenfeng serves as the CEO of **DeepSeek**"; "Python 3.15" finds the **3.14** notes. Embeddings measure "same topic", not "answers it".
+
+**So there are two checks** (decision D-052):
+1. **A score cut-off (free).** Passages below similarity **0.40** aren't about the question and are left out. If none is left: *"I don't know from the saved research. Nothing in it is about this question (closest match: similarity 0.19)."* — and **no Gemini call** is made. 0.40 sits safely between 0.25 (off-topic) and 0.52 (answers).
+2. **Gemini decides for near-topic questions.** Its rule: if the passages don't answer, return no sentences. Then: *"I don't know from the saved research. The closest saved research is related but doesn't answer this question. Missing: …"*
+
+A third case is kept apart on purpose: if Gemini fails (busy, quota), the answer says **"Could not answer right now"** — not "I don't know". "The research doesn't contain it" and "the AI service is down" mean different things to the user.
+
+**Checked on the real knowledge base:**
+- `scripts.ask "What is the capital of Australia?"` → "I don't know…" in 6 s, **no Gemini call** (it works even with the quota used up).
+- 6 of 6 off-topic questions get "I don't know" without a call; **all 23** known answers are still among the passages after the cut-off.
+- **Not checked yet:** whether Gemini really refuses the near-topic questions — that needs the quota reset.
+
+**Tests:** 3 new (no call below the cut-off, low passages and their near-duplicates filtered separately, empty knowledge base) and 2 updated. **308 offline tests pass.**
+
 
 ### Phase 6 — Interface (CLI, FastAPI, React)
 _Not built yet._

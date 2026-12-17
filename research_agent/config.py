@@ -132,6 +132,10 @@ RETRIEVAL_MIN_NOTES: int = 2   # measured: hit@8 96% -> 100%, nothing worse (D-0
 # --- Follow-up questions (Phase 5, D-051) -------------------------------------------------
 QA_TEMPERATURE: float = 0.2     # answer from the passages, little freedom to rephrase
 QA_MAX_PASSAGES: int = 16       # retrieved results + their attached near-duplicates
+# Below this similarity a passage isn't about the question. If no passage reaches it,
+# the answer is "I don't know" without a Gemini call. Measured: off-topic questions
+# score <= 0.25, passages that answer a question >= 0.52 (D-052).
+QA_MIN_SIMILARITY: float = 0.40
 # The model reads at most 256 tokens and silently ignores the rest. Chunks
 # are measured with the model's own tokenizer (C-017), not in words: real
 # pages average ~1.8 tokens per word. 256 - 2 special tokens - a small margin:

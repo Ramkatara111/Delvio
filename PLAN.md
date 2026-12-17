@@ -1,6 +1,6 @@
 # PLAN.md — AI Research Agent
 
-> **Status:** Phases 0–4 complete. Phase 5 started: Q&A with checked citations built and tested offline; live check waits for Gemini's quota reset (2026-12-18 ~13:30 IST).
+> **Status:** Phases 0–4 complete. Phase 5: Q&A with checked citations and "I don't know" built and tested offline; the Gemini part waits for the quota reset (2026-12-18 ~13:30 IST).
 > **Last updated:** 2026-12-17
 
 ## 1. What we are building
@@ -134,7 +134,7 @@ Legend: `[ ]` not started · `[~]` in progress · `[x]` done and tested
 
 ### Phase 5 — Follow-up Q&A (the "AG" in RAG)
 - [~] Q&A: question → retrieve chunks → LLM answers using only those chunks, with citations — `qa/answer.py`, `python -m scripts.ask "…"` (D-051). Built and tested offline (10 tests, fake Gemini); retrieval + passages checked on the real knowledge base. **Live answer not checked yet:** Gemini's daily quota was used up (resets ~13:30 IST 2026-12-18)
-- [ ] Say "I don't know from the saved research" when the knowledge base has no answer
+- [~] Say "I don't know from the saved research" when the knowledge base has no answer — (D-052) passages below similarity 0.40 are left out; none left → "I don't know" with no Gemini call (checked live: 6/6 off-topic questions, 23/23 known answers kept). Related-but-unanswered questions ("CEO of OpenAI", "Python 3.15": scores 0.46–0.72, like answerable ones) rely on Gemini returning no sentences — tested offline only; **live check pending the quota reset**
 - [ ] Option: if the knowledge base lacks the answer, offer to run new research
 - [ ] Conversation memory (remember earlier questions in the same chat)
 - [ ] Orchestrator: decide automatically whether input is a new topic or a follow-up
