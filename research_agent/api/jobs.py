@@ -15,7 +15,9 @@ and two at once would compete for it.
 from __future__ import annotations
 
 import logging
+import json
 import threading
+import time
 import uuid
 from collections.abc import Callable
 from dataclasses import dataclass, field
@@ -30,6 +32,11 @@ STAGES = ["plan", "research", "store", "report"]
 
 # runner(topic, questions, pages, progress) -> result dict for the browser
 Runner = Callable[[str, int, int, Callable[[str], None]], dict]
+
+
+def sse(data: dict, event: str, event_id: int) -> str:
+    """One Server-Sent Events message: lines "id:", "event:", "data:", then an empty line."""
+    return f"id: {event_id}\nevent: {event}\ndata: {json.dumps(data, ensure_ascii=False)}\n\n"
 
 
 class JobBusyError(RuntimeError):
@@ -91,6 +98,25 @@ class JobManager:
     def all(self) -> list[Job]:
         """Every job of this server session, newest first."""
         return list(reversed(self.jobs.values()))
+
+    def stream(self, job: Job, since: int = 0, poll_seconds: float = 0.5,
+               max_seconds: float = 3600, sleep: Callable[[float], None] = time.sleep):
+        """Server-Sent Events for `job`: each progress event as soon as it exists, then an "end" event.
+
+        Every message has an `id` (its event number), so a browser that loses
+        the connection reconnects with Last-Event-ID and gets only what it missed.
+        """
+        sent, waited = since, 0.0
+        while True:
+            finished = job.status in (DONE, FAILED)     # read before the events: none can be missed
+            while sent < len(job.events):
+                yield sse(job.events[sent].to_dict(), event="progress", event_id=sent + 1)
+                sent += 1
+            if finished or waited >= max_seconds:
+                yield sse(job.to_dict(since=len(job.events)), event="end", event_id=sent)
+                return
+            sleep(poll_seconds)
+            waited += poll_seconds
 
     def _run(self, job: Job) -> None:
         job.status = RUNNING

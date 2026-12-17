@@ -7,6 +7,7 @@ Endpoints so far:
     POST /api/research                start a research run (+ report) in the background -> the job
     GET  /api/research                every job of this server session, newest first
     GET  /api/research/{job_id}       one job: status, progress events (?since=N for new ones only), result
+    GET  /api/research/{job_id}/events   live progress as Server-Sent Events (D-060)
 
 Like the command line, this module only calls into the agent; the agent
 never imports it.
@@ -16,7 +17,8 @@ from __future__ import annotations
 import logging
 import threading
 
-from fastapi import FastAPI, HTTPException, Query
+from fastapi import FastAPI, Header, HTTPException, Query
+from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
 from research_agent import config
@@ -68,8 +70,8 @@ def make_research_runner(knowledge_base):
     return run
 
 
-def create_app(jobs: JobManager | None = None) -> FastAPI:
-    """Build the app. Tests pass a JobManager with a fake runner."""
+def create_app(jobs: JobManager | None = None, poll_seconds: float = 0.5) -> FastAPI:
+    """Build the app. Tests pass a JobManager with a fake runner (and a short poll)."""
     knowledge_base = SharedKnowledgeBase()
     jobs = jobs or JobManager(make_research_runner(knowledge_base))
     app = FastAPI(title="AI Research Agent", version="0.1",
@@ -93,11 +95,31 @@ def create_app(jobs: JobManager | None = None) -> FastAPI:
     def list_jobs() -> list[dict]:
         return [job.to_dict(since=len(job.events)) for job in jobs.all()]     # without the events
 
-    @app.get("/api/research/{job_id}")
-    def get_job(job_id: str, since: int = Query(default=0, ge=0)) -> dict:
+    def find_job(job_id: str):
         job = jobs.get(job_id)
         if job is None:
             raise HTTPException(status_code=404, detail=f"no research job {job_id!r}")
-        return job.to_dict(since=since)
+        return job
+
+    @app.get("/api/research/{job_id}")
+    def get_job(job_id: str, since: int = Query(default=0, ge=0)) -> dict:
+        return find_job(job_id).to_dict(since=since)
+
+    @app.get("/api/research/{job_id}/events")
+    def job_events(job_id: str, since: int = Query(default=0, ge=0),
+                   last_event_id: str | None = Header(default=None)) -> StreamingResponse:
+        """Push each progress event as it happens (Server-Sent Events), ending with an "end" event.
+
+        In the browser: new EventSource("/api/research/<id>/events"). After a lost
+        connection the browser sends Last-Event-ID and only gets what it missed.
+        """
+        job = find_job(job_id)
+        if last_event_id and last_event_id.isdigit():
+            since = max(since, int(last_event_id))
+        return StreamingResponse(
+            jobs.stream(job, since=since, poll_seconds=poll_seconds),
+            media_type="text/event-stream",
+            headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+        )
 
     return app

@@ -147,7 +147,7 @@ Legend: `[ ]` not started · `[~]` in progress · `[x]` done and tested
 
 **6b. FastAPI backend (Python web server)**
 - [x] Endpoint to start a research run — `research_agent/api/app.py` + `api/jobs.py` (D-059): `POST /api/research {topic, questions, pages}` starts research + report as a background job (202, returns the job at once; 409 while another job runs); `GET /api/research/{id}?since=N` gives status, progress events and result; `GET /api/research` lists jobs; `GET /api/health`. Run with `.\agent serve` (127.0.0.1:8000, docs at /docs). Tested: 7 offline tests with a fake runner; live: the server answers, a job starts and ends "failed" with the quota error while the server keeps running (a successful job waits for the quota reset)
-- [ ] Live progress updates from server to browser (e.g. streaming events)
+- [x] Live progress updates from server to browser (e.g. streaming events) — `GET /api/research/{id}/events` streams each progress event as Server-Sent Events, then an `end` event with the job's status and result; `Last-Event-ID` / `?since=N` resend only what was missed (D-060). Tested: 5 offline tests; live with a real uvicorn server and a slow fake job: events arrived one by one as they happened (0.3 s, 1.4 s … 5.4 s). A real research job waits for the quota reset
 - [ ] Endpoint to ask a follow-up question
 - [ ] Endpoints to list topics and fetch saved reports
 - [ ] Allow the React app to call the server (CORS)

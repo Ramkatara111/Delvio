@@ -1979,6 +1979,40 @@ The real list today:
 
 **Checked.** 7 offline tests with FastAPI's `TestClient` (it calls the app without a real network) and a fake research runner: health, a job with its events and result, `since`, the job list, bad input refused, a failed job, one job at a time. **397 offline tests pass.** Live: the real server answered; a real job started and ended `failed` with "The free Gemini quota is used up… Try again later" — and the server kept running. A successful job waits for the quota reset.
 
+#### Task: Live progress in the browser (done 2026-12-18)
+
+**The problem.** With the last task, the browser had to keep *asking*: "how is ticket ea5bbd03 doing?" every second. That's called **polling**: slow to notice changes, and many requests for nothing.
+
+**The fix: Server-Sent Events (SSE).** The browser opens one connection that stays open, and the server **writes a short message into it each time something happens**, like a news ticker. Each message is plain text:
+```
+id: 3
+event: progress
+data: {"kind": "step", "stage": "research", "step": 1, "steps": 5, "message": "How was R1 trained?", ...}
+
+```
+(an empty line ends each message). When the job is finished, one last `end` message carries its status and result, and the stream closes.
+
+```
+GET /api/research/{id}/events
+```
+In the React app this will be a single line: `new EventSource("/api/research/<id>/events")`, because browsers have SSE built in.
+
+**Reconnecting.** Every message has an `id` (its event number). If the connection drops, the browser reconnects by itself and says "the last one I got was 4" (the `Last-Event-ID` header); the server then sends only 5, 6, 7… Nothing is lost or shown twice.
+
+**How the server does it** (`JobManager.stream` in `research_agent/api/jobs.py`, decision D-060): a loop that, every half second, sends any new events of the job, and stops after sending `end`. One subtle detail: it reads "is the job finished?" *before* sending the events, so an event added in the last moment can never be skipped.
+
+**Why not WebSockets?** WebSockets are two-way connections. We only need server → browser, and SSE is simpler on both sides.
+
+**Checked.** 5 offline tests (the exact message format; a finished job: every event then `end`; reconnecting with `Last-Event-ID` sends only what was missed; a running job's new events arrive in order; giving up after the time limit). **402 offline tests pass.** Live: a real server with a slow fake job — the events arrived one by one as they happened:
+```
+  0.3s  stage   Planning: wind power
+  1.4s  step    question 1
+  2.4s  detail  took 5 notes (news, reliability high)
+  ...
+  5.4s  end     done
+```
+A real research job waits for the quota reset.
+
 
 ### Phase 7 — Testing and evaluation
 _Not built yet._

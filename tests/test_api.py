@@ -92,3 +92,69 @@ def test_only_one_job_at_a_time() -> None:
         threading.Event().wait(0.02)
     assert jobs.get(first["id"]).status == DONE
     assert client.post("/api/research", json={"topic": "wind power"}).status_code == 202
+
+
+# --- Live progress as Server-Sent Events (D-060) -------------------------------------------------
+
+import json  # noqa: E402
+
+from research_agent.api.jobs import Job, sse  # noqa: E402
+
+
+def parse_sse(text: str) -> list[dict]:
+    """Split an event stream into messages: {"id", "event", "data"}."""
+    messages = []
+    for block in text.strip().split("\n\n"):
+        fields = dict(line.split(": ", 1) for line in block.split("\n"))
+        messages.append({"id": int(fields["id"]), "event": fields["event"], "data": json.loads(fields["data"])})
+    return messages
+
+
+def test_sse_message_format() -> None:
+    assert sse({"a": "ü"}, event="progress", event_id=3) == 'id: 3\nevent: progress\ndata: {"a": "ü"}\n\n'
+
+
+def test_stream_of_a_finished_job_sends_every_event_then_end() -> None:
+    client, _ = client_with(fake_runner)
+    job_id = client.post("/api/research", json={"topic": "solar power", "questions": 2}).json()["id"]
+    response = client.get(f"/api/research/{job_id}/events")
+    assert response.headers["content-type"].startswith("text/event-stream")
+    messages = parse_sse(response.text)
+    assert [m["event"] for m in messages] == ["progress"] * 6 + ["end"]
+    assert [m["id"] for m in messages] == [1, 2, 3, 4, 5, 6, 6]
+    assert messages[2]["data"]["message"] == "question 1"
+    end = messages[-1]["data"]
+    assert end["status"] == DONE and end["result"]["sources"] == 4 and end["events"] == []
+
+
+def test_reconnecting_sends_only_what_was_missed() -> None:
+    client, _ = client_with(fake_runner)
+    job_id = client.post("/api/research", json={"topic": "solar power", "questions": 2}).json()["id"]
+    messages = parse_sse(client.get(f"/api/research/{job_id}/events", headers={"Last-Event-ID": "4"}).text)
+    assert [m["id"] for m in messages] == [5, 6, 6]
+    assert parse_sse(client.get(f"/api/research/{job_id}/events?since=6").text)[0]["event"] == "end"
+    assert client.get("/api/research/nope/events").status_code == 404
+
+
+def test_stream_follows_a_running_job() -> None:
+    """Events that appear while the stream is open arrive in order, then the end."""
+    job = Job(id="j1", topic="solar power", questions=2, pages=1, status=RUNNING)
+    jobs = JobManager(fake_runner)
+    steps = iter(range(10))
+
+    def sleep(seconds):                  # each "wait" the job makes progress
+        step = next(steps)
+        if step < 3:
+            job.events.append(type("E", (), {"to_dict": lambda self, s=step: {"message": f"event {s}"}})())
+        else:
+            job.status = DONE
+
+    messages = parse_sse("".join(jobs.stream(job, poll_seconds=0.5, sleep=sleep)))
+    assert [m["data"].get("message") for m in messages[:3]] == ["event 0", "event 1", "event 2"]
+    assert messages[-1]["event"] == "end" and messages[-1]["data"]["status"] == DONE
+
+
+def test_stream_gives_up_after_max_seconds() -> None:
+    job = Job(id="j1", topic="solar power", questions=2, pages=1, status=RUNNING)
+    messages = parse_sse("".join(JobManager(fake_runner).stream(job, poll_seconds=1, max_seconds=3, sleep=lambda s: None)))
+    assert [m["event"] for m in messages] == ["end"] and messages[0]["data"]["status"] == RUNNING

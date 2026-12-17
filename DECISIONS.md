@@ -555,6 +555,15 @@ Records important choices: what was decided, what else was considered, and why. 
 - **Reasons:** Nothing extra to install or run; enough for one user on one laptop. The job's events are exactly what the next task streams to the browser.
 - **Consequences:** Jobs live in memory: restarting the server forgets them (the runs and reports themselves are saved files, listed by D-058). A run can't be cancelled yet. Not built for several users.
 
+## D-060: Live progress with Server-Sent Events
+- **Date:** 2026-12-18
+- **Status:** Decided
+- **Context:** Phase 6b: the browser should see each progress event the moment it happens, not by asking every few seconds.
+- **Options considered:** (A) polling: the browser calls `GET /api/research/{id}?since=N` every second (already works, but adds delay and many requests); (B) WebSockets (two-way connection; more code on both sides, and we only need server → browser); (C) Server-Sent Events (SSE): one long HTTP response where the server writes a short text message per event; browsers have it built in (`new EventSource(url)`) and reconnect by themselves.
+- **Decision:** C. `GET /api/research/{id}/events` returns `text/event-stream`: one `progress` message per ProgressEvent (D-057) with `id` = its number, then one `end` message with the job (status, error, result). The server checks the job every 0.5 s (`poll_seconds`) and sends what's new; it stops after the end or after an hour. A browser that reconnects sends `Last-Event-ID` and gets only the events after it (`?since=N` does the same by hand). Polling (A) stays available.
+- **Reasons:** One-way is all we need; built into browsers, including automatic reconnects; plain HTTP, so FastAPI's `StreamingResponse` is enough.
+- **Consequences:** Each open stream holds one server thread while it waits — fine for one user. Up to 0.5 s delay per event.
+
 ---
 
 ## Open questions (need the user's approval — NOT decided)
