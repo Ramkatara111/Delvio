@@ -4,7 +4,7 @@ This file explains the whole project in simple language: what we are building, t
 
 It is updated after every completed task. Sections for phases that are not built yet say so; nothing here describes code that does not exist.
 
-> **Current status (2026-12-17):** Phases 0–3 complete. The agent researches a topic (`scripts.research`) and writes a checked Markdown report with clickable sources (`scripts.report`). Next: Phase 4 — the knowledge base for RAG.
+> **Current status (2026-12-17):** Phases 0–3 complete. Phase 4 started: the knowledge base will store full-text chunks and notes (D-041); research runs now save each page's full text. Next: chunking pages.
 
 ---
 
@@ -1402,7 +1402,35 @@ From a saved run, `python -m scripts.report data\runs\<file>.json` writes `repor
 The idea running through the whole phase: **the LLM writes small, structured pieces; code checks them** (citations, contradictions, numbers) and assembles the report. Where code can't check (wording, explanations), the report says so.
 
 ### Phase 4 — Knowledge base (storing for RAG)
-_Not built yet._
+
+**Goal of the phase:** store what the agent read so that follow-up questions can be answered later from it — the "R" (retrieval) in RAG. Each stored piece of text gets an **embedding** (384 numbers capturing its meaning, made by the local model tested in Phase 0) and goes into **ChromaDB**. A question is embedded too, and the pieces with the closest numbers are fetched and given to Gemini to answer from (Phase 5).
+
+#### Task: Decide what the knowledge base stores (done 2026-12-17)
+
+**The decision (D-041, the user's choice: option C).** The answer can only be as good as the stored pieces, so this mattered:
+| Option | Stores | Good | Bad |
+|---|---|---|---|
+| A | only the notes | simple; the 8 old runs work at once | follow-ups limited to the ≤8 facts per page picked for the *original* questions; Gemini's rewording |
+| B | full page text, cut into chunks | everything the page said, in its own words | old runs have no text; more noise |
+| **C** | **both**, each labelled `chunk` or `note` | detailed questions → chunks; overview questions → crisp notes; old runs usable via notes | more code, some repetition |
+
+**What had to change for it.** Until now the full text of a page was used for note-taking and then **thrown away**, and cut at 20,000 characters. Now:
+- **More text per page.** `FETCH_MAX_CHARS` went from 20,000 to **100,000** characters (~15,000 words). But note-taking still sends only the first 20,000 to Gemini (`NOTES_MAX_CHARS` in `build_notes_prompt`), so **Gemini tokens and quota use don't change**. Two limits for two jobs.
+- **The text is saved.** `Researcher.pages_used(result)` returns the downloaded pages that gave notes (one per source), and the research script saves them with `page_store.save_pages()`: **one JSON file per page in `data/pages/`** (git-ignored, like runs).
+- **The file name is a hash of the URL**, e.g. `3f2a9c0d1b7e4a56.json`. URLs contain characters Windows forbids in file names (`? : /`). A **hash** (here SHA-1) turns any text into a fixed-length "fingerprint": the same URL always gives the same name, different URLs (practically always) different names. So `load_page(url)` can find the file directly, and a page used by several runs is stored once.
+- Page files are separate from run files, so runs stay small and their format didn't change.
+
+**Tests.** 7 new: a page saves and loads back unchanged (with Chinese characters and symbols); a missing page gives `None`; the file name is safe and stable; the same page twice is one file holding the latest text; unknown fields in a file are ignored; `pages_used()` returns each page that gave notes once (not pages judged useless); the notes prompt sends only the start of a long page. **233 offline tests pass.**
+
+**Live check** (no Gemini needed — the daily quota was used up):
+| Page | Before | Now |
+|---|---|---|
+| Wikipedia, DeepSeek | cut at 20,000 chars | **29,841 chars, whole** (4,465 words) |
+| DeepSeek-R1 paper (PDF, 86 pages) | cut at 20,000 | 100,000 chars (15,292 words), still cut |
+Both saved (30 KB and 102 KB) and loaded back identical. A full research run that saves pages will be checked when the Gemini quota resets.
+
+**Still open:** the 8 runs saved earlier have notes but no page text. Re-downloading their 137 pages would be free (no Gemini, no Tavily), but some pages may have changed — I'll ask before doing it.
+
 
 ### Phase 5 — Follow-up Q&A (answering with RAG)
 _Not built yet._

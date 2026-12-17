@@ -382,6 +382,15 @@ Records important choices: what was decided, what else was considered, and why. 
 - **Reasons:** Wrong numbers are the most harmful report errors and the easiest to check exactly. B costs no Gemini calls (the free daily limit was reached the same day, C-016), is deterministic and testable. A would add ~5 calls per report and is itself an LLM judgement; it can be added later.
 - **Consequences:** Only numbers are checked, not names or wording. The check compares with the *notes* (not the full page), and asks whether a number appears in the cited sources' notes, not whether it belongs to the same thing (6 of 218 planted errors slipped through that way). Marked facts may occasionally be false alarms; none were seen on 336 real notes.
 
+## D-041: The knowledge base stores full-text chunks AND notes
+- **Date:** 2026-12-17
+- **Status:** Decided (the user chose option C)
+- **Context:** Phase 4. RAG answers follow-up questions from stored pieces of text, so what is stored limits what can be answered. Runs kept only the notes (941 notes from 137 pages in 8 runs); page text was used for note-taking and thrown away, and cut at 20,000 characters.
+- **Options considered:** (A) only the notes — simple, works with old runs, but limited to the ≤8 facts per page chosen for the original sub-questions, and one step away from the source; (B) only the full page text, chunked — classic RAG, original wording, but old runs have no text and full pages add noise; (C) both, each labelled with its type and source.
+- **Decision:** C. Details chosen with it (defaults stated to the user): pages keep up to 100,000 characters (`FETCH_MAX_CHARS`, was 20,000); note-taking still sends only the first 20,000 to Gemini (`NOTES_MAX_CHARS`), so quota use is unchanged. Page text is saved separately from runs: one JSON file per page in `data/pages/`, named by a hash of its URL (`page_store.py`), saved by `scripts.research` after each run. The 8 older runs are not re-downloaded for now; the user will be asked.
+- **Reasons:** Chunks answer detailed follow-ups in the source's own words; notes are short, clear and work immediately with older runs. Separate page files keep run files small, store a page used by several runs once, and need no change to the run format.
+- **Consequences:** More text to embed and store (Wikipedia's DeepSeek page: 29,841 characters, kept whole now; the R1 paper: 100,000, still cut). Chunks and notes can repeat each other; retrieval may return both. A saved page holds the latest download.
+
 ---
 
 ## Open questions (need the user's approval — NOT decided)

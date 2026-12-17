@@ -1,6 +1,6 @@
 # PLAN.md — AI Research Agent
 
-> **Status:** Phases 0, 1, 2 and 3 complete. Next: Phase 4 (knowledge base for RAG).
+> **Status:** Phases 0–3 complete. Phase 4 in progress (decided: store full-text chunks and notes; page text is now saved).
 > **Last updated:** 2026-12-17
 
 ## 1. What we are building
@@ -119,10 +119,11 @@ Legend: `[ ]` not started · `[~]` in progress · `[x]` done and tested
 **Phase 3 complete (2026-12-17).**
 
 ### Phase 4 — Knowledge base (the "R" in RAG)
-- [ ] Decide whether the knowledge base stores the full page text (the fetcher currently keeps at most 20,000 characters; Wikipedia's DeepSeek page was cut off)
+- [x] Decide whether the knowledge base stores the full page text — **option C: both full-text chunks and notes**, each labelled with its type and source (user's choice, D-041). Research runs now keep up to 100,000 characters per page (note-taking still reads the first 20,000) and save each page's full text in `data/pages/`
+- [ ] Older runs (8 saved before D-041) have notes only: re-download their pages to add full text? (ask the user first)
 - [ ] Chunk fetched pages into pieces with overlap
 - [ ] Create embeddings for each chunk
-- [ ] Store chunks + embeddings + metadata (URL, title, topic, date) in a vector DB
+- [ ] Store chunks and notes + embeddings + metadata (type chunk/note, URL, title, topic, date, reliability) in a vector DB
 - [ ] Avoid storing duplicates (same URL / same text)
 - [ ] Retrieval function: question → top-k most relevant chunks
 - [ ] Test retrieval quality on known questions

@@ -18,6 +18,7 @@ ENV_FILE: Path = PROJECT_ROOT / ".env"
 REPORTS_DIR: Path = PROJECT_ROOT / "reports"
 DATA_DIR: Path = PROJECT_ROOT / "data"  # created later; git-ignored
 RUNS_DIR: Path = DATA_DIR / "runs"      # saved research runs (JSON), D-030
+PAGES_DIR: Path = DATA_DIR / "pages"    # full text of pages read (JSON), D-041
 LOGS_DIR: Path = PROJECT_ROOT / "logs"  # one detailed log file per run; git-ignored (D-032)
 
 # Read the .env file into environment variables. We pass the exact path
@@ -60,7 +61,9 @@ SEARCH_RETRY_DELAY: float = 2.0    # seconds to wait before the retry
 FETCH_TIMEOUT_SECONDS: float = 20.0
 FETCH_MAX_BYTES: int = 5_000_000   # stop downloading web pages bigger than ~5 MB
 FETCH_MAX_PDF_BYTES: int = 25_000_000  # PDFs are bigger (DeepSeek's R1 paper is 5.0 MB)
-FETCH_MAX_CHARS: int = 20_000      # keep at most this much text per page (~3,000 words)
+# Keep up to this much text per page: the knowledge base stores it (D-041).
+# Was 20,000; Wikipedia's DeepSeek page and the R1 paper were cut off.
+FETCH_MAX_CHARS: int = 100_000     # ~15,000 words
 FETCH_MIN_WORDS: int = 30          # less than this = no real article found
 # Robot-check phrases only count on pages shorter than this; a long article
 # that merely mentions CAPTCHAs is a real page (C-011).
@@ -83,6 +86,9 @@ PLAN_TEMPERATURE: float = 0.3    # low: we want sensible, focused questions
 # 5 sub-questions x 3 pages = about 15 pages per topic (D-012).
 RESEARCH_PAGES_PER_QUESTION: int = 3
 NOTES_MAX_PER_PAGE: int = 8      # most useful facts to keep from one page
+# Note-taking reads only the start of a page, to keep Gemini tokens (and the
+# free quota) as before; the full text is kept for the knowledge base (D-041).
+NOTES_MAX_CHARS: int = 20_000
 NOTES_TEMPERATURE: float = 0.0   # note-taking must stick to the text: no creativity
 
 # The agent decides when a sub-question is answered (D-029). After each

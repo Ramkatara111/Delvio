@@ -272,15 +272,21 @@ report section.
 - If enough: next_search_query = ""."""
 
 
-def build_notes_prompt(question: str, page: Page, max_notes: int) -> str:
-    """The message sent to the LLM to take notes from one page."""
+def build_notes_prompt(
+    question: str, page: Page, max_notes: int, max_chars: int = config.NOTES_MAX_CHARS
+) -> str:
+    """The message sent to the LLM to take notes from one page.
+
+    Only the first `max_chars` characters are sent: the fetcher keeps more
+    (for the knowledge base, D-041), but more text would cost more tokens.
+    """
     date_line = f"Published: {page.published_date}\n" if page.published_date else ""
     return (
         f"Research question: {question}\n\n"
         f"Source title: {page.title}\n"
         f"Source URL: {page.final_url}\n"
         f"{date_line}"
-        f"--- SOURCE TEXT START ---\n{page.text}\n--- SOURCE TEXT END ---\n\n"
+        f"--- SOURCE TEXT START ---\n{page.text[:max_chars]}\n--- SOURCE TEXT END ---\n\n"
         f"Write at most {max_notes} notes."
     )
 
@@ -497,6 +503,15 @@ class Researcher:
                 findings.pages.append(page_notes)
                 used_urls.add(page.final_url)
                 new_pages += 1
+
+    def pages_used(self, result: ResearchResult) -> list[Page]:
+        """The downloaded pages that gave notes in `result`, one per source.
+
+        Their full text is what the knowledge base stores (D-041); save them
+        with `page_store.save_pages()`.
+        """
+        by_final_url = {page.final_url: page for page in self._page_cache.values()}
+        return [by_final_url[url] for url in result.source_urls if url in by_final_url]
 
     def _get_page(self, url: str, findings: QuestionFindings) -> Page | None:
         """Download a page (or reuse it from this run). None if it failed."""

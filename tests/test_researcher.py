@@ -535,3 +535,24 @@ def test_quota_used_up_stops_llm_and_searches_for_the_rest_of_the_run() -> None:
     assert search.queries == ["q1"]                                  # no search wasted on q2
     assert second.stop_reason == "Gemini free quota used up"
     assert any(m.startswith("   stopped: The free Gemini quota") for m in messages)
+
+
+# --- Full page text for the knowledge base (D-041) ------------------------------------------
+
+def test_pages_used_are_the_pages_that_gave_notes_once_each() -> None:
+    researcher, fetcher, llm, _ = make_researcher(
+        {"q1": ["https://a.com", "https://useless.com", "https://b.com"], "q2": ["https://a.com#x"]},
+        pages=3,
+    )
+    result = researcher.research(plan("q1", "q2"))
+    pages = researcher.pages_used(result)
+    assert [p.final_url for p in pages] == ["https://a.com", "https://b.com"]   # not "useless", a.com once
+    assert pages[0].text == "Text of https://a.com"
+
+
+def test_notes_prompt_sends_only_the_start_of_a_long_page() -> None:
+    from research_agent.agent.researcher import build_notes_prompt
+    page = Page(url="u", final_url="u", kind="html", title="T", text="A" * 50 + "B" * 50,
+                published_date=None, language="en", word_count=1, truncated=False)
+    prompt = build_notes_prompt("Q?", page, max_notes=8, max_chars=50)
+    assert "A" * 50 in prompt and "B" not in prompt

@@ -90,7 +90,7 @@ class Page:
     published_date: str | None  # e.g. "2025-02-01", if found (treat as a hint)
     language: str               # detected language code, e.g. "en"
     word_count: int
-    truncated: bool             # True if text was cut to FETCH_MAX_CHARS
+    truncated: bool             # True if text was cut to FETCH_MAX_CHARS (100,000)
     # When we downloaded it (UTC, ISO 8601). Web pages change, so a citation
     # should say when the page was read, like "accessed on" in a bibliography.
     fetched_at: str = field(default_factory=lambda: now_utc_iso())

@@ -17,6 +17,7 @@ import time
 
 from research_agent.agent.planner import PlanError, make_plan
 from research_agent.agent.researcher import ResearchResult, Researcher
+from research_agent.agent.page_store import save_pages
 from research_agent.agent.run_store import RunFileError, load_run, save_run
 from research_agent.config import RESEARCH_PAGES_PER_QUESTION, PLAN_MAX_QUESTIONS
 from research_agent.llm import LLMError
@@ -90,6 +91,9 @@ def main() -> int:
     saved = save_run(result)
     logging.getLogger("research_agent").info("run saved to %s (%.0fs)", saved, time.time() - start)
     print(f"Saved to: {saved}")
+    # The full text of every page used, for the knowledge base (D-041).
+    pages = save_pages(researcher.pages_used(result))
+    print(f"Saved the full text of {pages} page(s) to data/pages/")
     print(f"Log file: {log_file}")
     return 0
 
