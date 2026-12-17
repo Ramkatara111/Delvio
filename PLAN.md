@@ -1,6 +1,6 @@
 # PLAN.md — AI Research Agent
 
-> **Status:** Phase 0 complete. Phase 1 in progress (LLM client and web search done).
+> **Status:** Phase 0 complete. Phase 1 in progress (LLM client, web search and page fetcher done).
 > **Last updated:** 2026-12-17
 
 ## 1. What we are building
@@ -87,8 +87,8 @@ Legend: `[ ]` not started · `[~]` in progress · `[x]` done and tested
 - [x] LLM client wrapper (one place to call the model, handle errors and retries; on 503 "high demand" retry, then fall back to `GEMINI_FALLBACK_MODEL` — see CHALLENGES C-004) — `research_agent/llm.py`
 - [x] Decide main/fallback model order — swapped: main `gemini-2.5-flash`, fallback `gemini-3.8-flash` (D-022)
 - [x] Web search tool: query → list of `{title, url, snippet}` — `research_agent/tools/search.py`
-- [ ] Page fetch tool: URL → clean readable text (strip menus, ads, scripts)
-- [ ] Handle failures: timeouts, blocked sites, PDFs, non-English pages
+- [x] Page fetch tool: URL → clean readable text (strip menus, ads, scripts) — `research_agent/tools/fetch.py` (trafilatura)
+- [~] Handle failures: timeouts, blocked sites, PDFs, non-English pages — timeouts, HTTP errors (403/404/429/5xx), huge pages and empty pages done; **PDFs** (DeepSeek's own R1 paper on arXiv is a PDF) and non-English pages still to do
 - [ ] Unit tests for each tool
 
 ### Phase 2 — The research agent (agentic loop)
@@ -109,6 +109,7 @@ Legend: `[ ]` not started · `[~]` in progress · `[x]` done and tested
 - [ ] Check: every claim in the report has a source
 
 ### Phase 4 — Knowledge base (the "R" in RAG)
+- [ ] Decide whether the knowledge base stores the full page text (the fetcher currently keeps at most 20,000 characters; Wikipedia's DeepSeek page was cut off)
 - [ ] Chunk fetched pages into pieces with overlap
 - [ ] Create embeddings for each chunk
 - [ ] Store chunks + embeddings + metadata (URL, title, topic, date) in a vector DB

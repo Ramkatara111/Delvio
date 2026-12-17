@@ -4,7 +4,7 @@ This file explains the whole project in simple language: what we are building, t
 
 It is updated after every completed task. Sections for phases that are not built yet say so; nothing here describes code that does not exist.
 
-> **Current status (2026-12-17):** Phase 0 (setup) complete. Phase 1 in progress: LLM client and web search tool done. Next: page fetcher.
+> **Current status (2026-12-17):** Phase 0 (setup) complete. Phase 1 in progress: LLM client, web search and page fetcher done. Next: PDFs and other fetch failures.
 
 ---
 
@@ -518,6 +518,65 @@ Each result is a `SearchResult` dataclass:
 3. [0.84] DeepSeek R1: $294K training cost, ultra-low inference ... lucasgraphic.com
 ```
 All three are small blogs, not DeepSeek's own paper or major news sites. They agree on ~$294K, but a good researcher checks *who* is saying it. A high search score means "relevant", **not** "trustworthy". We added a Phase 2 task: judge source quality and prefer primary/official sources.
+
+#### Task: Page fetcher — `research_agent/tools/fetch.py` (done 2026-12-17)
+
+**What it does.** Search gives us links; this tool *reads* them. It downloads a page and keeps only the article text.
+```python
+from research_agent.tools.fetch import PageFetcher
+
+page = PageFetcher().fetch("https://en.wikipedia.org/wiki/DeepSeek")
+print(page.title, page.word_count, page.published_date)
+print(page.text[:500])
+```
+
+**Why cleaning is needed.** A web page's HTML is mostly *not* the article: menus, ads, cookie banners, scripts, "related posts", footers. Feeding all that to the LLM would waste tokens (free quota!) and confuse it. Our sample test page shows the idea:
+
+| In the HTML | Kept? |
+|---|---|
+| `<nav>Home \| News \| Login</nav>` | ❌ |
+| `<div class="ad">BUY NOW</div>` | ❌ |
+| `<article>` paragraphs about DeepSeek | ✅ |
+| `<footer>Copyright… Cookie settings</footer>` | ❌ |
+| `<script>trackVisitor();</script>` | ❌ |
+
+**Two steps, two libraries (D-024):**
+1. **Download — `requests`.** We control the details ourselves:
+   - **timeout** (20 s) so one slow site can't freeze the agent;
+   - **size limit** (5 MB): with `stream=True` the page arrives in pieces, and we stop if it gets too big;
+   - **content-type check**: only HTML; a PDF is refused (for now) with a clear message;
+   - **HTTP status codes** turned into plain English: 403/429 → "the site blocks automated access", 404 → "page not found";
+   - a **User-Agent** header — the "name tag" every browser sends. Ours honestly says `ResearchAgent/0.1; learning project` and contains no personal information.
+2. **Extract — `trafilatura`.** `bare_extraction()` finds the main text, plus the title and publish date. We ask it to keep tables (often full of facts) and skip reader comments.
+
+Then we check the result: fewer than **30 words** means "no real article" (error); more than **20,000 characters** is cut off and `truncated=True` is set.
+
+**The `Page` dataclass** holds: `url`, `final_url` (the address after redirects — the right one to cite), `title`, `text`, `published_date`, `word_count`, `truncated`.
+
+**Errors.** Everything that can go wrong becomes a `FetchError` with a readable message. When the agent reads 10–15 pages, some *will* fail; the agent should skip those and keep going, not crash.
+
+**Tests (`tests/test_fetch.py`).** The network is faked (`FakeSession` / `FakeResponse`), but **trafilatura runs for real** on our sample HTML, so the cleaning itself is tested offline. 19 tests cover: clutter removed, title/date found, redirects, truncation, timeout and streaming settings, bad addresses, HTTP 403/404/429/500, PDF refused, huge page stopped, empty page refused, missing content-type, and network errors.
+
+A new Python idea in the fake: `__enter__` / `__exit__` let an object be used in a `with` block, like the real response. `with` guarantees the connection is closed afterwards, even if an error happens.
+
+**Result:** all **63** offline tests pass. Live test (Wikipedia): passed.
+
+**Real pages** (no API credits needed — it's just downloading):
+
+| Page | Result |
+|---|---|
+| Wikipedia "DeepSeek" | ✅ 1.0 s, ~3,000 words, **truncated** |
+| 4idiotz.com blog | ✅ 6.1 s, 1,518 words |
+| aimasterly.com blog | ✅ 3.1 s, 2,879 words |
+| lucasgraphic.com blog | ✅ 1.5 s, 150 words |
+| arxiv.org R1 paper (PDF) | ❌ "Not an HTML page (application/pdf)" |
+
+**Three lessons:**
+1. **The best source was a PDF.** DeepSeek's own R1 paper is the primary source on its training — and we can't read it yet. PDF support is next.
+2. **Truncation loses information.** Wikipedia's article is longer than 20,000 characters. Fine for reading, but for the knowledge base (Phase 4) we may want the full text — added to the plan.
+3. **Page dates can mislead.** Wikipedia came back with `2024-11-26`, probably an edit date, not when the facts are from. The agent should treat dates as hints.
+
+`requests`, `trafilatura` and `httpx2` are now pinned in `requirements.txt` because our own code uses them directly.
 
 ### Phase 2 — The research agent loop
 _Not built yet._

@@ -27,6 +27,9 @@ THIRD_PARTY_LIBRARIES = [
     "sentence_transformers",
     "chromadb",
     "dotenv",
+    "requests",
+    "trafilatura",
+    "httpx2",
 ]
 
 

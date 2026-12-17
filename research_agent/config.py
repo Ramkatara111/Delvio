@@ -46,6 +46,16 @@ SEARCH_ATTEMPTS: int = 2           # 1 retry on network problems / timeouts
 SEARCH_RETRY_DELAY: float = 2.0    # seconds to wait before the retry
 
 
+# --- Page fetching -------------------------------------------------------------
+FETCH_TIMEOUT_SECONDS: float = 20.0
+FETCH_MAX_BYTES: int = 5_000_000   # stop downloading pages bigger than ~5 MB
+FETCH_MAX_CHARS: int = 20_000      # keep at most this much text per page (~3,000 words)
+FETCH_MIN_WORDS: int = 30          # less than this = no real article found
+# A generic, honest name for our program, sent with every request so site
+# owners can see what is visiting. Contains no personal information.
+FETCH_USER_AGENT: str = "Mozilla/5.0 (compatible; ResearchAgent/0.1; learning project)"
+
+
 class MissingAPIKeyError(RuntimeError):
     """Raised when a required API key is not set in .env."""
 

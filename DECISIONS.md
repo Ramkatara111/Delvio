@@ -229,6 +229,15 @@ Records important choices: what was decided, what else was considered, and why. 
 - **Reasons:** Keeps search cheap on the free plan; reading pages is our own fetcher's job (D-005), so you learn how it works; Tavily's ready-made answer would skip the agent's own reasoning.
 - **Consequences:** The agent needs the page fetcher (next task) to read full content. Search results can be low-quality sites, so source quality must be judged later (Phase 2/3).
 
+## D-024: trafilatura + requests for the page fetcher
+- **Date:** 2026-12-17
+- **Status:** Decided (user chose trafilatura)
+- **Context:** The agent needs the main article text of each web page, without menus, ads, scripts and footers.
+- **Options considered:** trafilatura (purpose-built main-text extractor, also finds title and date); BeautifulSoup (general HTML parser; we would write our own clutter rules); trafilatura's own downloader vs `requests`.
+- **Decision:** Download with `requests` (our own timeout, size limit, content-type check, clear HTTP errors, generic user agent), then extract with `trafilatura.bare_extraction` (title, date, text; no comments; tables kept).
+- **Reasons:** trafilatura handles messy real sites far better than hand-written rules; doing the download ourselves keeps control over limits and error messages.
+- **Consequences:** Pages under 30 words count as "no article". Text is capped at 20,000 characters (`FETCH_MAX_CHARS`). Non-HTML (e.g. PDF) is rejected for now. `requests`, `trafilatura` and `httpx2` (already used directly by our code) are now pinned in `requirements.txt`.
+
 ---
 
 ## Open questions (need the user's approval — NOT decided)
