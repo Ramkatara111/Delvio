@@ -49,6 +49,10 @@ class FakeLLM:
     def __init__(self, *replies: object) -> None:
         self.replies = list(replies)
         self.calls: list[dict] = []
+        self.quota_gone = False     # what out_of_quota() reports (like LLMClient)
+
+    def out_of_quota(self) -> bool:
+        return self.quota_gone
 
     def generate(self, prompt: str, **kwargs: object) -> LLMResponse:
         self.calls.append({"prompt": prompt, **kwargs})

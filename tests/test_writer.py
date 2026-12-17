@@ -214,3 +214,16 @@ def test_report_keeps_every_character(tmp_path) -> None:
     from research_agent.report.writer import save_report
     text = "⚠️ Sources disagree · 深度求索 · “quotes” — ok\n"
     assert save_report(text, "T", folder=tmp_path, name="u").read_text(encoding="utf-8") == text
+
+
+def test_no_retry_waits_when_the_quota_is_used_up() -> None:
+    # C-016: the quota resets in hours, so waiting 30 s can't help.
+    llm = FakeLLM(Q1, LLMError("quota used up"), LLMError("quota used up"))
+    llm.quota_gone = True
+    sleeps, messages = [], []
+    report = write_report(make_run(), llm=llm, progress=messages.append, retry_wait=30, sleep=sleeps.append)
+    assert sleeps == []
+    assert len(llm.calls) == 3                       # q1, q2, summary - no retries
+    assert "1 section(s) failed; not retrying: Gemini's free quota is used up" in messages
+    assert "summary failed; not retrying: Gemini's free quota is used up" in messages
+    assert report.summary == []

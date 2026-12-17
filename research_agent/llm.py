@@ -184,6 +184,12 @@ class LLMClient:
                             ) from error
                         if error.code == 429:
                             wait = retry_delay_seconds(error)
+                            # Which limit was hit (per day? per minute? tokens?) - C-016.
+                            logger.warning(
+                                "LLM %s quota details: %s; retry delay: %s", model,
+                                quota_details(error),
+                                "not given" if wait is None else describe_duration(wait),
+                            )
                             if wait is not None and wait > self.max_rate_limit_wait:
                                 # e.g. "retry in 18h": the daily free quota is used
                                 # up. Skip this model now and in later calls.
@@ -220,6 +226,13 @@ class LLMClient:
         )
 
     # --- Quota bookkeeping ---------------------------------------------------------
+
+    def out_of_quota(self) -> bool:
+        """True if every model's free quota is known to be used up right now.
+
+        Callers use it to skip retries that cannot work (C-016).
+        """
+        return not self._available_models()
 
     def _available_models(self) -> list[str]:
         """The models whose quota is not known to be used up right now."""
@@ -273,6 +286,30 @@ def retry_delay_seconds(error: errors.APIError) -> float | None:
             if match:
                 return float(match.group(1))
     return None
+
+
+def quota_details(error: errors.APIError) -> str:
+    """Which quota a 429 says was exceeded, from its QuotaFailure details.
+
+    e.g. "GenerateRequestsPerDayPerProjectPerModel-FreeTier (limit 20, model
+    gemini-3.8-flash)". Several violations are joined with "; ". Returns
+    "none given" if the error has no such details.
+    """
+    details = error.details if isinstance(error.details, dict) else {}
+    found = []
+    for item in details.get("error", {}).get("details", []) or []:
+        if not (isinstance(item, dict) and "QuotaFailure" in str(item.get("@type", ""))):
+            continue
+        for violation in item.get("violations", []) or []:
+            name = violation.get("quotaId") or violation.get("quotaMetric") or "unknown quota"
+            extra = []
+            if violation.get("quotaValue"):
+                extra.append(f"limit {violation['quotaValue']}")
+            model = (violation.get("quotaDimensions") or {}).get("model")
+            if model:
+                extra.append(f"model {model}")
+            found.append(f"{name} ({', '.join(extra)})" if extra else name)
+    return "; ".join(found) or "none given"
 
 
 def describe_duration(seconds: float) -> str:

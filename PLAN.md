@@ -113,7 +113,7 @@ Legend: `[ ]` not started · `[~]` in progress · `[x]` done and tested
 - [x] Generate a structured Markdown report: summary, sections, key facts, open questions, sources — `write_report()` + `render_markdown()`: a cited summary and open questions from one extra LLM call over the key points (citations checked by code), one section per sub-question with uncertain points and "Sources disagree" boxes, only cited sources listed and renumbered 1, 2, 3… (D-037)
 - [x] Inline citations like `[1]` linking to the source list — each `[n]` is a Markdown link to an anchor in the source list, and each source title links to the page (D-038); checked in a browser
 - [x] Save reports to `reports/` — `save_report()`: `reports/<run file name>.md` so a report pairs with its run; never overwrites (adds `-2`, `-3`); generated reports are git-ignored like saved runs (D-039)
-- [ ] Log the full details of a 429 (which quota: per day / per minute / tokens, and the retry delay) and skip report retries when the quota is used up — gemini-2.5-flash said "retry in 17h 41m" but answered normally 3 minutes later (C-016)
+- [x] Log the full details of a 429 (which quota and limit, retry delay) and skip report retries when the quota is used up (C-016; the cause of the original puzzle is still unknown, now diagnosable)
 - [ ] Check: every claim in the report has a source
 
 ### Phase 4 — Knowledge base (the "R" in RAG)

@@ -164,7 +164,10 @@ def write_report(
 
     # Retry sections that failed (usually Gemini busy, C-013) once, after a wait.
     failed = [i for i, s in enumerate(sections) if synthesis_failed(s)]
-    if failed:
+    if failed and llm.out_of_quota():
+        # Waiting can't help: the quota resets in hours (C-016).
+        show(f"{len(failed)} section(s) failed; not retrying: Gemini's free quota is used up")
+    elif failed:
         show(f"{len(failed)} section(s) failed; retrying in {retry_wait:.0f} s")
         sleep(retry_wait)
         for i in failed:
@@ -175,7 +178,10 @@ def write_report(
                     sections=sections, open_questions=[], sources=run.sources)
     show("writing the summary")
     write_overview(report, llm)
-    if any(problem.startswith("summary failed") for problem in report.problems):
+    summary_failed = any(problem.startswith("summary failed") for problem in report.problems)
+    if summary_failed and llm.out_of_quota():
+        show("summary failed; not retrying: Gemini's free quota is used up")
+    elif summary_failed:
         # Same idea as the sections: Gemini's busy spells are usually short.
         show(f"summary failed; retrying in {retry_wait:.0f} s")
         sleep(retry_wait)

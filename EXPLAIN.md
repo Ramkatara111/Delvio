@@ -1334,6 +1334,29 @@ Add `--print` to also see it on screen. Open the `.md` file in VS Code (Ctrl+Shi
 - Sections 1 and 2 were written; then gemini-2.5-flash answered **429 "retry in 17h 41m"**, and so did the fallback. The client (D-034) took that as "daily quota used up" and stopped calling Gemini, so sections 3–4 and the summary say they couldn't be written. The report was still saved, honestly marked.
 - **Three minutes later, gemini-2.5-flash answered a test call normally.** Why? Unknown: the log only says "429 RESOURCE_EXHAUSTED", not *which* limit Google reported (per day, per minute, tokens). That is the real lesson: **log enough to explain a failure the first time it happens.** A PLAN task now covers logging the full quota details, and not wasting the 30 s report retries when the quota is gone.
 
+#### Task: Log what a 429 really says (C-016) (done 2026-12-17)
+
+**Why.** In the previous task gemini-2.5-flash said "429, retry in 17h 41m", yet answered normally 3 minutes later, and our log couldn't tell us why: it only said `429 RESOURCE_EXHAUSTED`. Google's error says much more. Inside it there is a **QuotaFailure** part naming the exact limit that was hit:
+```
+quotaId:    GenerateRequestsPerDayPerProjectPerModel-FreeTier   ← requests per DAY
+quotaValue: 20                                                   ← the limit
+model:      gemini-3.8-flash
+```
+(Other ids would say `...PerMinute...` or name a token count instead.)
+
+**What changed** (`llm.py`):
+- `quota_details(error)` pulls those fields out of the error (it copes with several limits at once, or missing fields), and every 429 now writes one extra log line:
+  ```
+  LLM gemini-3.8-flash quota details: GenerateRequestsPerDayPerProjectPerModel-FreeTier (limit 20, model gemini-3.8-flash); retry delay: 17h 35m
+  ```
+- `LLMClient.out_of_quota()` answers "is every model out of quota right now?". The report writer asks it before its 30 s retry waits: if the quota is gone, waiting can't help, so it says *"not retrying: Gemini's free quota is used up"* and moves on.
+
+**What did NOT change:** the rule "a 429 with a long delay → skip that model until then" (D-034). Changing it after one unexplained event would be guessing; the next time it happens, the log will show which limit Google reported.
+
+**Tests.** 5 new: details read from an error shaped like the real one; several violations and missing fields; the log line; `out_of_quota()` only true when *every* model is out; no retry waits in a report when the quota is gone. The fake 429 in the tests now carries the real QuotaFailure details. **216 offline tests pass.**
+
+**Live check.** gemini-3.8-flash is still out of its daily quota, so one call (which costs nothing when refused) produced a real 429; the log line above is its output.
+
 ### Phase 4 — Knowledge base (storing for RAG)
 _Not built yet._
 

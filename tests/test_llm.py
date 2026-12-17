@@ -13,7 +13,14 @@ import httpx2
 import pytest
 from google.genai import errors
 
-from research_agent.llm import LLMClient, LLMError, LLMQuotaError, describe_duration, retry_delay_seconds
+from research_agent.llm import (
+    LLMClient,
+    LLMError,
+    LLMQuotaError,
+    describe_duration,
+    quota_details,
+    retry_delay_seconds,
+)
 
 
 # --- Helpers to build a fake Gemini ------------------------------------------
@@ -50,8 +57,14 @@ class FakeGemini:
 
 
 def quota_error(retry_seconds: float | None) -> errors.APIError:
-    """A fake 429 like Gemini's: RetryInfo says how long to wait."""
-    details = [{"@type": "type.googleapis.com/google.rpc.QuotaFailure", "violations": []}]
+    """A fake 429 shaped like the real one (C-013): QuotaFailure says which
+    limit was hit, RetryInfo how long to wait."""
+    details = [{"@type": "type.googleapis.com/google.rpc.QuotaFailure", "violations": [{
+        "description": "Generate content requests per day limit exceeded on Free Tier.",
+        "quotaMetric": "generativelanguage.googleapis.com/generate_content_free_tier_requests",
+        "quotaId": "GenerateRequestsPerDayPerProjectPerModel-FreeTier",
+        "quotaDimensions": {"model": "gemini-3.8-flash", "location": "global"},
+        "quotaValue": "20"}]}]
     if retry_seconds is not None:
         details.append({"@type": "type.googleapis.com/google.rpc.RetryInfo", "retryDelay": f"{retry_seconds}s"})
     return errors.ClientError(429, {"error": {"code": 429, "message": "quota", "status": "RESOURCE_EXHAUSTED",
@@ -236,6 +249,41 @@ def test_retry_delay_is_read_from_error_details() -> None:
     assert retry_delay_seconds(quota_error(37.5)) == 37.5
     assert retry_delay_seconds(quota_error(None)) is None
     assert retry_delay_seconds(api_error(503, "UNAVAILABLE")) is None
+
+
+def test_quota_details_say_which_limit_was_hit() -> None:
+    assert quota_details(quota_error(67031)) == (
+        "GenerateRequestsPerDayPerProjectPerModel-FreeTier (limit 20, model gemini-3.8-flash)")
+    assert quota_details(api_error(429, "RESOURCE_EXHAUSTED")) == "none given"
+
+
+def test_quota_details_handle_several_violations_and_missing_fields() -> None:
+    details = [{"@type": "type.googleapis.com/google.rpc.QuotaFailure", "violations": [
+        {"quotaId": "GenerateRequestsPerMinutePerProjectPerModel-FreeTier", "quotaValue": "10"},
+        {"quotaMetric": "generativelanguage.googleapis.com/input_token_count"}]}]
+    error = errors.ClientError(429, {"error": {"code": 429, "status": "RESOURCE_EXHAUSTED",
+                                              "message": "x", "details": details}})
+    assert quota_details(error) == ("GenerateRequestsPerMinutePerProjectPerModel-FreeTier (limit 10); "
+                                    "generativelanguage.googleapis.com/input_token_count")
+
+
+def test_429_is_logged_with_its_quota_details(caplog) -> None:
+    llm, _, _ = make_client([quota_error(67031), ok()])
+    with caplog.at_level("WARNING", logger="research_agent.llm"):
+        llm.generate("hi")
+    assert ("LLM main-model quota details: GenerateRequestsPerDayPerProjectPerModel-FreeTier "
+            "(limit 20, model gemini-3.8-flash); retry delay: 18h 37m") in caplog.text
+
+
+def test_out_of_quota_is_true_only_when_every_model_is_out() -> None:
+    llm, fake, _ = make_client([quota_error(67031), ok()])
+    assert llm.out_of_quota() is False
+    llm.generate("hi")                        # main out, fallback answered
+    assert llm.out_of_quota() is False
+    fake.script = [quota_error(3600)]
+    with pytest.raises(LLMQuotaError):
+        llm.generate("again")
+    assert llm.out_of_quota() is True
 
 
 def test_describe_duration() -> None:
