@@ -328,6 +328,15 @@ Records important choices: what was decided, what else was considered, and why. 
 - **Reasons:** Matches the measurements (short busy spells, a daily — not per-minute — fallback limit). Keeps all retry logic in one place (D-020), so every LLM step benefits. A alone would also keep waiting on a model that is out for 18 hours; D is more complex and B already covers it.
 - **Consequences:** A call that fails on both passes now takes about 20 s longer before giving up. Each `LLMClient` remembers exhausted models only for its own lifetime (the planner and researcher each create one; the cost is one wasted try). The free tier has **per-model daily request limits** (gemini-3.8-flash: 20/day); the main model's limit is not known yet — it can be checked at aistudio.google.com/rate-limit.
 
+## D-035: Combine notes with the LLM, check its citations with code
+- **Date:** 2026-12-17
+- **Status:** Decided
+- **Context:** Phase 3, first step. A sub-question has 18–46 notes, page by page, with many repeats. The report needs a short, ordered list of facts, each with its sources.
+- **Options considered:** (A) no merging — put every note in the report; (B) merge in code, e.g. by text similarity; (C) the LLM merges the notes of one sub-question into key points that list their source numbers, and code checks the citations.
+- **Decision:** C. One LLM call per sub-question (`synthesize_question`, structured output `_LLMSynthesis`, at most `SYNTHESIS_MAX_POINTS = 10` points, temperature 0.2). Every note in the prompt starts with its source number, e.g. `[3]`. The code then keeps only citations to sources that gave notes for *that* sub-question, drops a point left with no valid source, and marks a point `weak` if all its sources are rated low.
+- **Reasons:** A is far too long and repetitive. B can't tell that "founded by Liang Wenfeng in 2023" and "Liang Wenfeng started it in July 2023" are the same fact, or order points by importance; the LLM can. The LLM can also cite wrongly, so "every fact carries its source" (CLAUDE.md) is enforced by code, not trusted to the prompt (the same idea as C-008).
+- **Consequences:** About 1 Gemini call per sub-question and no searches; it runs on saved runs (`scripts.synthesize`). The code can check that a cited source *exists for the question*, not that it really *says* the fact; that is the job of the later "every claim has a source" check. A failed call leaves a section empty (recorded in `problems`), never crashes.
+
 ---
 
 ## Open questions (need the user's approval — NOT decided)

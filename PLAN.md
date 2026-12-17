@@ -1,6 +1,6 @@
 # PLAN.md — AI Research Agent
 
-> **Status:** Phases 0, 1 and 2 complete. Next: Phase 3 (analysis and report writing).
+> **Status:** Phases 0, 1 and 2 complete. Phase 3 in progress (combining notes into cited key points done).
 > **Last updated:** 2026-12-17
 
 ## 1. What we are building
@@ -107,7 +107,8 @@ Legend: `[ ]` not started · `[~]` in progress · `[x]` done and tested
 **Phase 2 complete (2026-12-17).**
 
 ### Phase 3 — Analysis and report generation
-- [ ] Combine notes per sub-question
+- [x] Combine notes per sub-question — `synthesize_run()`: the LLM merges each question's notes into ≤10 key points citing source numbers; the code removes invalid citations, drops points with no valid source and flags points backed only by low-reliability sources (D-035)
+- [ ] When writing the report, retry a section whose synthesis failed (Gemini busy on both passes lost 1 of 5 sections in the first live test; a retry a minute later worked)
 - [ ] Detect contradictions between sources and flag them (first run had real ones: one profile site lists a second DeepSeek co-founder no other source mentions; one article says R1 cost $5.6M to train while others give that figure for V3)
 - [ ] Generate a structured Markdown report: summary, sections, key facts, open questions, sources
 - [ ] Inline citations like `[1]` linking to the source list

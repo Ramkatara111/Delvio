@@ -93,6 +93,10 @@ RESEARCH_MAX_ROUNDS_PER_QUESTION: int = 3   # 1 planned search + up to 2 follow-
 # LLM says: one source can be wrong, two let us cross-check (C-008).
 RESEARCH_MIN_SOURCES_PER_QUESTION: int = 2
 REFLECTION_TEMPERATURE: float = 0.2
+# Phase 3: merging each sub-question's notes into cited key points (D-035).
+SYNTHESIS_MAX_POINTS: int = 10       # key points per sub-question
+SYNTHESIS_TEMPERATURE: float = 0.2   # mostly faithful, a little freedom to rephrase
+
 # Hard limits for a whole run, so the agent can never use up the free quota.
 RESEARCH_MAX_SEARCHES: int = 12      # Tavily credits per run
 RESEARCH_MAX_LLM_CALLS: int = 45     # Gemini calls per run (notes + reflections)

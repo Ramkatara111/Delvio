@@ -4,7 +4,7 @@ This file explains the whole project in simple language: what we are building, t
 
 It is updated after every completed task. Sections for phases that are not built yet say so; nothing here describes code that does not exist.
 
-> **Current status (2026-12-17):** Phases 0, 1 and 2 complete. The agent researches a topic end to end with rated, numbered sources, saved runs and logs. Next: Phase 3 — analysing the notes and writing the report.
+> **Current status (2026-12-17):** Phases 0, 1 and 2 complete. Phase 3 in progress: the notes of each sub-question are combined into cited key points. Next: detecting contradictions between sources.
 
 ---
 
@@ -1161,7 +1161,46 @@ second call: LLMQuotaError after 0.00s (no request sent)
 **Phase 2 is complete.** The agent plans, researches, rates its sources, decides when it knows enough, keeps a numbered and dated source list, saves every run, logs every step, and handles the free tiers' bad moments.
 
 ### Phase 3 — Analysis and report writing
-_Not built yet._
+
+**Goal of the phase:** turn the research notes into a readable report in which every fact carries its source. It is built in small steps: first combine the notes, then flag contradictions, then write and save the Markdown report.
+
+#### Task: Combine notes per sub-question (done 2026-12-17)
+
+**The problem.** After research, a sub-question has many separate notes, page by page: 18 to 46 per question in the DeepSeek run. Many say the same thing ("DeepSeek was founded in 2023 by Liang Wenfeng" came from 3 pages), and they are in reading order, not importance order. A report can't just paste them.
+
+**The idea: the LLM writes, the code checks.** (Decision D-035.)
+1. **The prompt numbers every note with its source:** the run's numbered source list (D-030) is reused, so a note from source 3 is shown as `[3] DeepSeek is funded by High-Flyer.` The prompt also lists each source's type and reliability rating.
+2. **The LLM merges them into at most 10 key points**, most important first, in a fixed JSON shape (structured output, as in D-027):
+   ```json
+   {"key_points": [{"text": "DeepSeek was founded in July 2023 by Liang Wenfeng.", "source_ids": [1, 2, 3]}]}
+   ```
+   Its rules: only facts from the notes (no outside knowledge); the same fact from several sources = ONE point listing ALL of them; keep names, numbers and dates; facts that only come from low-reliability sources are worded as claims ("According to some sources, ..."); if notes disagree, state both versions.
+3. **The code checks every citation** (`check_key_point`). The LLM can make mistakes, so the rule "every fact carries its source" is enforced in code, not left to the prompt:
+   - a source number that doesn't exist, or that gave no notes for *this* question, is removed (and recorded in `problems`);
+   - a point left with no valid source is **dropped**;
+   - a point whose sources are all rated *low* is marked `weak`, so the report can show it as uncertain.
+
+What the code *can't* check: whether source 3 really says that sentence. That is a later Phase 3 task ("every claim has a source").
+
+**The code** — `research_agent/report/synthesis.py`:
+- `build_synthesis_prompt()` builds the numbered prompt;
+- `synthesize_question()` makes one LLM call for one sub-question and returns a `QuestionSynthesis` (question, `key_points`, `problems`). It never crashes: an LLM failure or broken JSON is written into `problems` and the section is left empty. A question with no notes makes no LLM call;
+- `synthesize_run()` does it for every sub-question (one call each) and returns a `RunSynthesis`.
+
+To try it on a saved run (no searches, ~1 Gemini call per sub-question):
+```powershell
+.\.venv\Scripts\python.exe -m scripts.synthesize data\runs\20261217-180909_tell-me-everything-about-deepseek.json
+```
+
+**Tests.** 12 offline tests with a fake LLM: the prompt numbers notes correctly (and a page used by two questions keeps one number); duplicate facts become one point with all sources; a citation to another question's source is removed; points with no valid source are dropped; low-only points are `weak`; text is tidied and the number of points is capped; LLM failures and broken JSON are recorded, not raised; a run makes one call per question with notes. **185 offline tests pass.**
+
+**Live check on the saved "Tell me everything about DeepSeek" run** (174 notes, 27 sources):
+- 4 of 5 sections done in 108 s: **30 key points from 128 notes**. The code had to remove **no** citations: Gemini cited correctly every time.
+- Duplicates were merged as intended, e.g. the founding facts from 3 sources became one point citing `[1][2][3]`; V3's parameter count became one point citing 5 sources.
+- Two market-impact points rested only on low-rated sources and were marked *weak*, and the LLM worded one as "According to some sources, ...".
+- Differing figures were kept as ranges rather than one picked silently, e.g. Nvidia's one-day loss "$593 billion to $600 billion" and V3's training cost "$5.56 million to $5.8 million". Real contradiction handling is the next task.
+- **Question 5 (controversies) failed:** Gemini was busy (503) on both passes, even after the 20 s cool-down (C-013's fix doesn't rescue every busy spell). Retrying that one question a minute later worked: 10 key points (bans in several countries, the exposed database found by Wiz, data stored in China, ...), all citations valid. So the report writer should retry a failed section once; that is now in PLAN.md.
+
 
 ### Phase 4 — Knowledge base (storing for RAG)
 _Not built yet._
