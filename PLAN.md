@@ -155,7 +155,7 @@ Legend: `[ ]` not started · `[~]` in progress · `[x]` done and tested
 
 **6c. React frontend**
 - [x] Decide React tooling (build tool, styling) — ask the user first — **the user chose Vite + TypeScript + Tailwind CSS** (D-065); Markdown with react-markdown. Current versions (npm, 2026-12-18): create-vite 9.4.1, vite 8.4.4, react 19.3.1, typescript 7.0.2, tailwindcss 4.3.5 (+ @tailwindcss/vite), react-markdown 10.1.0
-- [ ] Create the React project in a `frontend/` folder
+- [x] Create the React project in a `frontend/` folder — Vite 8.4.4 `react-ts` template + Tailwind 4.3.5 (`@tailwindcss/vite`), versions pinned in `frontend/package-lock.json`; starter demo removed; `src/api.ts` (the only place that calls the server; typed answers, readable errors) and a first page that checks the server and lists the saved research. Tested: `npm run build` (TypeScript type check + build) and `npm run lint` clean; in the browser: "Not connected" with instructions while the server was off, then "server connected" and the 8 saved runs after Try again (CORS from localhost:5173 works). `.claude/launch.json` starts both dev servers
 - [ ] Research page: enter a topic, see live agent progress
 - [ ] Report view: formatted Markdown with clickable source links
 - [ ] Chat page: ask follow-up questions, answers with citations

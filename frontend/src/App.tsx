@@ -1,0 +1,98 @@
+import { useEffect, useState } from 'react'
+import { API_URL, getHealth, getTopics, type TopicSummary } from './api'
+
+/** The connection check: is the agent's server reachable, and what has been researched? */
+type Status =
+  | { state: 'checking' }
+  | { state: 'connected'; topics: TopicSummary[] }
+  | { state: 'offline'; message: string }
+
+/** Ask the server whether it is up, and for the saved research. */
+async function loadStatus(): Promise<Status> {
+  try {
+    await getHealth()
+    return { state: 'connected', topics: await getTopics() }
+  } catch (error) {
+    return { state: 'offline', message: error instanceof Error ? error.message : String(error) }
+  }
+}
+
+export default function App() {
+  const [status, setStatus] = useState<Status>({ state: 'checking' })
+
+  // Each "Try again" click bumps this number, which runs the connection check again.
+  const [attempt, setAttempt] = useState(0)
+
+  useEffect(() => {
+    let ignore = false // set when the page moves on before the answer arrives
+    loadStatus().then((result) => {
+      if (!ignore) setStatus(result)
+    })
+    return () => {
+      ignore = true
+    }
+  }, [attempt])
+
+  function retry() {
+    setStatus({ state: 'checking' })
+    setAttempt((n) => n + 1)
+  }
+
+  return (
+    <div className="min-h-screen bg-slate-50 text-slate-800">
+      <header className="border-b border-slate-200 bg-white">
+        <div className="mx-auto flex max-w-4xl items-center justify-between px-6 py-4">
+          <h1 className="text-xl font-semibold">AI Research Agent</h1>
+          <StatusBadge status={status} />
+        </div>
+      </header>
+
+      <main className="mx-auto max-w-4xl px-6 py-8">
+        {status.state === 'checking' && <p className="text-slate-500">Connecting to the agent's server…</p>}
+
+        {status.state === 'offline' && (
+          <div className="rounded-lg border border-red-200 bg-red-50 p-4 text-red-800">
+            <p className="font-medium">Not connected</p>
+            <p className="mt-1 text-sm">{status.message}</p>
+            <button
+              onClick={retry}
+              className="mt-3 rounded-md bg-red-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-red-700"
+            >
+              Try again
+            </button>
+          </div>
+        )}
+
+        {status.state === 'connected' && (
+          <section>
+            <h2 className="text-lg font-medium">Saved research ({status.topics.length})</h2>
+            <ul className="mt-3 divide-y divide-slate-200 rounded-lg border border-slate-200 bg-white">
+              {status.topics.map((topic) => (
+                <li key={topic.name} className="px-4 py-3">
+                  <p className="font-medium">{topic.topic}</p>
+                  <p className="text-sm text-slate-500">
+                    {topic.when?.replace('T', ' ') ?? 'unknown time'} · {topic.sources} sources ·{' '}
+                    {topic.latest_report ? 'report ready' : 'no report'}
+                  </p>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+      </main>
+    </div>
+  )
+}
+
+function StatusBadge({ status }: { status: Status }) {
+  const look = {
+    checking: 'bg-slate-100 text-slate-600',
+    connected: 'bg-green-100 text-green-800',
+    offline: 'bg-red-100 text-red-800',
+  }[status.state]
+  return (
+    <span className={`rounded-full px-3 py-1 text-xs font-medium ${look}`} title={API_URL}>
+      {status.state === 'connected' ? 'server connected' : status.state === 'offline' ? 'server offline' : 'checking…'}
+    </span>
+  )
+}

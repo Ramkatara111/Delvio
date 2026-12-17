@@ -2123,6 +2123,46 @@ A React app isn't written in one file you open in the browser. It needs a few to
 
 **npm** (comes with Node.js, already installed) downloads these packages into `frontend/node_modules/`, like `pip` does for Python into `.venv`. `package.json` is the frontend's `requirements.txt`.
 
+#### Task: Creating the React project (done 2026-12-18)
+
+**Running it** (two terminals, because two servers work together):
+```powershell
+.\agent serve                     # 1. the agent's server (port 8000), from the project root
+cd frontend; npm run dev          # 2. the website (port 5173): open http://localhost:5173
+```
+(First time only: `cd frontend; npm install` downloads the packages, about 120 MB in `frontend/node_modules`.)
+
+**What's in `frontend/`:**
+
+| File | What it does |
+|---|---|
+| `package.json` / `package-lock.json` | the package list (like `requirements.txt`); the lock file pins the exact versions |
+| `index.html` | the one HTML page; React fills its `<div id="root">` |
+| `src/main.tsx` | the starting point: puts the `App` component into that div |
+| `src/App.tsx` | the page itself (for now: connection check + saved research) |
+| `src/api.ts` | **every call to the agent's server**, in one place, like `llm.py` for Gemini |
+| `src/index.css` | one line, `@import "tailwindcss";`, which brings in Tailwind |
+| `vite.config.ts` | Vite's settings: React, Tailwind, port 5173 fixed |
+| `tsconfig*.json` | TypeScript's settings |
+
+**React in three ideas** (as used in `App.tsx`):
+- A **component** is a function that returns what to show, written in **JSX**, HTML-like tags inside TypeScript: `<h1 className="text-xl font-semibold">AI Research Agent</h1>`. (`className` is HTML's `class`.)
+- **State** (`useState`) is a value the page remembers; when it changes, React redraws what depends on it. Here `status` is "checking", "connected" (with the topics) or "offline" (with a message), and the page shows something different for each.
+- An **effect** (`useEffect`) runs code after the page appears, here: "ask the server". It ignores a late answer if the page has moved on (`ignore`), the pattern React's own docs use. The linter caught my first version, which set the state directly inside the effect.
+
+**TypeScript in action.** `api.ts` describes what the server sends:
+```ts
+export interface TopicSummary { number: number; name: string; topic: string; sources: number; latest_report: string | null; ... }
+```
+the same fields as `api/library.py`. If a page used `topic.source` (no "s"), `npm run build` would refuse before anything runs. `string | null` means "text, or nothing", like `str | None` in Python.
+
+**Tailwind in action:** `rounded-lg border border-red-200 bg-red-50 p-4 text-red-800` = rounded corners, thin light-red border, very light red background, padding, dark red text. Each class does one small thing.
+
+**Checked:**
+- `npm run build`: TypeScript finds no type errors, and the app builds (69 KB of JavaScript after compression).
+- `npm run lint`: no warnings.
+- **In the browser:** with the agent's server off, the page showed *"Not connected — Can't reach the agent's server at http://127.0.0.1:8000. Is it running? Start it with .\agent serve"* and a **Try again** button. After starting the server and clicking it: "server connected" and the **8 saved research runs**, read from the real server, so CORS from `localhost:5173` works.
+
 
 ### Phase 7 — Testing and evaluation
 _Not built yet._

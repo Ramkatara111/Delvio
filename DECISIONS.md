@@ -611,6 +611,14 @@ Records important choices: what was decided, what else was considered, and why. 
 - **Reasons:** All free and widely used; Vite + TypeScript is today's default React setup; Tailwind was the user's preference.
 - **Consequences:** The `frontend/` folder gets its own `package.json` and `node_modules/` (git-ignored). EXPLAIN.md will explain Tailwind class names as they appear. The React dev server runs on port 5173 next to `.\agent serve` on 8000.
 
+## D-066: The React project's setup
+- **Date:** 2026-12-18
+- **Status:** Decided
+- **Context:** Phase 6c: create `frontend/` with the tools of D-065.
+- **Decision:** Vite's official `react-ts` template (create-vite 9.4.1), with Tailwind added through its Vite plugin (`@tailwindcss/vite`, one `@import "tailwindcss";` line). The template's demo page and images were removed. Installed: react 19.3.1, vite 8.4.4, typescript 7.0.2, tailwindcss 4.3.5, plus the template's linter oxlint 1.98.0 — exact versions pinned in `frontend/package-lock.json` (committed; `node_modules/` and `dist/` are git-ignored). All server calls go through `src/api.ts` (`request()`, typed answers, `ApiError` with a readable message — like `llm.py` on the Python side). The API address defaults to `http://127.0.0.1:8000`, changeable with `VITE_API_URL` in `frontend/.env.local`. The dev server is fixed to port 5173 (`strictPort`), because the API only allows that address (D-063). CORS rather than a Vite proxy (D-063 option C): it already works, and the same setup works for a built app.
+- **Reasons:** The official template is the smallest correct start; one module for server calls keeps the pages simple and the API in one place.
+- **Consequences:** Two servers during development: `.\agent serve` (8000) and `npm run dev` (5173). `.claude/launch.json` lists both so the Claude app's browser pane can start them.
+
 ---
 
 ## Open questions (need the user's approval — NOT decided)
