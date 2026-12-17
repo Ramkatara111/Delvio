@@ -4,7 +4,7 @@ This file explains the whole project in simple language: what we are building, t
 
 It is updated after every completed task. Sections for phases that are not built yet say so; nothing here describes code that does not exist.
 
-> **Current status (2026-12-17):** Phases 0–4 complete. The agent researches a topic, writes a checked report, and stores notes and page chunks (940 + 2,318) in a searchable knowledge base (hit@8 100%, MRR 0.80 on 23 known questions). Next: Phase 5 — answering follow-up questions with RAG.
+> **Current status (2026-12-17):** Phases 0–4 complete. Phase 5 started: follow-up questions are answered from the knowledge base with code-checked citations (tested offline; the live check waits for Gemini's quota reset).
 
 ---
 
@@ -1732,8 +1732,36 @@ Think of a panel of 8 speakers where 2 seats are reserved for the people who wro
 | Measure on 23 known questions | `evaluation.py` | free |
 The knowledge base holds 940 notes + 2,318 chunks from the 8 saved runs (retrieval: hit@8 100%, MRR 0.80; at least 2 notes per answer). Pages of new research runs are saved automatically, so their chunks can be added too (`python -m scripts.knowledge add <run>`).
 
-### Phase 5 — Follow-up Q&A (answering with RAG)
-_Not built yet._
+### Phase 5 — Follow-up questions (the "AG" in RAG)
+
+RAG = **R**etrieval-**A**ugmented **G**eneration. Phase 4 built the **R**: finding the right pieces of saved research. Phase 5 adds the **AG**: giving those pieces to Gemini so it writes an answer *from them* (augmented generation), like an open-book exam where the book is your own research.
+
+#### Task: Q&A with citations (built 2026-12-17 — live check pending)
+
+**How a question is answered** (`answer_question()` in `research_agent/qa/answer.py`, decision D-051):
+1. **Retrieve:** `kb.search(question)` returns the 8 best notes and chunks (Phase 4).
+2. **Number them as "passages".** Each result becomes `[1]`, `[2]`…, followed by any near-duplicates attached to it (Phase 4 grouped them; now Gemini sees every version, including the "disabled rather than removed" nuance). Each passage gets a label so Gemini can judge it:
+   ```
+   [4] note from "DeepSeek-V3: Innovations in LLM Architecture" (emergentmind.com, reference, reliability medium, published 2025-07-31)
+   Full training of DeepSeek-V3 required 2.788M NVIDIA H800 GPU hours, which cost an estimated $5.576M.
+   ```
+3. **One Gemini call** with strict rules: use *only* the passages (no outside knowledge, even if Gemini knows the answer); keep names and numbers exact; watch out for similar names (V3 vs R1); say when sources disagree; word low-reliability facts as claims; return nothing if the passages don't answer. It answers in a fixed shape (structured output, as in Phase 2): a list of sentences, each with the numbers of the passages that state it.
+4. **Code checks the answer** — the AI can make mistakes, so "every fact has a source" is enforced by code, as in the report:
+   - a citation to a passage that doesn't exist is removed; a sentence left with no valid citation is dropped;
+   - every number in a sentence must appear in the passages it cites, otherwise the sentence is marked "check" (the free number check from Phase 3).
+5. **Sources numbered for the reader:** the cited passages' web pages become `[1]`, `[2]`… in order of first use, with title, website, type and reliability.
+
+**Why passages and not "sources" for Gemini?** One web page can give several passages (a note and two chunks). Numbering passages lets Gemini point at the exact text; code then turns that into the page.
+
+**Try it** (1 Gemini call per question; `--passages` shows what Gemini would get, with no call):
+```powershell
+.\.venv\Scripts\python.exe -m scripts.ask "How much did it cost to train DeepSeek V3?"
+.\.venv\Scripts\python.exe -m scripts.ask "How much did it cost to train DeepSeek V3?" --passages
+```
+
+**What was checked.** 10 offline tests with a fake Gemini and a fake knowledge base: passages in order (near-duplicates included), labels in the prompt, sources renumbered in order of first use, made-up citations removed, uncited sentences dropped, wrong numbers marked, Gemini errors and bad replies give "no answer" instead of a crash, an empty knowledge base makes no Gemini call. **305 offline tests pass.** On the real knowledge base, `--passages` for the V3 cost question shows the two right notes ($5.576M, ~$5.6M) — and also the R1 "$6 million" note, a good test of the "similar names" rule. The real Gemini answer is **not checked yet**: the daily quota was used up today, and the script reported that clearly ("quota used up … resets in 13h 45m") without crashing.
+
+
 
 ### Phase 6 — Interface (CLI, FastAPI, React)
 _Not built yet._

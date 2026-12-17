@@ -472,6 +472,15 @@ Records important choices: what was decided, what else was considered, and why. 
 - **Reasons:** Measured on the 23 questions — 0 places: hit@8 96%; 1: no change; **2: hit@8 100%, MRR 0.80, nothing worse**; 3–4: the LNP answer (a chunk) fell out. B, simulated by hiding reference-like chunks, changed nothing. D would undo the gains chunks brought (MRR 0.76 → 0.80). Notes are short, checked single facts — worth a guaranteed place.
 - **Consequences:** Phase 5's 8 results are at least 2 notes and up to 6 chunks. A note may be shown below a chunk with a higher score — order is still by score. One extra query per search (~20 ms). The vaccine answer is only 8th: a small set of 23 questions, tuned by the same agent, so this may not hold for every question.
 
+## D-051: Answer follow-up questions from numbered passages, with code-checked citations
+- **Date:** 2026-12-17
+- **Status:** Decided
+- **Context:** Phase 5, first task: answer a question from the knowledge base, using only what was retrieved, with sources.
+- **Options considered:** (A) give Gemini the retrieved texts and let it write free text with [n] markers; (B) structured output: a list of sentences, each with the numbers of the passages that state it, checked by code — the same pattern as the report (D-035); (C) no LLM: just show the retrieved texts.
+- **Decision:** B. `answer_question(question)` in `research_agent/qa/answer.py`: `kb.search()` (8 results) → numbered passages, each result followed by its attached near-duplicates (`hit.similar`, as D-047 asked), max 16, each labelled with site, source type, reliability and date → 1 Gemini call (temperature 0.2, schema `sentences[{text, passage_ids}], missing`) → code removes citations to passages that don't exist, drops sentences with none, marks numbers not found in the cited passages (verify.py, D-040), and numbers the cited sources [1], [2]… in order of first use. Rules for Gemini: only the passages, no outside knowledge; beware similar names (V3 vs R1); say when passages disagree; low-reliability facts worded as claims; no sentences if the passages don't answer. Script: `python -m scripts.ask "…" [--topic …] [--passages]`.
+- **Reasons:** A would give citations code can't check; C isn't an answer. B reuses patterns that already work, and "every fact carries its source" stays enforced by code. Passages (not sources) are numbered for Gemini because one source can give several passages.
+- **Consequences:** 1 Gemini call per question. Whether a sentence really says what its passage says is not checked (only numbers are). "I don't know" is only the LLM returning no sentences for now — a score cut-off without a Gemini call is the next task.
+
 ---
 
 ## Open questions (need the user's approval — NOT decided)

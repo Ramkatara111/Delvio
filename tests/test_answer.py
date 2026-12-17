@@ -1,0 +1,128 @@
+"""Tests for research_agent.qa.answer (Q&A with checked citations, D-051), with fakes."""
+import json
+
+from research_agent.knowledge.store import SearchHit
+from research_agent.llm import LLMError, LLMResponse
+from research_agent.qa.answer import (
+    QA_SYSTEM_INSTRUCTION, answer_question, build_answer_prompt, build_passages, format_answer,
+)
+
+
+class FakeLLM:
+    """Returns the scripted replies in order (a dict becomes JSON; an Exception is raised)."""
+
+    def __init__(self, *replies: object) -> None:
+        self.replies = list(replies)
+        self.calls: list[dict] = []
+
+    def generate(self, prompt: str, **options) -> LLMResponse:
+        self.calls.append({"prompt": prompt, **options})
+        reply = self.replies.pop(0)
+        if isinstance(reply, Exception):
+            raise reply
+        text = reply if isinstance(reply, str) else json.dumps(reply)
+        return LLMResponse(text=text, model="fake", prompt_tokens=100, reply_tokens=20,
+                           seconds=0.1, attempts=1, failures=[])
+
+
+def hit(text: str, url: str, kind: str = "note", reliability: str = "high", similar=()) -> SearchHit:
+    return SearchHit(text=text, score=0.8, type=kind, url=url, title=f"Title of {url}", other_urls=[],
+                     metadata={"reliability": reliability, "source_type": "news", "published_date": "2025-01-28"},
+                     similar=list(similar), similarity=0.8)
+
+
+class FakeKB:
+    def __init__(self, hits: list[SearchHit]) -> None:
+        self.hits = hits
+        self.asked: list[tuple] = []
+
+    def search(self, question: str, k: int = 8, where=None) -> list[SearchHit]:
+        self.asked.append((question, k, where))
+        return self.hits[:k]
+
+
+HITS = [
+    hit("DeepSeek was founded in July 2023 by Liang Wenfeng.", "https://a.com"),
+    hit("DeepSeek is based in Hangzhou, China.", "https://b.com",
+        similar=[hit("DeepSeek's headquarters are in Hangzhou.", "https://c.com")]),
+    hit("DeepSeek V3 cost $5.6M to train.", "https://d.com", kind="chunk"),
+]
+
+
+def reply(*sentences: tuple[str, list[int]], missing: str = "") -> dict:
+    return {"sentences": [{"text": t, "passage_ids": ids} for t, ids in sentences], "missing": missing}
+
+
+def test_passages_include_attached_near_duplicates_in_order() -> None:
+    passages = build_passages(HITS)
+    assert [p.url for p in passages] == ["https://a.com", "https://b.com", "https://c.com", "https://d.com"]
+    assert [p.id for p in passages] == [1, 2, 3, 4]
+    assert len(build_passages(HITS, max_passages=2)) == 2
+
+
+def test_prompt_numbers_and_labels_every_passage() -> None:
+    prompt = build_answer_prompt("Who founded DeepSeek?", build_passages(HITS))
+    assert prompt.startswith("Question: Who founded DeepSeek?")
+    assert '[1] note from "Title of https://a.com" (a.com, news, reliability high, published 2025-01-28)' in prompt
+    assert "[4] page excerpt from" in prompt
+    assert "Liang Wenfeng" in prompt
+
+
+def test_answer_cites_sources_renumbered_in_order_of_use() -> None:
+    llm = FakeLLM(reply(("DeepSeek is based in Hangzhou.", [3, 2]), ("It was founded in July 2023 by Liang Wenfeng.", [1])))
+    kb = FakeKB(HITS)
+    answer = answer_question("  Who founded   DeepSeek, and where is it? ", kb=kb, llm=llm)
+    assert kb.asked == [("Who founded DeepSeek, and where is it?", 8, None)]
+    assert answer.answered and answer.model == "fake"
+    assert [s.url for s in answer.sources] == ["https://c.com", "https://b.com", "https://a.com"]
+    assert [s.source_ids for s in answer.sentences] == [[1, 2], [3]]
+    assert answer.sources[0].reliability == "high" and answer.sources[0].source_type == "news"
+    assert llm.calls[0]["system"] == QA_SYSTEM_INSTRUCTION and llm.calls[0]["temperature"] == 0.2
+
+
+def test_invalid_citations_are_removed_and_uncited_sentences_dropped() -> None:
+    llm = FakeLLM(reply(("Founded by Liang Wenfeng.", [1, 9]), ("A made-up fact.", [7]), ("No source.", [])))
+    answer = answer_question("Who founded DeepSeek?", kb=FakeKB(HITS), llm=llm)
+    assert [s.text for s in answer.sentences] == ["Founded by Liang Wenfeng."]
+    assert any("removed citation(s) [9]" in p for p in answer.problems)
+    assert sum("dropped sentence" in p for p in answer.problems) == 2
+
+
+def test_numbers_not_in_the_cited_passages_are_marked() -> None:
+    llm = FakeLLM(reply(("Training V3 cost $5.6M.", [4]), ("V3 was founded in 2024 for $7.2M.", [1])))
+    answer = answer_question("What did V3 cost?", kb=FakeKB(HITS), llm=llm)
+    assert answer.sentences[0].unverified == []
+    assert answer.sentences[1].unverified == ["7.2", "2024"]
+    assert "(check: 7.2, 2024 not found in its sources)" in format_answer(answer)
+
+
+def test_llm_failure_gives_no_answer_instead_of_crashing() -> None:
+    answer = answer_question("Who founded DeepSeek?", kb=FakeKB(HITS), llm=FakeLLM(LLMError("Gemini is busy")))
+    assert not answer.answered
+    assert answer.problems == ["answering failed: Gemini is busy"]
+    assert "No answer found in the saved research." in format_answer(answer)
+
+
+def test_bad_json_gives_no_answer() -> None:
+    answer = answer_question("Q?", kb=FakeKB(HITS), llm=FakeLLM("not json"))
+    assert not answer.answered and answer.problems[0].startswith("answering failed")
+
+
+def test_empty_knowledge_base_needs_no_llm_call() -> None:
+    llm = FakeLLM()
+    answer = answer_question("Q?", kb=FakeKB([]), llm=llm)
+    assert not answer.answered and llm.calls == []
+
+
+def test_no_sentences_means_no_answer_with_what_is_missing() -> None:
+    llm = FakeLLM(reply(missing="The passages don't say who invests in DeepSeek."))
+    text = format_answer(answer_question("Who invests in DeepSeek?", kb=FakeKB(HITS), llm=llm))
+    assert "No answer found in the saved research." in text
+    assert "Missing: The passages don't say who invests in DeepSeek." in text
+
+
+def test_format_lists_sentences_then_sources() -> None:
+    llm = FakeLLM(reply(("DeepSeek is based in Hangzhou.", [2, 3])))
+    text = format_answer(answer_question("Where is DeepSeek?", kb=FakeKB(HITS), llm=llm))
+    assert "DeepSeek is based in Hangzhou. [1][2]" in text
+    assert "[1] Title of https://b.com - b.com (news, reliability high)\n    https://b.com" in text

@@ -1,6 +1,6 @@
 # PLAN.md — AI Research Agent
 
-> **Status:** Phases 0–4 complete. The knowledge base holds 940 notes + 2,318 chunks from 8 runs; retrieval on 23 known questions: hit@8 100%, MRR 0.80. Next: Phase 5 (answering follow-up questions with RAG).
+> **Status:** Phases 0–4 complete. Phase 5 started: Q&A with checked citations built and tested offline; live check waits for Gemini's quota reset (2026-12-18 ~13:30 IST).
 > **Last updated:** 2026-12-17
 
 ## 1. What we are building
@@ -133,7 +133,7 @@ Legend: `[ ]` not started · `[~]` in progress · `[x]` done and tested
 **Phase 4 complete (2026-12-17).**
 
 ### Phase 5 — Follow-up Q&A (the "AG" in RAG)
-- [ ] Q&A: question → retrieve chunks → LLM answers using only those chunks, with citations
+- [~] Q&A: question → retrieve chunks → LLM answers using only those chunks, with citations — `qa/answer.py`, `python -m scripts.ask "…"` (D-051). Built and tested offline (10 tests, fake Gemini); retrieval + passages checked on the real knowledge base. **Live answer not checked yet:** Gemini's daily quota was used up (resets ~13:30 IST 2026-12-18)
 - [ ] Say "I don't know from the saved research" when the knowledge base has no answer
 - [ ] Option: if the knowledge base lacks the answer, offer to run new research
 - [ ] Conversation memory (remember earlier questions in the same chat)
