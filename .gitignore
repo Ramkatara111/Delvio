@@ -43,3 +43,7 @@ desktop.ini
 
 # --- Claude Code personal settings ---
 .claude/settings.local.json
+
+# Generated reports: the user's research output, like data/runs (D-039).
+# The folder itself stays (reports/.gitkeep).
+reports/*.md

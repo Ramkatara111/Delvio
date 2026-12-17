@@ -17,18 +17,20 @@ Steps (D-037):
     from research_agent.agent.run_store import load_run
     from research_agent.report.writer import write_report, render_markdown
     report = write_report(load_run("data/runs/....json"))
-    print(render_markdown(report))
+    path = save_report(render_markdown(report), report.topic)   # reports/<time>_<topic>.md
 """
 import logging
 import time
 from urllib.parse import urlparse
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Callable
 
 from pydantic import BaseModel, ValidationError
 
 from research_agent import config
 from research_agent.agent.researcher import ResearchResult, Source
+from research_agent.agent.run_store import run_file_name
 from research_agent.llm import LLMClient, LLMError
 from research_agent.report.synthesis import (
     KeyPoint,
@@ -319,3 +321,28 @@ def source_line(source: Source) -> str:
         details.append(f"read {source.fetched_at[:10]}")
     # <url> in the link allows URLs with spaces or brackets.
     return f"[{title}](<{source.url}>) — {website} ({', '.join(details)})"
+
+
+# --- Saving ---------------------------------------------------------------------------
+
+def save_report(
+    markdown: str, topic: str, folder: Path = config.REPORTS_DIR, name: str | None = None
+) -> Path:
+    """Save the report as a .md file in `folder` (created if needed). Returns the path.
+
+    `name` is the file name without ".md"; give the run file's name (e.g.
+    "20261217-180909_tell-me-everything-about-deepseek") so the report and
+    its run pair up. Without it, the name is made from the time and topic,
+    like a run file. An existing report is never overwritten: "-2", "-3"...
+    is added instead.
+    """
+    folder.mkdir(parents=True, exist_ok=True)
+    stem = name or run_file_name(topic).removesuffix(".json")
+    path = folder / f"{stem}.md"
+    number = 2
+    while path.exists():
+        path = folder / f"{stem}-{number}.md"
+        number += 1
+    path.write_text(markdown, encoding="utf-8")
+    logger.info("report saved: %s", path)
+    return path

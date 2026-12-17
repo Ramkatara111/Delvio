@@ -178,3 +178,13 @@ Copy this template, give it the next number, and fill it in:
 - **Verification:** Re-ran the same section twice: no contradictions flagged (6 and 7 key points). A test checks the rule is in the prompt. Like C-014, this is a prompt rule: it lowers the risk, it doesn't guarantee it.
 - **Lesson:** General rules ("extra detail") are applied unevenly by an LLM; concrete examples of the exact mistake work better. Reading the real output is how we found it.
 - **Status:** Improved
+
+## C-016: The main model said "quota used up for 17 hours", then answered 3 minutes later
+- **Date:** 2026-12-17
+- **Phase / task:** Phase 3 — saving reports (live check)
+- **Symptom:** While writing the Python 3.14 report, gemini-2.5-flash answered `429 RESOURCE_EXHAUSTED` with a retry delay of about 17h 41m; the fallback said the same. The client (D-034) marked both models out of quota, so 2 of 4 sections and the summary were not written (the report was still saved, saying so). About 3 minutes later a direct test call to gemini-2.5-flash worked normally.
+- **Cause:** Unknown. Our log only records "429 RESOURCE_EXHAUSTED" and the delay, not *which* quota Google says was exceeded (requests per day, per minute, or tokens). Both models got the same delay, which fits a daily limit resetting at the same time; but then the main model should not have answered minutes later. About 190 successful Gemini calls were logged today, plus unlogged ones from tests and quick checks.
+- **Solution:** Not fixed yet. First step (PLAN task): log the quota details from the error (QuotaFailure: metric, limit; RetryInfo) so the next occurrence can be diagnosed, and don't spend 30 s waits retrying report sections when the quota is used up. Not changing the skip logic based on one unexplained event.
+- **Verification:** —
+- **Lesson:** Log enough to explain a failure *the first time it happens*. "429" alone wasn't enough (see also C-013).
+- **Status:** Open

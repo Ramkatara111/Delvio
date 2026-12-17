@@ -4,7 +4,7 @@ This file explains the whole project in simple language: what we are building, t
 
 It is updated after every completed task. Sections for phases that are not built yet say so; nothing here describes code that does not exist.
 
-> **Current status (2026-12-17):** Phases 0, 1 and 2 complete. Phase 3 in progress: the agent writes a Markdown report (summary, sections, contradictions, open questions, sources) with clickable citations, from a saved run. Next: saving reports to `reports/`.
+> **Current status (2026-12-17):** Phases 0, 1 and 2 complete. Phase 3 in progress: from a saved run the agent writes a Markdown report (summary, sections, contradictions, open questions, clickable sources) and saves it in `reports/`. Open: a puzzling quota error (C-016); the last Phase 3 check (every claim has a source).
 
 ---
 
@@ -1311,6 +1311,28 @@ Progress lines go to the screen; only the report goes into `report.md`. (Saving 
 **Live check in a browser.** I wrote a real report from the saved "What is DeepSeek-R1?" run (3 Gemini calls), turned the Markdown into a web page and clicked a `[4]`:
 - The first try, opening the file directly in the app's browser pane, didn't jump. The pane opens local files as a `data:` page, which ignores in-page links (the anchor itself was fine: scrolling to it by code worked).
 - Served from a small local web server (`http://localhost`), clicking `[4]` **jumped to source 4** in the list; the 46 citation links had 0 broken targets. Lesson: test in conditions like the real ones.
+
+#### Task: Save reports to `reports/` (done 2026-12-17)
+
+**What changed.** The report script now **saves** the report instead of only printing it:
+```powershell
+.\.venv\Scripts\python.exe -m scripts.report data\runs\20261217-184516_what-s-new-in-python-3-14.json
+...
+Report saved: C:\Users\Gen 10\Downloads\ai-agent\reports\20261217-184516_what-s-new-in-python-3-14.md
+```
+Add `--print` to also see it on screen. Open the `.md` file in VS Code (Ctrl+Shift+V shows the preview, with clickable citations).
+
+**How (D-039)** — `save_report()` in `writer.py`:
+- **Name = the run's name.** `data/runs/X.json` → `reports/X.md`, so you always know which research a report came from.
+- **Never overwrite.** Writing a second report from the same run gives `X-2.md`, then `X-3.md`: a `while path.exists()` loop tries the next number. Earlier versions stay for comparison.
+- **UTF-8.** The file is written as UTF-8 so characters like ⚠️, “quotes” or 深度求索 survive (Windows' default encoding can't hold them all).
+- **Not in git.** Reports are research *output*, like the saved runs in `data/`, so `.gitignore` now has `reports/*.md`. The folder itself stays (its `.gitkeep` file). To share a report, copy the file.
+
+**Tests.** 4 new: the run's name is used; without a name it is time + topic; an existing report is never overwritten (`run.md`, `run-2.md`, `run-3.md`, and the first keeps its text); special characters survive. **211 offline tests pass.**
+
+**Live check.** The Python 3.14 report was saved as `reports/20261217-184516_what-s-new-in-python-3-14.md` (7 KB), and `git check-ignore` confirms git ignores it. But the run also hit a **real problem (C-016, open):**
+- Sections 1 and 2 were written; then gemini-2.5-flash answered **429 "retry in 17h 41m"**, and so did the fallback. The client (D-034) took that as "daily quota used up" and stopped calling Gemini, so sections 3–4 and the summary say they couldn't be written. The report was still saved, honestly marked.
+- **Three minutes later, gemini-2.5-flash answered a test call normally.** Why? Unknown: the log only says "429 RESOURCE_EXHAUSTED", not *which* limit Google reported (per day, per minute, tokens). That is the real lesson: **log enough to explain a failure the first time it happens.** A PLAN task now covers logging the full quota details, and not wasting the 30 s report retries when the quota is gone.
 
 ### Phase 4 — Knowledge base (storing for RAG)
 _Not built yet._

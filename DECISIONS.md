@@ -364,6 +364,15 @@ Records important choices: what was decided, what else was considered, and why. 
 - **Reasons:** B shows the reader *what* the source is (title, website, reliability rating) before they leave the report; with A they'd only see a URL. C isn't supported by every Markdown viewer and renumbers by itself, which would fight our own numbering (D-037). The `<url>` form allows URLs with spaces or brackets; square brackets in titles are escaped so they can't break the link.
 - **Consequences:** The raw Markdown is harder to read in a plain text editor (`[[3]](#source-3)` instead of `[3]`); viewers (GitHub, VS Code preview, the later React UI) show it nicely. A test checks every link has exactly one matching anchor.
 
+## D-039: Where and how reports are saved
+- **Date:** 2026-12-17
+- **Status:** Decided
+- **Context:** Phase 3. Reports were only printed.
+- **Options considered:** file name from (a) the topic and time when the report is written, or (b) the run file's name; on an existing file: overwrite, or add a number; reports in git: tracked, or ignored.
+- **Decision:** `save_report(markdown, topic, folder=REPORTS_DIR, name=None)`. The report script passes the run file's name, so `data/runs/X.json` → `reports/X.md` (without a name: time + topic, like run files). An existing report is never overwritten: `X-2.md`, `X-3.md`… Generated reports are git-ignored (`reports/*.md`); the folder stays via `reports/.gitkeep`.
+- **Reasons:** The same name makes it obvious which run a report came from (useful when re-writing a report from the same research). Never overwriting keeps earlier versions to compare. Reports are research *output* — like the saved runs in `data/` — and would fill Ram's repository with web-derived text; the code that makes them is what belongs in git.
+- **Consequences:** To share a report, copy the file. If the user wants reports in git later, remove one line from `.gitignore`.
+
 ---
 
 ## Open questions (need the user's approval — NOT decided)

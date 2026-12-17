@@ -182,3 +182,35 @@ def test_every_citation_link_has_a_matching_source_anchor() -> None:
     anchors = re.findall(r'<a id="(source-\d+)"></a>', md)
     assert links == set(anchors)                   # every link has a target, every source is cited
     assert len(anchors) == len(set(anchors)) == 4  # no anchor twice
+
+
+# --- Saving (D-039) ---------------------------------------------------------------------
+
+def test_report_is_saved_with_the_run_files_name(tmp_path) -> None:
+    from research_agent.report.writer import save_report
+    path = save_report("# Report\n", "DeepSeek", folder=tmp_path / "reports",
+                       name="20261217-180909_tell-me-everything-about-deepseek")
+    assert path == tmp_path / "reports" / "20261217-180909_tell-me-everything-about-deepseek.md"
+    assert path.read_text(encoding="utf-8") == "# Report\n"
+
+
+def test_report_without_a_name_gets_time_and_topic(tmp_path) -> None:
+    import re
+    from research_agent.report.writer import save_report
+    path = save_report("x", "What's new in Python 3.14?", folder=tmp_path)
+    assert re.fullmatch(r"\d{8}-\d{6}_what-s-new-in-python-3-14\.md", path.name)
+
+
+def test_existing_report_is_never_overwritten(tmp_path) -> None:
+    from research_agent.report.writer import save_report
+    first = save_report("first", "T", folder=tmp_path, name="run")
+    second = save_report("second", "T", folder=tmp_path, name="run")
+    third = save_report("third", "T", folder=tmp_path, name="run")
+    assert [p.name for p in (first, second, third)] == ["run.md", "run-2.md", "run-3.md"]
+    assert first.read_text(encoding="utf-8") == "first"
+
+
+def test_report_keeps_every_character(tmp_path) -> None:
+    from research_agent.report.writer import save_report
+    text = "⚠️ Sources disagree · 深度求索 · “quotes” — ok\n"
+    assert save_report(text, "T", folder=tmp_path, name="u").read_text(encoding="utf-8") == text
