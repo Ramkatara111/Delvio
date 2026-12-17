@@ -8,7 +8,7 @@ An AI research agent: give it a topic, it researches the web, writes a sourced r
 - **LLM:** Google Gemini free tier; Groq free tier as backup. All calls go through one LLM client module.
 - **Search:** Tavily free plan, plus our own page fetcher.
 - **Embeddings:** local sentence-transformers model. **Vector DB:** ChromaDB (local folder).
-- **Interface:** CLI first; later FastAPI backend + React frontend in `frontend/`.
+- **Interface:** CLI first; then FastAPI backend + React frontend in `frontend/` (React with **Vite + TypeScript + Tailwind CSS**, reports rendered with react-markdown — the user's choice, D-065).
 - The agent code must never depend on the UI. The CLI and FastAPI only call into it.
 - **Language of reports and answers:** English only for now (Hindi may be added later, only if the user asks).
 

@@ -599,6 +599,18 @@ Records important choices: what was decided, what else was considered, and why. 
 - **Reasons:** Pieces can each pass their own tests and still not fit together; the journey test checks the fit. Coverage turned "probably tested" into a list: the real research runner and the shared knowledge base (app.py, 11 lines) had no test; now `research_agent/api` is at 100% of lines.
 - **Consequences:** 100% of lines run is not "100% correct" — it only shows nothing is completely untested. The journey test found one behaviour worth knowing: two pages with identical text give one chunk (D-045), as designed.
 
+## D-065: React tooling: Vite + TypeScript + Tailwind CSS
+- **Date:** 2026-12-18
+- **Status:** Decided (the user's choice)
+- **Context:** Phase 6c, first task: how to build the React app in `frontend/` (D-009 left the tooling for this phase).
+- **Options considered:**
+  - Build tool: **Vite** (standard, fast, small; port 5173, which the server already allows, D-063) vs Next.js (its own server and routing — mostly duplicates FastAPI).
+  - Language: **TypeScript** (JavaScript with type hints, like our Python type hints; catches wrong field names from the API before the page runs) vs JavaScript (shorter, mistakes only at run time).
+  - Styling: plain CSS (recommended by Claude: nothing extra to learn) vs **Tailwind CSS** (styles as short class names in the markup; fast to build, busier markup, one more tool) vs a component library (MUI: polished parts, bigger, its own conventions).
+- **Decision:** Vite + TypeScript + Tailwind CSS — the user chose Tailwind over Claude's recommendation of plain CSS. Reports are Markdown (D-062), so they will be rendered with **react-markdown** (the common, free choice; no further decision needed unless it causes trouble). Versions current on npm on 2026-12-18: create-vite 9.4.1, vite 8.4.4, react 19.3.1, typescript 7.0.2, tailwindcss 4.3.5 with the @tailwindcss/vite plugin, react-markdown 10.1.0 — the exact installed versions get pinned by `package-lock.json` when the project is created.
+- **Reasons:** All free and widely used; Vite + TypeScript is today's default React setup; Tailwind was the user's preference.
+- **Consequences:** The `frontend/` folder gets its own `package.json` and `node_modules/` (git-ignored). EXPLAIN.md will explain Tailwind class names as they appear. The React dev server runs on port 5173 next to `.\agent serve` on 8000.
+
 ---
 
 ## Open questions (need the user's approval — NOT decided)

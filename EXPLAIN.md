@@ -2108,6 +2108,21 @@ Before: the API code was at **96%**. The missing 4% was exactly the real researc
 
 **Phase 6b (the web server) is complete.** Endpoints: health, start research, job status, live event stream, ask (with chat memory and research offers), topics, topic details, reports; CORS for the React app. The one thing not seen yet is a real answer and a real research run through it, which wait for the Gemini quota.
 
+#### Phase 6c — the React website
+
+#### Task: Choosing the tools (decided 2026-12-18 — your choice)
+
+A React app isn't written in one file you open in the browser. It needs a few tools around it. You chose:
+
+| Tool | What it is | Why |
+|---|---|---|
+| **Vite** | the *build tool*: runs the app while you develop it (`npm run dev`, at http://localhost:5173), reloads the page the moment a file changes, and packs everything into small files for real use | today's standard way to start a React app; fast and small; our server already allows port 5173 |
+| **TypeScript** | JavaScript with **type hints**, like `def ask(question: str) -> Answer` in our Python code | if the page expects `answer.sentences` but the server sends `answer.sentence`, TypeScript complains *before* the page runs |
+| **Tailwind CSS** | styling with short class names written right on the elements: `<button class="px-4 py-2 rounded bg-blue-600 text-white">` = padding, rounded corners, blue background, white text | quick to build with; you'll see the look of each element where it's written. (I had suggested plain CSS; you chose Tailwind.) |
+| **react-markdown** | turns the report's Markdown into a formatted page | the reports are Markdown files (Phase 3), with clickable `[1]` links already inside |
+
+**npm** (comes with Node.js, already installed) downloads these packages into `frontend/node_modules/`, like `pip` does for Python into `.venv`. `package.json` is the frontend's `requirements.txt`.
+
 
 ### Phase 7 — Testing and evaluation
 _Not built yet._

@@ -1,6 +1,6 @@
 # PLAN.md — AI Research Agent
 
-> **Status:** Phases 0–4 complete. Phase 5 built and tested offline (Gemini parts wait for the quota reset, 2026-12-18 ~13:30 IST). Phase 6a (command line) and 6b (FastAPI server) done — `/api/ask`'s real answer waits for the quota. Next: 6c React frontend (starts with a tooling decision for the user).
+> **Status:** Phases 0–4 complete. Phase 5 built and tested offline (Gemini parts wait for the quota reset, 2026-12-18 ~13:30 IST). Phase 6a (command line) and 6b (FastAPI server) done. Phase 6c started: tooling chosen (Vite + TypeScript + Tailwind).
 > **Last updated:** 2026-12-17
 
 ## 1. What we are building
@@ -154,7 +154,7 @@ Legend: `[ ]` not started · `[~]` in progress · `[x]` done and tested
 - [x] Tests for the API — 30 endpoint tests in `tests/test_api.py` (written with each endpoint) plus `tests/test_api_journey.py`: the whole browser journey (start research → event stream → topic list → sources and report → question + follow-up) on the real runner, pipeline, files, knowledge base (in-memory ChromaDB), report writer and Q&A, with only planning, web, Gemini and embeddings faked. Coverage measured with `coverage` (D-064): `research_agent/api` 100% of lines (was 96%: the real runner and the shared knowledge base were untested)
 
 **6c. React frontend**
-- [ ] Decide React tooling (build tool, styling) — ask the user first
+- [x] Decide React tooling (build tool, styling) — ask the user first — **the user chose Vite + TypeScript + Tailwind CSS** (D-065); Markdown with react-markdown. Current versions (npm, 2026-12-18): create-vite 9.4.1, vite 8.4.4, react 19.3.1, typescript 7.0.2, tailwindcss 4.3.5 (+ @tailwindcss/vite), react-markdown 10.1.0
 - [ ] Create the React project in a `frontend/` folder
 - [ ] Research page: enter a topic, see live agent progress
 - [ ] Report view: formatted Markdown with clickable source links
