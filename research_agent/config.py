@@ -19,6 +19,7 @@ REPORTS_DIR: Path = PROJECT_ROOT / "reports"
 DATA_DIR: Path = PROJECT_ROOT / "data"  # created later; git-ignored
 RUNS_DIR: Path = DATA_DIR / "runs"      # saved research runs (JSON), D-030
 PAGES_DIR: Path = DATA_DIR / "pages"    # full text of pages read (JSON), D-041
+KNOWLEDGE_DIR: Path = DATA_DIR / "knowledge"   # the ChromaDB knowledge base, D-044
 LOGS_DIR: Path = PROJECT_ROOT / "logs"  # one detailed log file per run; git-ignored (D-032)
 
 # Read the .env file into environment variables. We pass the exact path
@@ -112,6 +113,7 @@ REPORT_RETRY_WAIT_SECONDS: float = 30.0   # wait before retrying a section Gemin
 # Local embedding model (D-006/D-015), tested in Phase 0.
 EMBEDDING_MODEL: str = "sentence-transformers/all-MiniLM-L6-v2"
 EMBEDDING_BATCH_SIZE: int = 32   # texts embedded together; faster than one by one
+KNOWLEDGE_COLLECTION: str = "research"   # one ChromaDB collection holds all chunks and notes
 # The model reads at most 256 tokens and silently ignores the rest. Chunks
 # are measured with the model's own tokenizer (C-017), not in words: real
 # pages average ~1.8 tokens per word. 256 - 2 special tokens - a small margin:

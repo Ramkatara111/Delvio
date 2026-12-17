@@ -198,3 +198,12 @@ Copy this template, give it the next number, and fill it in:
 - **Lesson:** Check a limit with the tool that enforces it (here the model's tokenizer), not with an estimate. Same lesson as C-003 and the trafilatura title surprise (D-033).
 - **Status:** Fixed
 
+## C-018: ChromaDB silently drops all metadata of an item if one value is None
+- **Date:** 2026-12-17
+- **Symptom:** While checking the ChromaDB API before writing the knowledge base, an item stored with metadata `{"date": None}` came back with metadata `None`: not just the date, **every label of that item was gone**, with no error. Many of our pages have no published date (`published_date=None`), so their notes and chunks would have lost their URL, type and reliability, and could no longer be filtered or cited.
+- **Cause:** ChromaDB 1.5.9 metadata values must be strings, numbers or booleans; a `None` value makes it drop the item's metadata instead of raising an error.
+- **Solution:** `clean_metadata()` in `research_agent/knowledge/store.py` replaces every `None` with `""` before storing.
+- **Verification:** A test stores a note from a page without a date and reads it back: all labels present, `published_date == ""`. Found before any real data was stored.
+- **Lesson:** Try a new library's API with edge cases (empty, missing, None) before building on it; "silently drops" problems are the hardest to notice later.
+- **Status:** Fixed
+

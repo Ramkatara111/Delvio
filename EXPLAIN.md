@@ -4,7 +4,7 @@ This file explains the whole project in simple language: what we are building, t
 
 It is updated after every completed task. Sections for phases that are not built yet say so; nothing here describes code that does not exist.
 
-> **Current status (2026-12-17):** Phases 0–3 complete. Phase 4: the knowledge base will store full-text chunks and notes (D-041); pages are saved, chunked and can be embedded. Next: storing them in ChromaDB.
+> **Current status (2026-12-17):** Phases 0–3 complete. Phase 4: chunks and notes are embedded and stored in ChromaDB (`scripts.knowledge`); the knowledge base holds the 941 notes of the 8 saved runs. Next: avoiding duplicates across sources, then retrieval.
 
 ---
 
@@ -1494,6 +1494,42 @@ similarity(question, vectors[0])                                     # 1.0 = sam
 **What this shows:** notes are short, clean, single facts, so their embeddings are sharp; raw chunks mix several things (and PDF figures produce number soup). This is exactly why we store **both** (D-041). Note the scale too: a good match is ~0.7–0.9, unrelated text is ~0. Retrieval quality will be measured properly in the last Phase 4 task.
 
 **Tests.** 7 new, with a fake model that "embeds" a text by counting its letters: one vector per text in order, plain floats of length 1, no model call for an empty list, `embed_one` and `dimension`, similar texts score higher, the too-long warning, and lazy loading. **253 offline tests pass.**
+
+#### Task: Store chunks and notes in ChromaDB (done 2026-12-17)
+
+**What a vector database does.** It stores, for each item, the text, its embedding and some **metadata** (labels), and it can quickly answer "which stored embeddings are closest to this one?". Like a library where every book is shelved by *meaning*, with a card listing its author and date.
+
+**The code** — `research_agent/knowledge/store.py` (decision D-044):
+```python
+kb = KnowledgeBase()                          # opens (or creates) data/knowledge/
+added = kb.add_run(load_run("data/runs/....json"), run_name="....")
+kb.counts()                                   # {"note": 941, "chunk": 0}
+```
+For one run, `add_run`:
+1. makes an item for **every note** (label `type: "note"`, plus the sub-question it answered);
+2. for every source page whose full text was saved (`data/pages/`), cuts it into chunks (previous task) and makes an item per chunk (`type: "chunk"`, plus its position);
+3. gives every item the same labels: url, title, topic, run, dates, kind, **source type and reliability** — so Phase 5 can cite the source and prefer reliable ones;
+4. embeds all texts (in batches) and stores them in **one collection** (ChromaDB's word for a table) called `research`.
+
+**Three design points:**
+- **Ids made from content.** A note's id is a fingerprint (hash) of its URL + text; a chunk's id is a fingerprint of its URL + its number. Storing uses **upsert** (= update if the id exists, insert if not). So adding the same run twice stores nothing twice — tested live: 941 notes, then again 941.
+- **A page's chunks are replaced as a whole.** If a page is downloaded again and got shorter, its old chunks 30–40 would otherwise stay behind; so its old chunks are deleted before the new ones are added.
+- **We embed, not ChromaDB.** ChromaDB could embed for us, but then you couldn't see or test that step; we pass our own embeddings and tell ChromaDB to measure **cosine distance** (= 1 − our similarity).
+
+**A trap found before it hurt (C-018).** Trying ChromaDB first with odd values showed: if *one* label is `None` (e.g. a page with no published date), ChromaDB silently drops **all** labels of that item. `clean_metadata()` now stores `""` instead.
+
+**Live:**
+- `python -m scripts.knowledge add --all` stored **all 941 notes** of the 8 saved runs (8 s for the first, which loads the model; ~1 s for each other run). The database folder is 9 MB and git-ignored. Running it again: still 941.
+- These 8 runs were saved before pages were kept, so they have **no chunks** yet ("27 page(s) without saved text"). To test chunks, I re-downloaded the 5 pages of the "What is DeepSeek-R1?" run into a temporary folder: **40 notes + 46 chunks** stored in 10 s, then the test folder was deleted.
+- A first raw search ("What reinforcement learning algorithm was used to train R1?") returned 4 relevant notes; the one naming the algorithm (GRPO) came second. Proper retrieval comes two tasks later.
+
+Try it (no quota):
+```powershell
+.\.venv\Scripts\python.exe -m scripts.knowledge stats
+.\.venv\Scripts\python.exe -m scripts.knowledge add data\runs\<file>.json
+```
+
+**Tests.** 8 new, with an in-memory ChromaDB (a fresh collection per test) and a fake embedder: labels stored (and `None` → `""`), pages without text give notes only, saved pages are chunked and labelled, adding twice stores nothing twice, a shorter page leaves no old chunks, a repeated note is stored once, the stored embeddings are ours, ids depend on URL and text. **261 offline tests pass.**
 
 ### Phase 5 — Follow-up Q&A (answering with RAG)
 _Not built yet._

@@ -409,6 +409,15 @@ Records important choices: what was decided, what else was considered, and why. 
 - **Reasons:** One place that knows the model name and its limits, like `LLMClient` for Gemini. Unlike B, you can see and test what happens (the user is learning how RAG works), and the same embedder can embed questions later. Normalised vectors make cosine similarity a plain dot product, and every embedding is comparable. A fake model can be passed in, so tests run offline in milliseconds.
 - **Consequences:** The model takes ~4 s to load the first time in each program run. Changing the model later means re-embedding everything stored (vectors from different models can't be compared).
 
+## D-044: One ChromaDB collection for chunks and notes, with content-based ids
+- **Date:** 2026-12-17
+- **Status:** Decided
+- **Context:** Chunks and notes (D-041) with their embeddings (D-043) must be stored so Phase 5 can search them. ChromaDB was chosen in D-007.
+- **Options considered:** (A) two collections, one for chunks and one for notes; (B) one collection, the type stored as a label; (C) one collection per research run or topic.
+- **Decision:** B. One collection `research` in `data/knowledge/` (`KnowledgeBase` in `research_agent/knowledge/store.py`), cosine distance, our own embeddings (`embedding_function=None`). Labels per item: type, url, title, topic, run, question (notes), chunk_index (chunks), published_date, fetched_at, kind, source_type, reliability. Ids are made from content: a note's from its URL + text, a chunk's from its URL + position. `add_run` uses "upsert" (insert or update), deletes a page's old chunks before adding new ones, and stores a note repeated within a run once. Pages without saved text give notes only. `scripts/knowledge.py add --all | stats`.
+- **Reasons:** One search can return the best of both kinds, and a label filter (`type`, `reliability`, `topic`) can still narrow it; follow-up questions may span runs, so C would need many searches. Content-based ids make adding a run repeatable: running it twice changes nothing (tested live: 941 notes both times).
+- **Consequences:** The same fact from two different URLs is still stored twice (next task). A note's labels (run, question) are those of the last run that stored it. Old runs from before D-031 have no reliability ("unknown").
+
 ---
 
 ## Open questions (need the user's approval — NOT decided)

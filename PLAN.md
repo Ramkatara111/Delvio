@@ -1,6 +1,6 @@
 # PLAN.md — AI Research Agent
 
-> **Status:** Phases 0–3 complete. Phase 4 in progress: decided to store full-text chunks and notes (D-041); page text is saved; chunking and embeddings done. Next: storing them in ChromaDB.
+> **Status:** Phases 0–3 complete. Phase 4 in progress: chunks and notes can be embedded and stored in ChromaDB; the knowledge base holds the 941 notes of the 8 saved runs. Next: avoid duplicates across sources, then retrieval.
 > **Last updated:** 2026-12-17
 
 ## 1. What we are building
@@ -123,7 +123,7 @@ Legend: `[ ]` not started · `[~]` in progress · `[x]` done and tested
 - [ ] Older runs (8 saved before D-041) have notes only: re-download their pages to add full text? (ask the user first)
 - [x] Chunk fetched pages into pieces with overlap — `knowledge/chunking.py`: whole sentences, at most 250 tokens counted with the embedding model's own tokenizer, 50 tokens overlap (D-042). Counting words first was badly wrong: 74% of chunks were over the model's 256-token window (C-017). On 4 real pages: 377 chunks, all ≤ 252 tokens
 - [x] Create embeddings for each chunk — `knowledge/embeddings.py`: `Embedder.embed(texts)` with the local all-MiniLM-L6-v2 (384 numbers, normalised, batches of 32, warns about texts over the 256-token window; D-043). On the CPU: 377 real chunks in ~11 s, 941 notes in ~4 s. First look at meaning: notes matched 5 test questions better than raw chunks (0.77–0.87 vs 0.58–0.76)
-- [ ] Store chunks and notes + embeddings + metadata (type chunk/note, URL, title, topic, date, reliability) in a vector DB
+- [x] Store chunks and notes + embeddings + metadata (type chunk/note, URL, title, topic, date, reliability) in a vector DB — `knowledge/store.py`: `KnowledgeBase.add_run(run)` into ChromaDB in `data/knowledge/` (cosine distance, our own embeddings; ids from content, so adding a run twice stores nothing twice; a page's chunks are replaced as a whole; D-044). `python -m scripts.knowledge add --all | stats`. Live: all 941 notes of the 8 saved runs stored (9 MB); a test with 5 re-downloaded pages added 46 chunks
 - [ ] Avoid storing duplicates (same URL / same text)
 - [ ] Retrieval function: question → top-k most relevant chunks
 - [ ] Test retrieval quality on known questions
