@@ -225,3 +225,11 @@ Copy this template, give it the next number, and fill it in:
 - **Lesson:** More data isn't automatically better retrieval: measure after adding it (overall it helped here — MRR 0.76 → 0.80 — but one question was lost).
 - **Status:** Fixed (answer at place 8 — only just)
 
+## C-021: Code names in reports turn into bold text (`__annotate__` → **annotate**)
+- **Date:** 2026-12-18
+- **Symptom:** In the React report view, the Python 3.14 report shows "available through an **annotate** attribute". The report file says `__annotate__`.
+- **Cause:** In Markdown, `__text__` means bold. The report writer (`render_markdown`, D-038) puts facts into Markdown as they are, without escaping Markdown's special characters (`_`, `*`, `` ` ``). This affects every Markdown viewer (VS Code's preview too), not only the React app. Found while testing the report view.
+- **Solution:** Not fixed yet. Planned: escape Markdown characters in fact text when writing the report (in Python), with a test. Reports already saved keep the problem until written again.
+- **Verification:** —
+- **Status:** Open
+

@@ -1,2 +1,4 @@
 /* Tailwind CSS (D-065): this one line brings in all its utility classes. */
 @import "tailwindcss";
+/* Ready-made styles for long formatted text (headings, lists, links): the `prose` class. */
+@plugin "@tailwindcss/typography";

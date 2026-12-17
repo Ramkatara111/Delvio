@@ -631,6 +631,19 @@ Records important choices: what was decided, what else was considered, and why. 
 - **Reasons:** Pages stay simple when the "how" lives in a hook and in pure functions; pure functions are easy to test without a browser. Vitest uses Vite's own setup, so nothing extra to configure.
 - **Consequences:** The page doesn't yet find a running job again after a reload (planned for the "loading, error and empty states" task). The percentage is a guide, not a time estimate.
 
+## D-068: Rendering reports safely in the browser
+- **Date:** 2026-12-18
+- **Status:** Decided
+- **Context:** Reports are Markdown (D-038) with a small piece of HTML, `<a id="source-n"></a>`, as the target of each citation. They contain text from web pages (titles, facts), so they must be treated as untrusted in a web page.
+- **Options:**
+  - A. react-markdown alone: safe by default, but it drops all HTML, so citations would have nowhere to jump.
+  - B. Allow the HTML (rehype-raw) without cleaning: a page title like `<img onerror=…>` could run code in the app (an XSS attack).
+  - C. **rehype-raw + rehype-sanitize** (chosen): read the HTML, then keep only safe tags and attributes. Sanitize also renames ids to `user-content-…` (so a web page's text can't clash with the app's own ids, "DOM clobbering"; GitHub does the same); the citation click handler adds that prefix.
+  - D. Change the Python report format: it already works in VS Code and GitHub, so no.
+- **Decision:** C, with react-markdown 10.1.0, rehype-raw 7.0.0, rehype-sanitize 6.0.0, and @tailwindcss/typography 0.5.20 for the text styling (`prose`). Citation clicks jump instantly (smooth scrolling stalled in a background browser tab during testing) and highlight the source for 1.5 s; web links open in a new tab with `rel="noopener noreferrer"`. Navigation is plain React state (which report is open), no router yet: the browser's Back button and page addresses come with the sidebar task if needed.
+- **Reasons:** The same rule as `safe_file()` on the server: anything that came from outside is cleaned before use. Tested with a planted `<script>`, `onerror` and `javascript:` link.
+- **Consequences:** Two small libraries more; reports look the same as in VS Code.
+
 ---
 
 ## Open questions (need the user's approval — NOT decided)

@@ -2193,6 +2193,31 @@ the same fields as `api/library.py`. If a page used `topic.source` (no "s"), `np
 
 A successful real run waits for the quota reset.
 
+#### Task: The report view (done 2026-12-18)
+
+**What you see:** in the saved-research list, a research with a report has an **Open report** button (and after a finished research, **Open the report**). The report opens as a formatted page: title, summary, one section per question with bullet points, and the numbered source list. Click a citation like **[2]** and the page jumps to source 2 and lights it up in yellow for a moment; the source's title opens the web page in a new tab. **← Back** returns to the main page.
+
+**From Markdown to a web page.** The report is a Markdown file. `react-markdown` turns it into HTML elements in two steps: Markdown → a tree describing the document → React elements. Along the way, *plugins* can change the tree:
+
+```
+markdown ──react-markdown──▶ tree ──rehype-raw──▶ tree with the HTML read ──rehype-sanitize──▶ cleaned tree ──▶ page
+```
+
+**Why clean it? (a security lesson, like `safe_file()` in Phase 6b).** The report contains text from web pages, page titles and facts. If a page's title were `<img src=x onerror="steal()">` and we put it into our page as HTML, the browser would run that code. This attack is called **XSS** (cross-site scripting). So:
+- `rehype-raw` reads the small bit of HTML the report needs (`<a id="source-2"></a>`, where a citation jumps to);
+- `rehype-sanitize` then keeps only safe tags and attributes. Scripts, `onerror=…` and `javascript:` links are removed. It also renames every id to `user-content-…`, so text from the web can't pretend to be part of our app. GitHub does the same.
+- A test plants exactly those three attacks and checks they're gone.
+
+**Citations** still point to `#source-2`, so a small function, `jumpTarget()`, maps that to `user-content-source-2`. The link component then scrolls there and highlights it.
+
+**Two bugs the checks found:**
+- **A test caught it:** my link component, which replaces every `<a>` in the report, only kept `href`. The source-list anchors `<a id="source-2">` have no href, so their id was lost and citations had nowhere to jump. Fixed: anchors without a link keep their id.
+- **The browser check caught it:** a smooth (animated) scroll stopped halfway, because browsers slow animations in a background tab. Now the jump is instant, and the yellow highlight shows where you landed.
+
+**Styling long text** comes from Tailwind's *typography* plugin: one class, `prose`, gives headings, lists and links sensible sizes and spacing.
+
+**Found while testing (C-021, open):** the Python 3.14 report says "an **annotate** attribute" in bold, where the file says `__annotate__`. In Markdown, `__text__` means bold, and the report writer doesn't escape such characters in facts. VS Code's preview shows it the same way. I added a small task to PLAN.md to fix it in the Python writer.
+
 
 ### Phase 7 — Testing and evaluation
 _Not built yet._

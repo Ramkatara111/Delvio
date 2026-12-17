@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { API_URL, getHealth, getTopics, type TopicSummary } from './api'
+import ReportView from './components/ReportView'
 import ResearchPage from './components/ResearchPage'
 
 /** The connection check: is the agent's server reachable, and what has been researched? */
@@ -34,6 +35,9 @@ export default function App() {
     }
   }, [attempt])
 
+  // The report being read, or null for the main page. (Plain state for now: no page addresses yet.)
+  const [openReport, setOpenReport] = useState<string | null>(null)
+
   function retry() {
     setStatus({ state: 'checking' })
     setAttempt((n) => n + 1)
@@ -64,31 +68,49 @@ export default function App() {
           </div>
         )}
 
-        {status.state === 'connected' && (
-          <ResearchPage
-            onFinished={() => {
-              // New research appears in the list below as soon as it is saved.
-              void loadStatus().then(setStatus)
-            }}
-          />
+        {status.state === 'connected' && openReport && (
+          <ReportView name={openReport} onBack={() => setOpenReport(null)} />
         )}
 
-        {status.state === 'connected' && (
-          <section className="mt-8">
-            <h2 className="text-lg font-medium">Saved research ({status.topics.length})</h2>
-            <ul className="mt-3 divide-y divide-slate-200 rounded-lg border border-slate-200 bg-white">
-              {status.topics.map((topic) => (
-                <li key={topic.name} className="px-4 py-3">
-                  <p className="font-medium">{topic.topic}</p>
-                  <p className="text-sm text-slate-500">
-                    {topic.when?.replace('T', ' ') ?? 'unknown time'} · {topic.sources} sources ·{' '}
-                    {topic.latest_report ? 'report ready' : 'no report'}
-                  </p>
-                </li>
-              ))}
-            </ul>
-          </section>
-        )}
+        {/* The research page stays mounted (only hidden) while a report is open, so a running job keeps its progress. */}
+        <div className={openReport ? 'hidden' : ''}>
+          {status.state === 'connected' && (
+            <ResearchPage
+              onOpenReport={setOpenReport}
+              onFinished={() => {
+                // New research appears in the list below as soon as it is saved.
+                void loadStatus().then(setStatus)
+              }}
+            />
+          )}
+
+          {status.state === 'connected' && (
+            <section className="mt-8">
+              <h2 className="text-lg font-medium">Saved research ({status.topics.length})</h2>
+              <ul className="mt-3 divide-y divide-slate-200 rounded-lg border border-slate-200 bg-white">
+                {status.topics.map((topic) => (
+                  <li key={topic.name} className="flex items-center justify-between gap-4 px-4 py-3">
+                    <div>
+                      <p className="font-medium">{topic.topic}</p>
+                      <p className="text-sm text-slate-500">
+                        {topic.when?.replace('T', ' ') ?? 'unknown time'} · {topic.sources} sources ·{' '}
+                        {topic.latest_report ? 'report ready' : 'no report yet'}
+                      </p>
+                    </div>
+                    {topic.latest_report && (
+                      <button
+                        onClick={() => setOpenReport(topic.latest_report)}
+                        className="shrink-0 rounded-md border border-slate-300 px-3 py-1.5 text-sm hover:bg-slate-50"
+                      >
+                        Open report
+                      </button>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+        </div>
       </main>
     </div>
   )

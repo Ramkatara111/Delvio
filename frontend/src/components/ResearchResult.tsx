@@ -1,7 +1,13 @@
 import type { Job } from '../api'
 
 /** What a finished job produced, or why it failed. */
-export default function ResearchResult({ job, onNew }: { job: Job; onNew: () => void }) {
+interface Props {
+  job: Job
+  onNew: () => void
+  onOpenReport?: (name: string) => void
+}
+
+export default function ResearchResult({ job, onNew, onOpenReport }: Props) {
   const newButton = (
     <button onClick={onNew} className="mt-3 rounded-md border border-slate-300 px-3 py-1.5 text-sm hover:bg-slate-50">
       Research something else
@@ -34,7 +40,17 @@ export default function ResearchResult({ job, onNew }: { job: Job; onNew: () => 
           ))}
         </ul>
       )}
-      {newButton}
+      <div className="flex gap-2">
+        {result.report_name && onOpenReport && (
+          <button
+            onClick={() => onOpenReport(result.report_name!)}
+            className="mt-3 rounded-md bg-green-700 px-3 py-1.5 text-sm font-medium text-white hover:bg-green-800"
+          >
+            Open the report
+          </button>
+        )}
+        {newButton}
+      </div>
     </section>
   )
 }

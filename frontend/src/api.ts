@@ -109,3 +109,14 @@ export const startResearch = (topic: string, questions: number, pages: number) =
 /** The address of a job's live progress stream (Server-Sent Events), from event number `since` on. */
 export const researchEventsUrl = (jobId: string, since = 0) =>
   `${API_URL}/api/research/${encodeURIComponent(jobId)}/events?since=${since}`
+
+// --- Saved reports (GET /api/reports/{name}, D-062) -----------------------------------------
+
+/** A saved report: its Markdown and the research it came from. */
+export interface Report {
+  name: string
+  run_name: string | null
+  markdown: string
+}
+
+export const getReport = (name: string) => request<Report>(`/api/reports/${encodeURIComponent(name)}`)
