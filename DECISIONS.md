@@ -108,6 +108,7 @@ Records important choices: what was decided, what else was considered, and why. 
 - **Decision:** Use local git and commit after each task. Push to GitHub only at the end, when the user says the project is final.
 - **Reasons:** User's preference.
 - **Consequences:** No remote is added. Work exists only on this laptop until then, so the folder should not be deleted.
+- **Update (2026-12-17):** The user confirmed this is their friend Ram's project. It must never be pushed to the user's own GitHub account. At the end, ask which account and repository to push to.
 
 ## D-011: Fallback to Python 3.12 if 3.14 is incompatible
 - **Date:** 2026-12-17

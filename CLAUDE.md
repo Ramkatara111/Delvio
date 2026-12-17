@@ -42,7 +42,9 @@ An AI research agent: give it a topic, it researches the web, writes a sourced r
 8. Stop and let the user review.
 
 ## Git
-- Local git only. **Do not push to GitHub** and do not add a remote until the user says the project is final.
+- **This project belongs to Ram (the user's friend), not to the user.** Never push it to the user's own GitHub account.
+- Local git only. **Do not push to GitHub** and do not add a remote until the user says the project is final. Even then, ask which GitHub account and repository to use; never pick one yourself.
+- Commits are authored with the git identity configured on this laptop (Ram Katara).
 - Commit after each completed task. Never commit `.env` or the knowledge-base data folder.
 
 ## Coding standards

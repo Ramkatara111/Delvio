@@ -153,7 +153,7 @@ Legend: `[ ]` not started · `[~]` in progress · `[x]` done and tested
 - [ ] Configuration file (models, limits, number of sources)
 - [ ] Clean error messages for missing API keys, no internet, etc.
 - [ ] Final review of `CHALLENGES.md`, `DECISIONS.md` and `EXPLAIN.md`
-- [ ] Push to GitHub (only when the user says the project is final)
+- [ ] Push to GitHub (only when the user says the project is final; this is Ram's project, never push to the user's own account — ask which account and repository first)
 
 ### Future ideas (not planned yet)
 - [ ] Scheduled re-research to keep topics up to date
