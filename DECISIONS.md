@@ -463,6 +463,15 @@ Records important choices: what was decided, what else was considered, and why. 
 - **Reasons:** Free (no Gemini, no Tavily), 6 minutes for 136 pages. Chunks give follow-up questions the pages' own words — measured: hit@1 65% → 74%, MRR 0.76 → 0.80.
 - **Consequences:** A page today may differ from the one the notes were taken from; the chunk's `fetched_at` shows when its text was downloaded (2026-12-17 ~23:05), the note's when it was read. 1 page (a robot-check page now) has notes only. In the question set, "What protects the mRNA inside the vaccine?" now also accepts "lnp": that answer ("The LNPs protect the mRNA…") only appeared after adding chunks, and the gold change was made after seeing it — stated here openly.
 
+## D-050: Keep 2 of the top places for notes
+- **Date:** 2026-12-17
+- **Status:** Decided
+- **Context:** C-020: after adding 2,318 chunks, long general chunks pushed the short note naming the COVID vaccine makers out of the top 8.
+- **Options considered:** (A) leave it; (B) don't store chunks that look like reference lists (~32 of 2,318); (C) reserve some of the k places for notes; (D) score notes higher in general.
+- **Decision:** C with 2 places (`RETRIEVAL_MIN_NOTES = 2`, `search(..., min_notes=)`). Search runs a second, notes-only ChromaDB query, then `reserve_note_places()` makes sure at least 2 of the k results are notes: the best notes not already shown (picked, attached, or a near-duplicate) fill a free place or replace the lowest-ranked chunks. Results stay sorted by score; never more than k.
+- **Reasons:** Measured on the 23 questions — 0 places: hit@8 96%; 1: no change; **2: hit@8 100%, MRR 0.80, nothing worse**; 3–4: the LNP answer (a chunk) fell out. B, simulated by hiding reference-like chunks, changed nothing. D would undo the gains chunks brought (MRR 0.76 → 0.80). Notes are short, checked single facts — worth a guaranteed place.
+- **Consequences:** Phase 5's 8 results are at least 2 notes and up to 6 chunks. A note may be shown below a chunk with a higher score — order is still by score. One extra query per search (~20 ms). The vaccine answer is only 8th: a small set of 23 questions, tuned by the same agent, so this may not hold for every question.
+
 ---
 
 ## Open questions (need the user's approval — NOT decided)

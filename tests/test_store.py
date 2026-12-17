@@ -326,3 +326,57 @@ def test_bonus_moves_results_with_the_questions_names_up(word_kb) -> None:
 def test_without_key_terms_score_equals_similarity(word_kb) -> None:
     for h in word_kb.search("who founded it", k=3, key_term_bonus=0.15):
         assert h.score == pytest.approx(h.similarity)
+
+
+# --- Places kept for notes (C-020, D-050) -----------------------------------------------------
+
+from research_agent.knowledge.store import reserve_note_places  # noqa: E402
+
+
+def typed(text: str, kind: str, vector: list[float], score: float) -> SearchHit:
+    h = hit(text, vector, score)
+    h.type = kind
+    return h
+
+
+def test_notes_replace_the_lowest_chunks() -> None:
+    chunks = [typed(f"chunk {i}", "chunk", [1, i, 0], 0.9 - i / 100) for i in range(4)]
+    note = typed("a short fact", "note", [0, 0, 1], 0.5)
+    result = reserve_note_places(chunks[:3], chunks + [note], min_notes=1, threshold=0.9)
+    assert [h.text for h in result] == ["chunk 0", "chunk 1", "a short fact"]   # chunk 2 made room
+
+
+def test_nothing_changes_when_enough_notes_are_picked() -> None:
+    picked = [typed("n1", "note", [1, 0, 0], 0.9), typed("n2", "note", [0, 1, 0], 0.8)]
+    assert reserve_note_places(picked, picked, min_notes=2, threshold=0.9) == picked
+
+
+def test_a_note_already_shown_or_repeating_a_result_is_not_added() -> None:
+    picked = [typed("a chunk", "chunk", [1, 0, 0], 0.9)]
+    attached = typed("attached note", "note", [0, 1, 0], 0.6)
+    picked[0].similar.append(attached)
+    repeat = typed("repeating note", "note", [1, 0.01, 0], 0.5)        # same direction as the chunk
+    assert reserve_note_places(picked, [*picked, attached, repeat], min_notes=1, threshold=0.9) == picked
+
+
+def test_search_keeps_places_for_notes(word_kb) -> None:
+    question = "Sentence number 3 says something about DeepSeek"
+    word_kb.add_run(make_run(), run_name="run-1")
+    from research_agent.agent.page_store import save_page
+    save_page(long_page("https://a.com"), word_kb.pages_dir)
+    word_kb.add_run(make_run(), run_name="run-1")                       # now with chunks of a.com
+    plain = word_kb.search(question, k=3, min_notes=0)
+    kept = word_kb.search(question, k=3, min_notes=2)
+    assert all(h.type == "chunk" for h in plain)
+    assert sum(h.type == "note" for h in kept) == 2
+
+
+def test_note_places_never_make_more_than_k_results(word_kb) -> None:
+    for k in (1, 2, 3):
+        assert len(word_kb.search("Who funded it?", k=k, min_notes=2)) == k
+
+
+def test_a_free_place_is_filled_without_dropping_a_chunk() -> None:
+    chunk = typed("a chunk", "chunk", [1, 0, 0], 0.9)
+    note = typed("a note", "note", [0, 1, 0], 0.4)
+    assert [h.text for h in reserve_note_places([chunk], [chunk, note], 1, 0.9, k=2)] == ["a chunk", "a note"]

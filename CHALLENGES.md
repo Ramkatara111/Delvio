@@ -220,8 +220,8 @@ Copy this template, give it the next number, and fill it in:
 - **Date:** 2026-12-17
 - **Symptom:** After adding 2,318 chunks of the 8 older runs, "Which companies made the mRNA COVID vaccines?" no longer found its answer in the top 8 (it was 1st with notes only). The top 8 were all chunks: history and introduction paragraphs and reference lists of academic pages ("Hum. Vaccines I…", "Available online: https://www.ema…"), scoring 0.78–0.82. The answer, a short note "Moderna and Pfizer-BioNTech created vaccines…", scored only 0.58.
 - **Cause:** A chunk about mRNA vaccines in general (or a list of mRNA-vaccine paper titles) shares many words and the whole topic with the question; a one-line note naming the companies shares fewer. Embeddings reward topical closeness, not "contains the answer". A rough check found 32 of 2,318 chunks that look like reference lists (19 of them from the fasting run).
-- **Solution:** Not fixed yet. Ideas to measure with `scripts.eval_retrieval`: skip reference-list chunks when chunking, or keep a few places in the top 8 for notes.
-- **Verification:** —
+- **Solution:** Keep 2 of the 8 places for notes (D-050): search also asks ChromaDB for the best notes separately (they rarely make the 24 candidates among 2,318 chunks), and if fewer than 2 notes were picked, the best unshown notes replace the lowest-ranked chunks — never more than k results. Leaving out reference-list chunks was also measured (simulated): it changed nothing, so it was not built.
+- **Verification:** 23 known questions: hit@8 96% → **100%**, MRR 0.80, no question worse; the vaccine-makers note is back, at place **8** (just inside). 1 note place changed nothing; 3 or 4 pushed the LNP chunk out. A bug found by an old test: with k=1 the first version returned 2 results — fixed, with tests that k is never exceeded.
 - **Lesson:** More data isn't automatically better retrieval: measure after adding it (overall it helped here — MRR 0.76 → 0.80 — but one question was lost).
-- **Status:** Open
+- **Status:** Fixed (answer at place 8 — only just)
 

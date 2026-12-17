@@ -197,6 +197,33 @@ def key_term_share(question_terms: set[str], text: str) -> float:
     return found / len(question_terms)
 
 
+def reserve_note_places(
+    picked: list["SearchHit"], candidates: list["SearchHit"], min_notes: int, threshold: float,
+    k: int | None = None,
+) -> list["SearchHit"]:
+    """Make sure at least `min_notes` of the picked results are notes (C-020).
+
+    Missing notes are taken from the best candidate notes not already shown
+    (not picked, attached, or a near-duplicate of a picked result); each one
+    fills a free place (fewer than `k` picked) or replaces the lowest-ranked
+    chunk, so there are never more than `k` results. Sorted best first.
+    """
+    k = len(picked) if k is None else k
+    missing = min(min_notes, k) - sum(h.type == "note" for h in picked)
+    if missing <= 0:
+        return picked
+    shown = {id(h) for p in picked for h in [p, *p.similar]}
+    extra = [h for h in candidates
+             if h.type == "note" and id(h) not in shown
+             and not any(is_near_duplicate(p, h, threshold) for p in picked)][:missing]
+    chunks = [h for h in picked if h.type != "note"]
+    extra = extra[:max(0, k - len(picked)) + len(chunks)]
+    to_drop = max(0, len(picked) + len(extra) - k)
+    drop = {id(h) for h in chunks[len(chunks) - to_drop:]} if to_drop else set()
+    result = [h for h in picked if id(h) not in drop] + extra
+    return sorted(result, key=lambda h: h.score, reverse=True)
+
+
 def is_near_duplicate(a: "SearchHit", b: "SearchHit", threshold: float) -> bool:
     """Same meaning AND the same numbers and names (D-047)."""
     return (similarity(a.embedding, b.embedding) >= threshold
@@ -335,6 +362,7 @@ class KnowledgeBase:
         where: dict | None = None,
         group_duplicates: bool = True,
         key_term_bonus: float | None = None,
+        min_notes: int | None = None,
     ) -> list[SearchHit]:
         """The `k` stored chunks and notes closest in meaning to `question`, best first.
 
@@ -344,18 +372,50 @@ class KnowledgeBase:
         attached to it as `hit.similar`, so the k places hold different
         information (D-047). `key_term_bonus` (default from config) raises the
         score of results containing the question's names and numbers (D-048).
+        `min_notes` (default from config) keeps that many of the k places for
+        notes when matching notes exist, so long general chunks can't push
+        every short note out (D-050).
         """
         bonus = config.KEY_TERM_BONUS if key_term_bonus is None else key_term_bonus
+        min_notes = config.RETRIEVAL_MIN_NOTES if min_notes is None else min_notes
         if self.collection.count() == 0:
             return []
+        vector = self.embedder.embed([question])[0]
         wanted = k * config.RETRIEVAL_CANDIDATES_FACTOR if (group_duplicates or bonus) else k
-        found = self.collection.query(
-            query_embeddings=[self.embedder.embed([question])[0]],
-            n_results=wanted,
-            where=where,
-            include=["documents", "metadatas", "distances", "embeddings"],
-        )
-        hits = [
+        hits = self._query(vector, wanted, where)
+        if min_notes:
+            # Notes rarely make the candidate list when there are many chunks: ask for them separately.
+            seen = {(h.url, h.text) for h in hits}
+            note_filter = {"type": "note"} if where is None else {"$and": [where, {"type": "note"}]}
+            hits += [h for h in self._query(vector, min_notes * config.RETRIEVAL_CANDIDATES_FACTOR, note_filter)
+                     if (h.url, h.text) not in seen]
+        if bonus:
+            terms = key_terms(question)
+            for hit in hits:
+                hit.score += bonus * key_term_share(terms, hit.text)
+        hits.sort(key=lambda h: h.score, reverse=True)
+        if group_duplicates:
+            picked = group_near_duplicates(hits, k, config.NEAR_DUPLICATE_SIMILARITY)
+        else:
+            picked = hits[:k]
+        if min_notes:
+            picked = reserve_note_places(picked, hits, min_notes, config.NEAR_DUPLICATE_SIMILARITY, k)
+        logger.debug("search %r: %d hit(s), best %.2f", question, len(picked), picked[0].score if picked else 0.0)
+        return picked
+
+    def _query(self, vector: list[float], n: int, where: dict | None) -> list[SearchHit]:
+        """The `n` stored items closest to `vector` (matching `where`) as SearchHits."""
+        try:
+            found = self.collection.query(
+                query_embeddings=[vector],
+                n_results=n,
+                where=where,
+                include=["documents", "metadatas", "distances", "embeddings"],
+            )
+        except Exception as error:   # e.g. no item matches the filter
+            logger.debug("query with %r failed: %s", where, error)
+            return []
+        return [
             SearchHit(
                 text=text,
                 score=1.0 - distance,      # ChromaDB's cosine distance = 1 - similarity
@@ -370,17 +430,6 @@ class KnowledgeBase:
             for text, meta, distance, vector in zip(
                 found["documents"][0], found["metadatas"][0], found["distances"][0], found["embeddings"][0])
         ]
-        if bonus:
-            terms = key_terms(question)
-            for hit in hits:
-                hit.score += bonus * key_term_share(terms, hit.text)
-            hits.sort(key=lambda h: h.score, reverse=True)
-        if group_duplicates:
-            hits = group_near_duplicates(hits, k, config.NEAR_DUPLICATE_SIMILARITY)
-        else:
-            hits = hits[:k]
-        logger.debug("search %r: %d hit(s), best %.2f", question, len(hits), hits[0].score if hits else 0.0)
-        return hits
 
     def count(self) -> int:
         """How many items (chunks + notes) are stored."""

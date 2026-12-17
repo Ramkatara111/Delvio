@@ -1,6 +1,6 @@
 # PLAN.md — AI Research Agent
 
-> **Status:** Phases 0–4 complete. The knowledge base holds 940 notes + 2,318 chunks from 8 runs; retrieval measured on 23 known questions (hit@8 96%, MRR 0.80). Next: Phase 5 (answering follow-up questions with RAG).
+> **Status:** Phases 0–4 complete. The knowledge base holds 940 notes + 2,318 chunks from 8 runs; retrieval on 23 known questions: hit@8 100%, MRR 0.80. Next: Phase 5 (answering follow-up questions with RAG).
 > **Last updated:** 2026-12-17
 
 ## 1. What we are building
@@ -121,6 +121,7 @@ Legend: `[ ]` not started · `[~]` in progress · `[x]` done and tested
 ### Phase 4 — Knowledge base (the "R" in RAG)
 - [x] Decide whether the knowledge base stores the full page text — **option C: both full-text chunks and notes**, each labelled with its type and source (user's choice, D-041). Research runs now keep up to 100,000 characters per page (note-taking still reads the first 20,000) and save each page's full text in `data/pages/`
 - [x] Older runs (8 saved before D-041) have notes only: re-download their pages to add full text? — the user said yes. `python -m scripts.knowledge fetch-pages --all` (D-049): 135 of 136 pages saved in 6 min (1 robot-check page skipped); the knowledge base now holds 940 notes + 2,318 chunks (33 MB). Retrieval: hit@1 65% → 74%, MRR 0.76 → 0.80, hit@8 96% (unchanged). New open problem: long general chunks can crowd out a short specific note (C-020)
+- [x] Fix C-020: keep 2 of the 8 places for notes (D-050) — hit@8 96% → 100%, MRR 0.80, no question worse
 - [x] Chunk fetched pages into pieces with overlap — `knowledge/chunking.py`: whole sentences, at most 250 tokens counted with the embedding model's own tokenizer, 50 tokens overlap (D-042). Counting words first was badly wrong: 74% of chunks were over the model's 256-token window (C-017). On 4 real pages: 377 chunks, all ≤ 252 tokens
 - [x] Create embeddings for each chunk — `knowledge/embeddings.py`: `Embedder.embed(texts)` with the local all-MiniLM-L6-v2 (384 numbers, normalised, batches of 32, warns about texts over the 256-token window; D-043). On the CPU: 377 real chunks in ~11 s, 941 notes in ~4 s. First look at meaning: notes matched 5 test questions better than raw chunks (0.77–0.87 vs 0.58–0.76)
 - [x] Store chunks and notes + embeddings + metadata (type chunk/note, URL, title, topic, date, reliability) in a vector DB — `knowledge/store.py`: `KnowledgeBase.add_run(run)` into ChromaDB in `data/knowledge/` (cosine distance, our own embeddings; ids from content, so adding a run twice stores nothing twice; a page's chunks are replaced as a whole; D-044). `python -m scripts.knowledge add --all | stats`. Live: all 941 notes of the 8 saved runs stored (9 MB); a test with 5 re-downloaded pages added 46 chunks

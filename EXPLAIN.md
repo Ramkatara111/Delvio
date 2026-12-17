@@ -4,7 +4,7 @@ This file explains the whole project in simple language: what we are building, t
 
 It is updated after every completed task. Sections for phases that are not built yet say so; nothing here describes code that does not exist.
 
-> **Current status (2026-12-17):** Phases 0–4 complete. The agent researches a topic, writes a checked report, and stores notes and page chunks (940 + 2,318) in a searchable knowledge base (hit@8 96%, MRR 0.80 on 23 known questions). Next: Phase 5 — answering follow-up questions with RAG.
+> **Current status (2026-12-17):** Phases 0–4 complete. The agent researches a topic, writes a checked report, and stores notes and page chunks (940 + 2,318) in a searchable knowledge base (hit@8 100%, MRR 0.80 on 23 known questions). Next: Phase 5 — answering follow-up questions with RAG.
 
 ---
 
@@ -1694,6 +1694,33 @@ Better: V3 training cost 5th → **2nd**, COVID spike protein 4th → **1st**, 1
 - **A correction to the test, stated openly:** "What protects the mRNA inside the vaccine?" was first counted as missed, but result #8 said "The **LNPs** protect the mRNA…" — LNP is the abbreviation of lipid nanoparticle, so my gold answer was too strict. I added "lnp" as an accepted answer *after* seeing this result.
 - Unanswerable questions still score at most 0.25 (answerable at least 0.60): the "I don't know" gap holds.
 
+#### Task: Fix C-020 — keep places for notes (done 2026-12-17)
+
+**The problem.** After the chunks were added, "Which companies made the mRNA COVID vaccines?" lost its answer: 8 long chunks about mRNA vaccines in general looked more "on topic" (0.78–0.82) than the short note "Moderna and Pfizer-BioNTech created vaccines…" (0.58). An embedding measures *how much a text is about the topic*, not *whether it answers the question*.
+
+**Two ideas, measured before building** (`scripts.eval_retrieval`):
+| Idea | hit@8 | MRR | Questions worse |
+|---|---|---|---|
+| nothing (before) | 96% | 0.80 | — |
+| leave out chunks that look like reference lists | 96% | 0.80 | 0 — changed nothing |
+| keep **1** place for notes | 96% | 0.80 | 0 |
+| keep **2** places for notes | **100%** | **0.80** | **0** |
+| keep 3 or 4 places | 96% | 0.80 | 1 (the LNP chunk fell out) |
+So: 2 places, and the reference-list filter was *not* built — it would add code for no measured gain.
+
+**How it works** (`search(..., min_notes=2)` and `reserve_note_places()` in `store.py`, decision D-050):
+1. Search asks ChromaDB twice: the 24 best items of any kind, and separately the best notes. (Among 2,318 chunks, notes rarely make the first list — that was the problem.)
+2. It picks the top 8 as before (bonus, grouping).
+3. If fewer than 2 of them are notes, the best notes not already shown replace the **lowest-ranked chunks**. The list stays sorted by score.
+
+Think of a panel of 8 speakers where 2 seats are reserved for the people who wrote the short summaries — so the long-winded speakers can't take every seat.
+
+**A bug the old tests caught.** My first version, asked for `k=1`, returned **2** results: it added notes without checking the limit. An existing test (`[hit] = search(..., k=1)`) failed — that's why we keep old tests. Now a note fills a free place or replaces a chunk, never more than k; two new tests check exactly this.
+
+**Honest limit:** the vaccine-makers note is back, but only at place **8** — just inside. 23 questions tuned by the same agent is a small test.
+
+**Tests:** 7 new, **295 offline tests pass.**
+
 #### Phase 4 summary
 | Step | Where | Cost |
 |---|---|---|
@@ -1701,9 +1728,9 @@ Better: V3 training cost 5th → **2nd**, COVID spike protein 4th → **1st**, 1
 | Cut pages into sentence chunks of ≤ 250 model tokens, 50 overlap | `chunking.py` | free |
 | Embed chunks and notes (384 numbers each) | `embeddings.py` | free, local CPU |
 | Store them with labels in ChromaDB; exact copies once with all their URLs | `store.py` | free, `data/knowledge/` |
-| Search by meaning, group near-duplicates, bonus for names and numbers | `store.py` | ~20 ms per question |
+| Search by meaning, group near-duplicates, bonus for names and numbers, 2 places for notes | `store.py` | ~20 ms per question |
 | Measure on 23 known questions | `evaluation.py` | free |
-The knowledge base holds 940 notes + 2,318 chunks from the 8 saved runs (retrieval: hit@8 96%, MRR 0.80). Pages of new research runs are saved automatically, so their chunks can be added too (`python -m scripts.knowledge add <run>`).
+The knowledge base holds 940 notes + 2,318 chunks from the 8 saved runs (retrieval: hit@8 100%, MRR 0.80; at least 2 notes per answer). Pages of new research runs are saved automatically, so their chunks can be added too (`python -m scripts.knowledge add <run>`).
 
 ### Phase 5 — Follow-up Q&A (answering with RAG)
 _Not built yet._
