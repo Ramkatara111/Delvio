@@ -16,6 +16,7 @@ An AI research agent: give it a topic, it researches the web, writes a sourced r
 - `research_agent/` — the Python package: `tools/` (P1), `agent/` (P2), `report/` (P3), `knowledge/` (P4), `qa/` (P5), `api/` (P6).
 - `tests/` — pytest tests. `reports/` — saved reports. `data/` — runtime data, git-ignored. `frontend/` — React app (P6).
 - `research_agent/config.py` — all settings (paths, model names) and `get_api_key()`. Import settings from here.
+- `research_agent/llm.py` — `LLMClient.generate()`: the ONLY place that calls Gemini (retries, fallback, timeouts; D-020).
 - `scripts/` — small runnable learning/maintenance tools, run with `.\.venv\Scripts\python.exe -m scripts.<name>`.
 - Run commands from the project root.
 - Gemini models (D-018): main `gemini-3.8-flash` (can be slow / 503 when busy), fallback `gemini-2.5-flash`. 2.5-pro and 2.5-flash-lite are not available to this key.
@@ -80,7 +81,8 @@ An AI research agent: give it a topic, it researches the web, writes a sourced r
 - Run with `.\.venv\Scripts\python.exe -m pytest` from the project root (config in `pytest.ini`).
 - Always use the project venv (`.venv`, Python 3.14). Dependencies are pinned in `requirements.txt`; add new ones there with the tested version.
 - Unit tests for pure logic (chunking, parsing, citation formatting).
-- Tests that call paid/limited APIs or the internet are marked so they can be skipped.
+- Tests that call real APIs or the internet get `@pytest.mark.live`; they are skipped by default and run with `pytest -m live` (D-021).
+- Offline tests replace external services with fakes passed into constructors (e.g. `LLMClient(client=fake, sleep=...)`).
 - Report actual test output; never claim a test passed without running it.
 
 ## Documentation files

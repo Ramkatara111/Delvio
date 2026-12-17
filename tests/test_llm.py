@@ -1,0 +1,144 @@
+"""Tests for research_agent.llm.
+
+Most tests use a FAKE Gemini that we script to succeed or fail in specific
+ways, so we can check the retry and fallback logic instantly, offline, and
+without using any free quota.
+
+The last test is marked `live`: it calls the real Gemini and is skipped
+unless you run `pytest -m live`.
+"""
+from types import SimpleNamespace
+
+import httpx2
+import pytest
+from google.genai import errors
+
+from research_agent.llm import LLMClient, LLMError
+
+
+# --- Helpers to build a fake Gemini ------------------------------------------
+
+def ok(text: str = "hello") -> SimpleNamespace:
+    """A fake successful Gemini response."""
+    usage = SimpleNamespace(prompt_token_count=10, candidates_token_count=5)
+    return SimpleNamespace(text=text, usage_metadata=usage)
+
+
+def api_error(code: int, status: str) -> errors.APIError:
+    """A fake Gemini API error with the given HTTP status code."""
+    error_class = errors.ServerError if code >= 500 else errors.ClientError
+    return error_class(code, {"error": {"code": code, "message": "fake", "status": status}})
+
+
+class FakeGemini:
+    """Pretends to be `genai.Client`. Returns/raises scripted results in order
+    and remembers which model each call asked for."""
+
+    def __init__(self, script: list) -> None:
+        self.script = list(script)
+        self.models_called: list[str] = []
+        self.models = self  # so `client.models.generate_content(...)` works
+
+    def generate_content(self, model: str, contents: str, config: object) -> object:
+        self.models_called.append(model)
+        result = self.script.pop(0)
+        if isinstance(result, Exception):
+            raise result
+        return result
+
+
+def make_client(script: list) -> tuple[LLMClient, FakeGemini, list[float]]:
+    """Build an LLMClient wired to a FakeGemini and a fake sleep."""
+    fake = FakeGemini(script)
+    sleeps: list[float] = []  # records each wait instead of really waiting
+    llm = LLMClient(
+        models=["main-model", "fallback-model"],
+        attempts_per_model=3,
+        retry_base_delay=2.0,
+        client=fake,
+        sleep=sleeps.append,
+    )
+    return llm, fake, sleeps
+
+
+# --- Tests --------------------------------------------------------------------
+
+def test_success_first_try() -> None:
+    llm, fake, sleeps = make_client([ok("Paris")])
+    answer = llm.generate("Capital of France?")
+    assert answer.text == "Paris"
+    assert answer.model == "main-model"
+    assert (answer.prompt_tokens, answer.reply_tokens, answer.attempts) == (10, 5, 1)
+    assert answer.failures == []
+    assert sleeps == []
+
+
+def test_busy_model_is_retried_with_growing_waits() -> None:
+    llm, fake, sleeps = make_client([
+        api_error(503, "UNAVAILABLE"),
+        api_error(503, "UNAVAILABLE"),
+        ok("finally"),
+    ])
+    answer = llm.generate("hi")
+    assert answer.text == "finally"
+    assert answer.model == "main-model"
+    assert answer.attempts == 3
+    assert sleeps == [2.0, 4.0]  # exponential backoff: 2 s, then 4 s
+
+
+def test_rate_limit_429_is_retried() -> None:
+    llm, fake, sleeps = make_client([api_error(429, "RESOURCE_EXHAUSTED"), ok()])
+    assert llm.generate("hi").attempts == 2
+
+
+def test_network_timeout_is_retried() -> None:
+    llm, fake, sleeps = make_client([httpx2.ConnectTimeout("too slow"), ok()])
+    assert llm.generate("hi").attempts == 2
+
+
+def test_falls_back_after_main_model_keeps_failing() -> None:
+    llm, fake, sleeps = make_client([
+        api_error(503, "UNAVAILABLE"),
+        api_error(503, "UNAVAILABLE"),
+        api_error(503, "UNAVAILABLE"),
+        ok("from fallback"),
+    ])
+    answer = llm.generate("hi")
+    assert answer.model == "fallback-model"
+    assert fake.models_called == ["main-model"] * 3 + ["fallback-model"]
+    # The response explains what went wrong before it succeeded.
+    assert answer.failures == [f"main-model try {n}: 503 UNAVAILABLE" for n in (1, 2, 3)]
+
+
+def test_missing_model_404_skips_straight_to_fallback() -> None:
+    llm, fake, sleeps = make_client([api_error(404, "NOT_FOUND"), ok()])
+    answer = llm.generate("hi")
+    assert answer.model == "fallback-model"
+    assert sleeps == []  # no point waiting: the model will not come back
+
+
+@pytest.mark.parametrize("code,status", [(400, "INVALID_ARGUMENT"), (403, "PERMISSION_DENIED")])
+def test_bad_key_or_request_stops_immediately(code: int, status: str) -> None:
+    llm, fake, sleeps = make_client([api_error(code, status), ok()])
+    with pytest.raises(LLMError, match="Retrying will not help"):
+        llm.generate("hi")
+    assert fake.models_called == ["main-model"]  # tried once, no retries
+
+
+def test_all_models_fail_gives_clear_error() -> None:
+    llm, fake, sleeps = make_client([api_error(503, "UNAVAILABLE")] * 6)
+    with pytest.raises(LLMError, match="All models failed") as error:
+        llm.generate("hi")
+    assert "main-model try 3" in str(error.value)
+    assert "fallback-model try 3" in str(error.value)
+    assert len(fake.models_called) == 6
+
+
+@pytest.mark.live
+def test_live_gemini_answers() -> None:
+    """Real call to Gemini (uses a little free quota). Run: pytest -m live"""
+    answer = LLMClient().generate(
+        "Reply with exactly one word: ready", system="Follow instructions exactly."
+    )
+    assert "ready" in answer.text.lower()
+    assert answer.reply_tokens > 0

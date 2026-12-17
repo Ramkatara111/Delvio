@@ -192,8 +192,32 @@ Records important choices: what was decided, what else was considered, and why. 
 - **Reasons:** Plain Python is the simplest to read and needs no extra library; a settings file can come later if needed (Phase 8). Keeping scripts out of the package keeps the agent code clean.
 - **Consequences:** Other modules import settings from `research_agent.config`. Running scripts as `python scripts/x.py` will not work (the package would not be found); use `-m`.
 
+## D-020: Write our own retry/fallback loop in the LLM client
+- **Date:** 2026-12-17
+- **Status:** Decided
+- **Context:** Free-tier Gemini often returns 503/429/504 or hangs (C-004, C-005). Calls need retries, backoff and a fallback model.
+- **Options considered:** (A) the `google-genai` built-in `HttpRetryOptions` (off by default); (B) the `tenacity` retry library; (C) our own short loop.
+- **Decision:** C — `research_agent/llm.py`: try each model up to `LLM_ATTEMPTS_PER_MODEL` times with exponential backoff (2 s, 4 s, ...); 404 skips to the next model; 400/401/403 stop at once; network errors and timeouts count as retryable. The built-in retry stays off so calls are not retried twice.
+- **Reasons:** The built-in option cannot switch models; a ~40-line loop is easy to read and teaches how retries work (D-008: plain code).
+- **Consequences:** All Gemini calls must go through `LLMClient`. Tests inject a fake Gemini and a fake `sleep`, so retry logic is tested instantly and offline.
+
+## D-021: Mark tests that call real APIs as `live`, skipped by default
+- **Date:** 2026-12-17
+- **Status:** Decided
+- **Context:** Real API tests are slow (minutes on a busy free tier), need keys, and use quota.
+- **Options considered:** always run them; never write them; mark and skip by default.
+- **Decision:** `@pytest.mark.live`; `pytest.ini` runs `-m "not live"` by default. Run live tests with `pytest -m live`.
+- **Reasons:** Normal test runs stay fast, offline and free; live checks are still available on demand.
+- **Consequences:** Every test that touches the internet or an API key must carry the `live` mark.
+
 ---
 
 ## Open questions (need the user's approval — NOT decided)
 
-_None right now. React tooling and the specific embedding model will be raised in their phases._
+### Q-A: Swap the main and fallback Gemini models? (from CHALLENGES C-005)
+- **Now (D-018):** main `gemini-3.8-flash`, fallback `gemini-2.5-flash`.
+- **Measured:** 3.8-flash took 77 s / timed out at 149 s; 2.5-flash answered in ~1 s.
+- **Proposal:** main `gemini-2.5-flash`, fallback `gemini-3.8-flash`.
+- **Trade-off:** much faster and more reliable today; 2.5-flash is older and Google may retire it for new users later (the fallback then takes over automatically).
+
+React tooling and the specific embedding model will be raised in their phases.

@@ -4,7 +4,7 @@ This file explains the whole project in simple language: what we are building, t
 
 It is updated after every completed task. Sections for phases that are not built yet say so; nothing here describes code that does not exist.
 
-> **Current status (2026-12-17):** **Phase 0 (setup) complete** — git, folders, virtual environment, tests, API keys, settings file and the first real call to Gemini all work. Next: Phase 1 (core tools).
+> **Current status (2026-12-17):** Phase 0 (setup) complete. Phase 1 in progress: LLM client done; main/fallback model order waiting for a decision (C-005).
 
 ---
 
@@ -391,7 +391,77 @@ Six tests check that `PROJECT_ROOT` really is the project folder, that model nam
 **Phase 0 is complete.** We have: version control, a clean folder layout, an isolated Python environment, pinned libraries, working tests, safe API keys, a settings file, and proof that the LLM answers.
 
 ### Phase 1 — Core tools (LLM client, search, page fetcher)
-_Not built yet._
+
+#### Task: The LLM client — `research_agent/llm.py` (done 2026-12-17)
+
+**Why we need it.** In Phase 0 we learned that free-tier Gemini is unreliable: models can be busy (503), rate-limited (429), slow, or unavailable (404). The agent will make *dozens* of LLM calls per research run; if any one crashes the whole run, the agent is useless. So every call goes through one class that deals with these problems in one place.
+
+**How to use it:**
+```python
+from research_agent.llm import LLMClient
+
+llm = LLMClient()
+answer = llm.generate("What is RAG?", system="Answer in one sentence for a beginner.")
+print(answer.text)       # the reply
+print(answer.model)      # which model answered
+print(answer.failures)   # what went wrong before it worked (if anything)
+```
+- **`system`** — a *system instruction*: standing rules for the model ("You are a careful research assistant. Cite sources."). The agent will use this a lot.
+- **`temperature`** — how random the answer is. 0 = focused and repeatable (good for extracting facts); higher = more creative.
+
+**The decision tree for every call:**
+```
+for each model in [main, fallback]:
+    try up to 3 times:
+        call Gemini
+        ✅ success                       → return the answer
+        ⏳ 429 / 500 / 502 / 503 / 504   → wait (2 s, then 4 s), try again
+        🌐 network error or timeout     → wait, try again
+        🚫 404 model not available       → skip to the next model right away
+        ⛔ 400 / 401 / 403 bad key/request → stop now with a clear error
+all failed → raise LLMError listing every failure
+```
+
+**Key ideas in the code:**
+- **Retryable vs. non-retryable errors.** A busy server may be free in 4 seconds — worth retrying. An invalid key will be invalid forever — retrying just wastes time. The code sorts HTTP status codes into these groups (`RETRYABLE_STATUS_CODES`, `SKIP_MODEL_STATUS_CODES`).
+- **Exponential backoff.** Each wait doubles: `retry_base_delay * 2 ** (attempt - 1)` → 2 s, 4 s, 8 s. Waiting longer each time gives an overloaded server room to recover, instead of hammering it.
+- **Fallback model.** If the main model keeps failing, try the second one.
+- **Timeout.** A single call is abandoned after `LLM_TIMEOUT_SECONDS` (120 s) so the program never hangs forever.
+- **`LLMResponse`** — a `@dataclass`, which is a simple class that just holds named values (text, model, tokens, seconds, attempts, failures). Easier to use than the library's complex response object.
+- **`raise ... from error`** keeps the original error attached, so the full story is visible when debugging.
+
+New settings in `config.py`: `LLM_ATTEMPTS_PER_MODEL = 3`, `LLM_RETRY_BASE_DELAY = 2.0`, `LLM_TIMEOUT_SECONDS = 120.0`.
+
+**Why our own loop and not the library's retry option?** (D-020) The Gemini library has a retry setting (off by default), but it cannot switch to another model, and writing the loop ourselves shows exactly how retries work.
+
+##### Testing without the internet: fakes and dependency injection
+How do you test "the server is busy twice, then works" when you can't control Google's servers? You **replace Gemini with a fake**.
+
+`LLMClient(client=..., sleep=...)` accepts the Gemini client and the `sleep` function as arguments. Real code leaves them out (so the real ones are used); tests pass in:
+- **`FakeGemini`** — follows a script, e.g. `[503 error, 503 error, ok("finally")]`, and records which model each call asked for.
+- **`sleeps.append`** instead of `time.sleep` — records how long the client *wanted* to wait, without actually waiting.
+
+This technique is called **dependency injection**: give an object the things it depends on, instead of letting it create them itself. It makes the 9 retry tests run in under 1 second, offline, using zero quota. They check: first-try success, retries with 2 s → 4 s waits, 429 and timeouts retried, fallback after 3 failures, 404 skipping straight to fallback, 400/403 stopping at once, and the "all failed" message.
+
+##### Live tests (D-021)
+One test, `test_live_gemini_answers`, talks to the real Gemini. It carries `@pytest.mark.live`, and `pytest.ini` skips live tests by default so normal runs stay fast and free. Run it on purpose with:
+```powershell
+.\.venv\Scripts\python.exe -m pytest -m live
+```
+
+**Results:** offline `29 passed, 1 deselected` (the deselected one is the live test). Live: passed, but took 197 s — see below.
+
+##### What the live run taught us (C-005)
+A real example took **363 seconds** and 4 attempts before the *fallback* model answered. We measured single calls:
+
+| Model | Time |
+|---|---|
+| `gemini-3.8-flash` (main) | 76.8 s; then 148.8 s → `504 DEADLINE_EXCEEDED` |
+| `gemini-2.5-flash` (fallback) | 0.7 s, 1.1 s |
+
+So the client **worked as designed** — it retried, fell back and got an answer — but the main model is overloaded on the free tier, and each failed try waited up to 120 s. We now record each failure in `answer.failures`, which is how we could explain the 363 s. Swapping the two models is proposed in `DECISIONS.md` (Q-A) and waits for your OK.
+
+`scripts/hello_llm.py` now uses `LLMClient`, so it shows retries, which model answered, tokens and time.
 
 ### Phase 2 — The research agent loop
 _Not built yet._

@@ -25,9 +25,14 @@ load_dotenv(ENV_FILE)
 # --- LLM ---------------------------------------------------------------------
 # Main model: Google's recommended model for new free-tier users (D-018).
 GEMINI_MODEL: str = "gemini-3.8-flash"
-# Older but fast model that also works on the free tier. Used as a fallback
-# once the LLM client gets retry logic in Phase 1.
+# Older but fast model that also works on the free tier. The LLM client
+# switches to it when the main model keeps failing.
 GEMINI_FALLBACK_MODEL: str = "gemini-2.5-flash"
+
+# How hard the LLM client tries before giving up (see research_agent/llm.py).
+LLM_ATTEMPTS_PER_MODEL: int = 3     # tries per model before moving on
+LLM_RETRY_BASE_DELAY: float = 2.0   # seconds; doubles each retry: 2, 4, 8...
+LLM_TIMEOUT_SECONDS: float = 120.0  # give up on a single call after this long
 
 
 class MissingAPIKeyError(RuntimeError):

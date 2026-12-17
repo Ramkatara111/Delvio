@@ -63,4 +63,18 @@ Copy this template, give it the next number, and fill it in:
 - **Solution:** Chose `gemini-3.8-flash` (Google's own recommendation in the 404 message) as the main model and `gemini-2.5-flash` as fallback, both in `config.py` (D-018).
 - **Verification:** `scripts/hello_llm.py` got a correct reply from `gemini-3.8-flash` (exit code 0).
 - **Lesson:** The Phase 1 LLM client must retry on 503 with waiting, fall back to the other model, and use timeouts. Test model availability with a real call, not the model list.
-- **Status:** Worked around; full fix planned in Phase 1 (LLM client).
+- **Status:** Retry + fallback built in Phase 1 (`research_agent/llm.py`). Speed problem continues in C-005.
+
+## C-005: Main model `gemini-3.8-flash` is far too slow on the free tier
+- **Date:** 2026-12-17
+- **Phase / task:** Phase 1 — LLM client
+- **Symptom:** A live example call took **363 s** and 4 attempts, finally answered by the fallback model. The live test took 197 s.
+- **Cause (measured):** single calls with a 150 s timeout:
+  - `gemini-3.8-flash`: 76.8 s OK; then 148.8 s → `504 DEADLINE_EXCEEDED` (Google gave up)
+  - `gemini-2.5-flash`: 0.7 s and 1.1 s OK
+  The main model is overloaded for free-tier users, so each attempt waited up to our 120 s timeout before failing. 3 attempts × ~120 s ≈ the 363 s we saw. The retry/fallback logic worked correctly; the model order makes it slow.
+- **Solution so far:** `LLMResponse.failures` now records why each failed attempt failed, so slow calls can be diagnosed.
+- **Proposed fix (needs the user's OK, it changes D-018):** make `gemini-2.5-flash` the main model and `gemini-3.8-flash` the fallback; optionally lower the timeout.
+- **Verification:** pending decision.
+- **Lesson:** Measure real latency before choosing a model for an agent that makes dozens of calls; "newest" is not the same as "usable on the free tier".
+- **Status:** Open
