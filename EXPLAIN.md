@@ -4,7 +4,7 @@ This file explains the whole project in simple language: what we are building, t
 
 It is updated after every completed task. Sections for phases that are not built yet say so; nothing here describes code that does not exist.
 
-> **Current status (2026-12-17):** Phases 0 and 1 complete. Phase 2 in progress: planner, research loop, the agent deciding when it knows enough, source tracking, and source quality ratings are done.
+> **Current status (2026-12-17):** Phases 0 and 1 complete. Phase 2 in progress: planner, research loop, the agent deciding when it knows enough, source tracking, source quality ratings and logging are done.
 
 ---
 
@@ -992,6 +992,63 @@ The cost: more searches and calls. 36 of the 45-call budget were used; a bigger 
 
 ##### Tests
 8 new offline tests (139 in total): ratings stored on notes and sources; the request asks for a rating with the right fields first; an invalid rating value is a failed note, not a crash; low-reliability pages don't count towards the minimum (the agent keeps searching up to 3 rounds); the reflection request shows each rating; today's date is the first line of the reflection; the anti-surface-signal rules are in the instructions; old run files still load. **139 offline tests pass.**
+
+#### Task: Logging — see every step the agent takes (done 2026-12-17)
+
+**Progress vs. logs.** The agent already prints short progress lines ("took 8 notes"). Those are for the person watching, and they vanish when the window closes. A **log** is different: a detailed, permanent record of *everything*, for whoever needs to understand a run afterwards — like a flight recorder ("black box") in an aeroplane. When an agent does something odd, the log is how you find out why.
+
+##### How Python's `logging` works (the 3 ideas you need)
+1. **Loggers write records.** Each module has one line at the top:
+   ```python
+   logger = logging.getLogger(__name__)   # e.g. "research_agent.tools.fetch"
+   ```
+   and then writes records like `logger.debug("fetched %s: %d words", url, words)`.
+2. **Levels say how important a record is:** `DEBUG` (fine detail) < `INFO` (normal steps) < `WARNING` (something went wrong but we recovered, e.g. a retry) < `ERROR` (something failed).
+3. **Handlers decide where records go** (a file, the screen…). Library code never sets handlers — only the *program* does, once, at start-up. That's why the agent code still doesn't care whether it runs from a script, a CLI or a web server.
+
+Logger names form a tree: `research_agent.llm` and `research_agent.tools.fetch` are both children of `research_agent`. `setup_logging` puts one file handler on `research_agent`, so records from every module of ours arrive in one file — and records from other libraries don't.
+
+**Why `logger.debug("... %s", url)` and not an f-string?** The `%s` values are only filled in if the record is actually written — a small saving, and the standard style.
+
+##### What gets logged
+| Module | What it records |
+|---|---|
+| `planner` | the plan: every sub-question and its search query |
+| `llm` | every call: purpose (`_LLMNotes`, `_LLMReflection`, …), model, tokens in/out, seconds, attempts; every failed try as a WARNING |
+| `search` | query, number of results, time, every URL with its score |
+| `fetch` | words, language, truncation, redirects, time — or why it failed |
+| `researcher` | every progress message, each source's rating reason, each reflection's full decision, a summary per question (sources, trusted sources, queries, stop reason, skip reasons) and a run summary |
+
+The run summary now includes **tokens**, counted by the `Budget`: free tiers limit tokens per minute and per day, so it's worth seeing how many a run uses.
+
+##### Keeping keys out of logs (`SecretFilter`)
+A log file is exactly where secrets leak by accident — an error message from a library might contain an API key. `SecretFilter` is attached to the log file handler: before any record is written, it replaces every API key value from the environment with `***` (in the message *and* in error tracebacks). Values shorter than 8 characters are ignored, so normal words are never hidden. After the live run, a check confirmed: neither real key appears in the log.
+
+##### Using it
+```powershell
+.\.venv\Scripts\python.exe -m scripts.research "What is DeepSeek-V3?" --questions 2 --pages 2
+```
+prints `Log file: ...\logs\20261217-181704_what-is-deepseek-v3.log` at the start and end. Open it in any editor. A few real lines:
+```
+18:17:36 DEBUG   research_agent.agent.researcher:    reflection: enough=True missing='' next_query='' (2 sources, 1 trusted)
+18:17:36 INFO    research_agent.agent.researcher: decided: missing only 1 trusted source(s); need 2
+18:17:46 WARNING research_agent.llm: LLM gemini-2.5-flash try 1 failed: 503 UNAVAILABLE
+18:17:49 WARNING research_agent.llm: LLM gemini-2.5-flash try 2 failed: 503 UNAVAILABLE
+18:17:54 DEBUG   research_agent.llm: LLM call (_LLMNotes) ok: model=gemini-2.5-flash tokens in=634 out=66 time=8.2s attempts=3
+18:19:03 INFO    research_agent.agent.researcher: research run finished: 4/12 searches, 13/45 LLM calls, 24111 tokens in, 2645 tokens out
+```
+
+##### What the first real log taught us
+The run took 120 s for 8 sources. The log showed why, in a minute:
+- **Gemini's free tier was busy:** 6 tries failed with `503 UNAVAILABLE` and were retried automatically; some calls took 8–12 s. Not our code.
+- **The code rule worked:** the LLM said "enough" with 2 sources of which only 1 was trusted, and the code overrode it (the first line above).
+- **A real waste (C-011):** a Scribd link returned a 46-word page titled **"Client Challenge"** — a "are you a robot?" page, not an article. It passed the 30-word minimum, so the agent spent a Gemini call (with 2 retries) to learn it was "not relevant". This is now a small task in PLAN.md: recognise bot-check pages in the fetcher.
+- When the code overrides "enough" and the LLM gave no query, the fallback query is the whole sub-question — a long search, but it worked (Tavily found relevant pages).
+
+**Lesson:** tests with fake pages can't show you real-world waste. Logs of real runs can.
+
+##### Tests
+`tests/test_logging_setup.py` (9 tests): keys hidden in messages, arguments and tracebacks; short values not hidden; a real log file never contains a fake key set in the environment; log file names; only our records reach the file, at the right levels; each run gets its own file; the researcher logs progress, rating reasons, a per-question summary and a run summary with token totals; the LLM client logs retries and tokens. Logging settings are global for the whole program, so an `autouse` fixture restores them after each test (and closes the file, since Windows locks open files — C-001). **148 offline tests pass.**
 
 ### Phase 3 — Analysis and report writing
 _Not built yet._

@@ -301,6 +301,15 @@ Records important choices: what was decided, what else was considered, and why. 
 - **Reasons:** No extra LLM calls (the page is being read anyway); works for any topic, unlike a domain list; the reason sentence makes each rating checkable. D would save downloads but adds a call per round and judges only from titles and snippets.
 - **Consequences:** Ratings are judgements, not facts — the report must present them as such. The agent now searches more: full DeepSeek run 27 sources, 9 searches, 36 LLM calls (+1 plan), 216 s, with 4 of 5 questions doing a follow-up search for stronger sources. That is close to the 45-call budget; bigger topics may hit it (the budget then stops the run safely).
 
+## D-032: Logging with Python's `logging` module, one file per run
+- **Date:** 2026-12-17
+- **Status:** Decided
+- **Context:** The progress lines on screen are short and disappear when the window closes. To debug an agent (why was it slow? why did it stop? what did the LLM decide?) we need a detailed record of every step, kept after the run.
+- **Options considered:** (A) more `print` calls; (B) Python's built-in `logging` module writing a text file per run; (C) structured JSON logs or a tracing tool (e.g. LangSmith, OpenTelemetry).
+- **Decision:** B. Each module creates `logger = logging.getLogger(__name__)` and only writes records; `research_agent/logging_setup.py` has `setup_logging(topic)`, which a program calls once to send everything under `research_agent` to `logs/<local time>_<topic>.log` (git-ignored) at DEBUG level. Logged: the plan; each LLM call (purpose, model, tokens in/out, seconds, attempts, every failed try); each search (query, result count, URLs with scores); each fetch (words, language, truncation, redirect, time, or why it failed); every progress message; each reflection's full decision; each question's summary and skip reasons; a run summary with searches, LLM calls and token totals. A `SecretFilter` replaces API key values with `***` in every record, including tracebacks. Progress messages stay as they are (they are for the user; logs are for debugging).
+- **Reasons:** Built into Python (no new dependency, free), standard in every Python project, and the user learns the normal way to do it. Plain text is easy to read in any editor. A tracing service would be another account and is not needed at this size.
+- **Consequences:** A small run writes about 17 KB of log. The first real log already showed why a run was slow (Gemini 503 retries) and a waste to fix (C-011). Tests that call `setup_logging` must restore the global logger afterwards (a fixture in `tests/test_logging_setup.py` does this).
+
 ---
 
 ## Open questions (need the user's approval — NOT decided)

@@ -15,12 +15,15 @@ The LLM replies in JSON matching the `ResearchPlan` shape below ("structured
 output"), so we get Python objects instead of free text we would have to
 pick apart ourselves.
 """
+import logging
 from datetime import date
 
 from pydantic import BaseModel, Field, ValidationError
 
 from research_agent import config
 from research_agent.llm import LLMClient
+
+logger = logging.getLogger(__name__)
 
 
 class PlanError(RuntimeError):
@@ -112,6 +115,9 @@ def make_plan(
     sub_questions = _clean(llm_plan.sub_questions, max_questions)
     if not sub_questions:
         raise PlanError("The LLM returned no usable sub-questions.")
+    logger.info("plan for %r: %d sub-questions", topic, len(sub_questions))
+    for number, sq in enumerate(sub_questions, start=1):
+        logger.info("   %d. %s  [search: %s]", number, sq.question, sq.search_query)
     return ResearchPlan(topic=topic, sub_questions=sub_questions)
 
 

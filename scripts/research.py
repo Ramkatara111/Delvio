@@ -6,11 +6,12 @@
 
 Uses real APIs: about 1 Tavily credit per sub-question and 1 Gemini call per
 page read, plus 1 for the plan. Use --questions/--pages to keep test runs
-small. Every run is saved to data/runs/ (D-030); --show prints a saved run
-again without using any quota. This is a learning script; the proper
+small. Every run is saved to data/runs/ (D-030) with a detailed log in
+logs/ (D-032); --show prints a saved run again without using any quota. This is a learning script; the proper
 command-line interface comes in Phase 6.
 """
 import argparse
+import logging
 import sys
 import time
 
@@ -18,6 +19,7 @@ from research_agent.agent.planner import PlanError, make_plan
 from research_agent.agent.researcher import ResearchResult, Researcher
 from research_agent.agent.run_store import RunFileError, load_run, save_run
 from research_agent.config import RESEARCH_PAGES_PER_QUESTION, PLAN_MAX_QUESTIONS
+from research_agent.logging_setup import setup_logging
 
 
 def print_result(result: ResearchResult) -> None:
@@ -68,6 +70,8 @@ def main() -> int:
         parser.error("give a topic to research, or --show FILE")
 
     start = time.time()
+    log_file = setup_logging(args.topic)
+    print(f"Log file: {log_file}")
     print(f"Planning: {args.topic}")
     try:
         plan = make_plan(args.topic, max_questions=args.questions)
@@ -79,7 +83,10 @@ def main() -> int:
     result = researcher.research(plan)
     print_result(result)
     print(f"Time: {time.time() - start:.0f}s")
-    print(f"Saved to: {save_run(result)}")
+    saved = save_run(result)
+    logging.getLogger("research_agent").info("run saved to %s (%.0fs)", saved, time.time() - start)
+    print(f"Saved to: {saved}")
+    print(f"Log file: {log_file}")
     return 0
 
 

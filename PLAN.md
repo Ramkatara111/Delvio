@@ -1,6 +1,6 @@
 # PLAN.md — AI Research Agent
 
-> **Status:** Phases 0 and 1 complete. Phase 2 in progress (planner, research loop, "enough information" decisions, source tracking and source quality done).
+> **Status:** Phases 0 and 1 complete. Phase 2 in progress (planner, research loop, "enough information" decisions, source tracking, source quality and logging done).
 > **Last updated:** 2026-12-17
 
 ## 1. What we are building
@@ -99,7 +99,8 @@ Legend: `[ ]` not started · `[~]` in progress · `[x]` done and tested
 - [x] Let the agent decide when it has enough information (with a max step / cost limit) — reflection after each search round, at least 2 sources per question, budget of 12 searches and 45 LLM calls per run (D-029, C-008)
 - [x] Track every source used (URL, title, date fetched) — numbered source list per run (`ResearchResult.sources`), fetch time on every page, runs saved as JSON in `data/runs/` (`research_agent/agent/run_store.py`, D-030)
 - [x] Judge source quality: prefer primary/official sources and established outlets over SEO blogs — each page rated (source type + high/medium/low reliability + reason) in the same LLM call as its notes; ratings shown to the reflection step; low-reliability pages don't count towards the 2-source minimum (D-031, C-010)
-- [ ] Logging so you can see each step the agent takes
+- [x] Logging so you can see each step the agent takes — `research_agent/logging_setup.py`: one detailed log file per run in `logs/` (every LLM call with tokens/time/retries, every search with URLs, every fetch, every decision with its reasoning, a run summary with token totals); API keys hidden by a filter (D-032)
+- [ ] Skip bot-check pages ("Client Challenge", "Just a moment...") in the fetcher instead of spending an LLM call on them (C-011, found by reading a log)
 - [ ] Test on 3 sample topics
 
 ### Phase 3 — Analysis and report generation

@@ -12,6 +12,7 @@ gives us one place to handle the messy parts of using a free cloud API:
 
 See CHALLENGES.md C-004 for why this is needed.
 """
+import logging
 import time
 from dataclasses import dataclass
 from typing import Any, Callable
@@ -21,6 +22,8 @@ from google import genai
 from google.genai import errors, types
 
 from research_agent import config
+
+logger = logging.getLogger(__name__)
 
 # HTTP status codes worth retrying, because they are usually temporary:
 #   429 = too many requests (free-tier rate limit)
@@ -122,6 +125,7 @@ class LLMClient:
         start = time.time()
         attempts = 0
         failures: list[str] = []  # short notes on each failure, for the error message
+        purpose = response_schema.__name__ if response_schema else "text"
 
         for model in self.models:
             for attempt in range(1, self.attempts_per_model + 1):
@@ -132,6 +136,7 @@ class LLMClient:
                     )
                 except errors.APIError as error:
                     failures.append(f"{model} try {attempt}: {error.code} {error.status}")
+                    logger.warning("LLM %s try %d failed: %s %s", model, attempt, error.code, error.status)
                     if error.code in SKIP_MODEL_STATUS_CODES:
                         break  # this model is unavailable: go to the next model
                     if error.code not in RETRYABLE_STATUS_CODES:
@@ -143,14 +148,22 @@ class LLMClient:
                 except httpx2.TransportError as error:
                     # Network problems, including our timeout. Usually temporary.
                     failures.append(f"{model} try {attempt}: network {type(error).__name__}")
+                    logger.warning("LLM %s try %d failed: network %s", model, attempt, type(error).__name__)
                 else:
-                    return self._to_response(response, model, start, attempts, failures)
+                    answer = self._to_response(response, model, start, attempts, failures)
+                    logger.debug(
+                        "LLM call (%s) ok: model=%s tokens in=%s out=%s time=%.1fs attempts=%d",
+                        purpose, model, answer.prompt_tokens, answer.reply_tokens,
+                        answer.seconds, answer.attempts,
+                    )
+                    return answer
 
                 # Wait before retrying the same model, longer each time
                 # ("exponential backoff"): 2 s, 4 s, 8 s ...
                 if attempt < self.attempts_per_model:
                     self._sleep(self.retry_base_delay * 2 ** (attempt - 1))
 
+        logger.error("LLM call (%s) failed on every model: %s", purpose, "; ".join(failures))
         raise LLMError(
             "All models failed. Attempts: " + "; ".join(failures)
             + ". The free tier may be busy or rate-limited; try again in a minute."

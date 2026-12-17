@@ -9,6 +9,7 @@ page fetcher (next task).
     for r in results:
         print(r.title, r.url)
 """
+import logging
 import time
 from dataclasses import dataclass
 from typing import Any, Callable
@@ -18,6 +19,8 @@ from tavily import TavilyClient
 from tavily import errors as tavily_errors
 
 from research_agent import config
+
+logger = logging.getLogger(__name__)
 
 
 class SearchError(RuntimeError):
@@ -77,8 +80,17 @@ class WebSearch:
         if not query:
             raise SearchError("Search query is empty.")
 
-        raw = self._call_tavily(query)
-        return self._parse_results(raw)
+        start = time.time()
+        try:
+            raw = self._call_tavily(query)
+        except SearchError as error:
+            logger.warning("search %r failed: %s", query, error)
+            raise
+        results = self._parse_results(raw)
+        logger.debug("search %r: %d results in %.1fs", query, len(results), time.time() - start)
+        for result in results:
+            logger.debug("   %.2f %s", result.score, result.url)
+        return results
 
     def _call_tavily(self, query: str) -> dict:
         """Call Tavily, retrying once on temporary network problems."""

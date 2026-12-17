@@ -18,6 +18,7 @@ uses up the free quota (D-029).
     from research_agent.agent.researcher import Researcher
     result = Researcher(progress=print).research(make_plan("DeepSeek"))
 """
+import logging
 from dataclasses import dataclass, field
 from datetime import date
 from typing import Callable, Literal
@@ -29,6 +30,8 @@ from research_agent.agent.planner import ResearchPlan, SubQuestion
 from research_agent.llm import LLMClient, LLMError
 from research_agent.tools.fetch import FetchError, Page, PageFetcher, now_utc_iso
 from research_agent.tools.search import SearchError, WebSearch
+
+logger = logging.getLogger(__name__)
 
 
 # --- Results -------------------------------------------------------------------------
@@ -150,6 +153,20 @@ class Budget:
         self.max_llm_calls = max_llm_calls
         self.searches = 0
         self.llm_calls = 0
+        self.prompt_tokens = 0   # tokens sent to the LLM (free tiers limit these too)
+        self.reply_tokens = 0    # tokens the LLM wrote back
+
+    def add_tokens(self, prompt_tokens: int | None, reply_tokens: int | None) -> None:
+        """Add one LLM answer's token counts (None when the API did not say)."""
+        self.prompt_tokens += prompt_tokens or 0
+        self.reply_tokens += reply_tokens or 0
+
+    def summary(self) -> str:
+        return (
+            f"{self.searches}/{self.max_searches} searches, "
+            f"{self.llm_calls}/{self.max_llm_calls} LLM calls, "
+            f"{self.prompt_tokens} tokens in, {self.reply_tokens} tokens out"
+        )
 
     def can_search(self) -> bool:
         return self.searches < self.max_searches
@@ -332,7 +349,14 @@ class Researcher:
         self.min_sources = min_sources
         self.max_searches = max_searches
         self.max_llm_calls = max_llm_calls
-        self._progress = progress or (lambda message: None)
+        show = progress or (lambda message: None)
+
+        def report(message: str) -> None:
+            # Every progress message is also written to the log file.
+            logger.info(message.strip())
+            show(message)
+
+        self._progress = report
         self.today = today   # None = the real date; tests pass a fixed one
         self.budget = Budget(max_searches, max_llm_calls)
         # Pages already downloaded in this run, by URL. A page found again
@@ -345,11 +369,27 @@ class Researcher:
     def research(self, plan: ResearchPlan) -> ResearchResult:
         """Research every sub-question in `plan` and return all findings."""
         self.budget = Budget(self.max_searches, self.max_llm_calls)  # fresh budget per run
+        logger.info(
+            "research run started: %r, %d sub-questions, limits: %d pages/question, "
+            "%d rounds/question, min %d sources, %d searches, %d LLM calls",
+            plan.topic, len(plan.sub_questions), self.pages_per_question, self.max_rounds,
+            self.min_sources, self.max_searches, self.max_llm_calls,
+        )
         findings = []
         total = len(plan.sub_questions)
         for number, sub_question in enumerate(plan.sub_questions, start=1):
             self._progress(f"[{number}/{total}] {sub_question.question}")
-            findings.append(self.research_question(sub_question))
+            question_findings = self.research_question(sub_question)
+            logger.info(
+                "question %d done: %d sources (%d trusted), queries=%s, stop=%r, skipped=%d",
+                number, len(question_findings.pages), trusted_sources(question_findings),
+                question_findings.queries, question_findings.stop_reason,
+                len(question_findings.skipped),
+            )
+            for reason in question_findings.skipped:
+                logger.debug("   skipped: %s", reason)
+            findings.append(question_findings)
+        logger.info("research run finished: %s", self.budget.summary())
         return ResearchResult(
             topic=plan.topic,
             findings=findings,
@@ -476,6 +516,7 @@ class Researcher:
                 temperature=config.NOTES_TEMPERATURE,
                 response_schema=_LLMNotes,
             )
+            self.budget.add_tokens(answer.prompt_tokens, answer.reply_tokens)
             llm_notes = _LLMNotes.model_validate_json(answer.text)
         except (LLMError, ValidationError) as error:
             findings.skipped.append(f"notes failed for {page.final_url}: {error}")
@@ -491,6 +532,7 @@ class Researcher:
         self._progress(
             f"   took {len(notes)} notes ({llm_notes.source_type}, reliability {llm_notes.reliability})"
         )
+        logger.debug("   rating reason for %s: %s", page.final_url, llm_notes.reliability_reason)
         return PageNotes(
             url=page.final_url,
             title=page.title,
@@ -515,8 +557,15 @@ class Researcher:
                 temperature=config.REFLECTION_TEMPERATURE,
                 response_schema=_LLMReflection,
             )
-            return _LLMReflection.model_validate_json(answer.text)
+            self.budget.add_tokens(answer.prompt_tokens, answer.reply_tokens)
+            decision = _LLMReflection.model_validate_json(answer.text)
         except (LLMError, ValidationError) as error:
             findings.skipped.append(f"reflection failed: {error}")
             self._progress(f"   reflection failed: {type(error).__name__}")
             return None
+        logger.debug(
+            "   reflection: enough=%s missing=%r next_query=%r (%d sources, %d trusted)",
+            decision.enough, decision.missing, decision.next_search_query,
+            len(findings.pages), trusted_sources(findings),
+        )
+        return decision

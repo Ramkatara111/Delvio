@@ -18,7 +18,9 @@ banners, scripts, footers. The agent only needs the article itself. We:
     print(page.text[:500])
 """
 import io
+import logging
 import re
+import time
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from typing import Any
@@ -30,6 +32,8 @@ from pypdf import PdfReader
 from pypdf.errors import PdfReadError
 
 from research_agent import config
+
+logger = logging.getLogger(__name__)
 
 _HTML_TYPES = ("text/html", "application/xhtml+xml")
 _PDF_TYPE = "application/pdf"
@@ -96,7 +100,21 @@ class PageFetcher:
             FetchError: bad URL, network problem, blocked/missing page,
                 unsupported file type, too big, or no readable text found.
         """
-        url = url.strip()
+        start = time.time()
+        try:
+            page = self._fetch(url.strip())
+        except FetchError as error:
+            logger.info("fetch failed after %.1fs: %s", time.time() - start, error)
+            raise
+        logger.debug(
+            "fetched %s: %s, %d words, language=%s, truncated=%s, %.1fs%s",
+            page.final_url, page.kind, page.word_count, page.language, page.truncated,
+            time.time() - start, "" if page.final_url == page.url else f" (redirected from {page.url})",
+        )
+        return page
+
+    def _fetch(self, url: str) -> Page:
+        """Download and extract one page (see `fetch`)."""
         if not url.startswith(("http://", "https://")):
             raise FetchError(f"Not a web address: {url!r}")
 

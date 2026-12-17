@@ -128,3 +128,13 @@ Copy this template, give it the next number, and fill it in:
 - **Verification:** Re-rated the same pages (fresh download, one Gemini call each, no searches): the "official" tracker → reference/low ("an unofficial community tracker repository"); the two content sites → blog/medium; the Medium post stayed low (control); Wikipedia → reference/medium, which matches the rules.
 - **Lesson:** LLM ratings are judgements, not facts. Define every category precisely, check real outputs one by one, and treat ratings as hints (one unknown site was still rated "high" and could not be verified).
 - **Status:** Improved (accepted limitation: ratings remain LLM judgements)
+
+## C-011: Bot-check pages cost an LLM call
+- **Date:** 2026-12-17
+- **Phase / task:** Phase 2 — logging (found by reading the first run log)
+- **Symptom:** The log showed `read HTML 46 words: Client Challenge` for a Scribd link, followed by a note-taking call that failed twice with 503 and then returned "not relevant" — about 8 seconds and one LLM call for nothing.
+- **Cause:** Some sites answer automated downloads with a short "are you a robot?" page (e.g. "Client Challenge", Cloudflare's "Just a moment..."). It is valid HTML with more than `FETCH_MIN_WORDS` (30) words, so the fetcher accepts it as a page.
+- **Solution:** Not fixed yet. Added a Phase 2 task: recognise bot-check pages in the fetcher (by title/text) and raise `FetchError`, so no LLM call is spent.
+- **Verification:** —
+- **Lesson:** Read the logs of real runs: they show waste that tests with fake pages never will.
+- **Status:** Open

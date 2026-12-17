@@ -18,6 +18,7 @@ ENV_FILE: Path = PROJECT_ROOT / ".env"
 REPORTS_DIR: Path = PROJECT_ROOT / "reports"
 DATA_DIR: Path = PROJECT_ROOT / "data"  # created later; git-ignored
 RUNS_DIR: Path = DATA_DIR / "runs"      # saved research runs (JSON), D-030
+LOGS_DIR: Path = PROJECT_ROOT / "logs"  # one detailed log file per run; git-ignored (D-032)
 
 # Read the .env file into environment variables. We pass the exact path
 # (see CHALLENGES.md C-002). Keys already set in the environment win.
