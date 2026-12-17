@@ -28,7 +28,7 @@ from pydantic import BaseModel, ValidationError
 from research_agent import config
 from research_agent.agent.planner import ResearchPlan, SubQuestion
 from research_agent.llm import LLMClient, LLMError
-from research_agent.tools.fetch import FetchError, Page, PageFetcher, now_utc_iso
+from research_agent.tools.fetch import FetchError, Page, PageFetcher, now_utc_iso, page_address
 from research_agent.tools.search import SearchError, WebSearch
 
 logger = logging.getLogger(__name__)
@@ -470,12 +470,13 @@ class Researcher:
         for result in results:
             if new_pages >= self.pages_per_question:
                 break
-            if result.url in used_urls:
+            url = page_address(result.url)   # "page#part" and "page" are one source
+            if url in used_urls:
                 continue  # already have notes from this page for this question
             if not self.budget.can_call_llm():
                 findings.skipped.append("LLM budget used up before reading more pages")
                 return
-            page = self._get_page(result.url, findings)
+            page = self._get_page(url, findings)
             if page is None or page.final_url in used_urls:
                 continue
             page_notes = self._take_notes(findings.sub_question.question, page, findings)

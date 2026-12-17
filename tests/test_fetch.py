@@ -385,3 +385,18 @@ def test_normal_article_is_not_a_bot_check() -> None:
 def test_cloudflare_title_is_caught_after_trafilatura_shortens_it() -> None:
     # trafilatura turns "Attention Required! | Cloudflare" into "Attention Required!"
     assert is_bot_check_page("Attention Required!", FILLER) is True
+
+
+def test_page_address_drops_the_fragment_only() -> None:
+    from research_agent.tools.fetch import page_address
+    assert page_address(" https://docs.python.org/3/whatsnew/3.14.html#removed ") == \
+        "https://docs.python.org/3/whatsnew/3.14.html"
+    assert page_address("https://a.com/p?id=7#x") == "https://a.com/p?id=7"   # query kept
+    assert page_address("https://a.com/p") == "https://a.com/p"
+
+
+def test_fetched_page_urls_have_no_fragment() -> None:
+    page = fetcher_for(FakeResponse(ARTICLE_HTML.encode(), url="https://techsite.com/deepseek#top")) \
+        .fetch("https://techsite.com/deepseek#intro")
+    assert page.url == "https://techsite.com/deepseek"
+    assert page.final_url == "https://techsite.com/deepseek"

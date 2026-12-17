@@ -495,3 +495,19 @@ def test_rating_rules_guard_against_surface_signals() -> None:
     assert "only calls itself \"official\"" in text
     assert "not evidence of reliability" in text
     assert "same website should get the same rating" in text
+
+
+def test_same_page_with_different_fragments_is_one_source() -> None:
+    # Found testing "What's new in Python 3.14?": #removed and #:~:text=... versions
+    # of one docs page counted as 3 sources (and could satisfy the 2-source rule).
+    page = "https://docs.python.org/3/whatsnew/3.14.html"
+    researcher, fetcher, llm, _ = make_researcher(
+        {"q1": [page, f"{page}#removed", f"{page}#:~:text=The%20biggest", "https://b.com"],
+         "q2": [f"{page}#summary"]},
+        pages=3,
+    )
+    result = researcher.research(plan("q1", "q2"))
+    assert [p.url for p in result.findings[0].pages] == [page, "https://b.com"]
+    assert fetcher.fetched == [page, "https://b.com"]       # downloaded once
+    assert result.source_urls == [page, "https://b.com"]    # one source, not three
+    assert result.findings[1].pages[0].url == page          # reused for q2, no fragment

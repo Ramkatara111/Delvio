@@ -138,3 +138,23 @@ Copy this template, give it the next number, and fill it in:
 - **Verification:** 12 new offline tests, including a long article about CAPTCHAs that must be kept and titles like "Access denied: why Italy blocked DeepSeek" that must not match. Live: the same Scribd URL is now skipped ("Bot-check page ('Client Challenge')"), while Wikipedia, Sebastian Raschka (155 words), Reuters via Yahoo, a 244-word glossary page and Emergent Mind are all kept.
 - **Lesson:** Read the logs of real runs: they show waste that tests with fake pages never will. And check what a library does to your data (here: titles) before matching on it.
 - **Status:** Fixed
+
+## C-012: The same page counted as several sources (URL #fragments)
+- **Date:** 2026-12-17
+- **Phase / task:** Phase 2 — test on 3 sample topics ("What's new in Python 3.14?")
+- **Symptom:** The source list had `docs.python.org/3/whatsnew/3.14.html`, the same URL with `#removed`, and the same URL with `#:~:text=The%20biggest%20changes...` as three separate sources.
+- **Cause:** Search results sometimes link to a spot *inside* a page. The part after `#` (the "fragment") is only used by the browser to scroll; it is never sent to the server, so all three are the same page. We compared full URLs, so the agent downloaded the page again, took notes again, and — worse — one page could satisfy the "2 trusted sources" rule on its own.
+- **Solution:** `page_address(url)` in `fetch.py` removes the fragment (`urllib.parse.urldefrag`). The fetcher uses it for `url` and `final_url`, and the research loop uses it before checking which pages it already has. Query strings (`?id=7`) are kept — they can change the page.
+- **Verification:** 3 new offline tests (one with the exact Python-docs case). Live: fetching `.../3.14.html#:~:text=...` now gives `url` and `final_url` without the fragment.
+- **Lesson:** "Same URL text" is not the same as "same page". Normalise before comparing. (A web.archive.org copy of the same page is still counted separately — it is a different address, and rare.)
+- **Status:** Fixed
+
+## C-013: The fallback model is out of quota when the main model is busy
+- **Date:** 2026-12-17
+- **Phase / task:** Phase 2 — test on 3 sample topics (found in the logs)
+- **Symptom:** 6 pages lost across the 3 runs with `notes failed ...: All models failed`. The logs show gemini-2.5-flash failing with `503 UNAVAILABLE` (12, 13 and 33 failed tries in the three runs) and then gemini-3.8-flash failing with `429 RESOURCE_EXHAUSTED` (and once 503/504).
+- **Cause:** Busy spells of the free main model last longer than our retry waits (2 s, then 4 s). The fallback model (D-022) has a much smaller free quota, which earlier runs had already used up, so it cannot take over.
+- **Solution:** Not fixed yet. Added a Phase 2 task: make LLM calls survive busy periods (for example longer waits, or a second pass over the main model after the fallback fails).
+- **Verification:** —
+- **Lesson:** A fallback only helps if it is actually available; free-tier quotas differ per model. The logs (D-032) made the cause visible in a minute.
+- **Status:** Open

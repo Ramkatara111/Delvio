@@ -4,7 +4,7 @@ This file explains the whole project in simple language: what we are building, t
 
 It is updated after every completed task. Sections for phases that are not built yet say so; nothing here describes code that does not exist.
 
-> **Current status (2026-12-17):** Phases 0 and 1 complete. Phase 2 in progress: planner, research loop, the agent deciding when it knows enough, source tracking, source quality ratings, logging and bot-check skipping are done. Next: test on 3 sample topics.
+> **Current status (2026-12-17):** Phases 0 and 1 complete. Phase 2 nearly complete: every planned task is built and tested on 3 topics; one reliability task found by the test remains (Gemini busy periods, C-013).
 
 ---
 
@@ -1074,6 +1074,48 @@ Why not just raise the minimum word count? Because good sources can be short: Se
 12 new offline tests: 5 known titles, 3 phrases on short pages, a long CAPTCHA article that must be kept, titles that only *contain* the words, the normal article, and the shortened Cloudflare title. **160 offline tests pass.**
 
 Live (downloads only, no quota): the real Scribd link is now skipped as `Bot-check page ('Client Challenge')`; Wikipedia, Raschka (155 words), Reuters via Yahoo (392), a 244-word glossary page and Emergent Mind are all kept.
+
+#### Task: Test on 3 sample topics (done 2026-12-17)
+
+**Why.** Every test so far used DeepSeek. An agent can look good on one topic and fail on another, so we ran it on three very different ones, then read the saved runs and logs.
+
+| Topic | What it tests |
+|---|---|
+| "How do mRNA vaccines work?" | settled science with many trustworthy sources (health agencies, journals) |
+| "Is intermittent fasting effective for weight loss?" | a contested health topic full of SEO blogs and mixed evidence |
+| "What's new in Python 3.14?" | a recent technical topic with official documentation, and 2025–2026 dates |
+
+##### Results
+| | mRNA vaccines | Intermittent fasting | Python 3.14 |
+|---|---|---|---|
+| Sub-questions | 5 | 4 | 4 |
+| Sources (high / medium / low) | 18 (4 / 9 / 5) | 21 (4 / 8 / 9) | 22* (8 / 4 / 10) |
+| Searches / LLM calls (of 12 / 45) | 7 / 28 | 7 / 28 | 9 / 34 |
+| Tokens in / out | 78,056 / 5,763 | 78,258 / 6,635 | 75,748 / 5,881 |
+| Time | 5 min 52 s | 4 min 42 s | 5 min 52 s |
+| Gemini tries that failed (retried) | 12 | 13 | 33 |
+| Pages lost to "All models failed" | 2 | 1 | 3 |
+
+\* 3 of these were the same page — see C-012 below.
+
+**What went well**
+- All three runs finished, within budget, with no crashes — failures (403, 404, German and Chinese pages, empty Facebook/YouTube pages) were skipped as designed.
+- **mRNA:** the question on vaccine stability got 3 *high* academic sources (Nature, MDPI journals) in one round.
+- **Python 3.14:** when the first results were blogs, the agent wrote its own follow-up queries like `site:docs.python.org/3/whatsnew/3.14.html removed deprecated` and found the **official documentation** — exactly the behaviour we hoped the reliability ratings would cause.
+- **Intermittent fasting:** 9 of 21 sources were rated low (SEO health blogs) — the ratings keep them clearly marked, and follow-up searches went looking for clinical studies.
+- **The date fix works live (C-009):** the Python topic is full of 2025–2026 dates, and the reflection never called them "future" again.
+
+**What the test found**
+1. **One page counted as three sources (C-012, fixed now).** `docs.python.org/3/whatsnew/3.14.html`, `...#removed` and `...#:~:text=...` were treated as different pages. The part after `#` is a "fragment": it only tells the browser where to scroll and is never sent to the server. Worse than the duplicates: one page could satisfy the "2 trusted sources" rule on its own. Fix: `page_address(url)` removes the fragment before pages are compared, downloaded or cited.
+2. **Pages lost when Gemini is busy (C-013, open → new task).** The logs show the main model failing with `503 UNAVAILABLE` (up to 33 times in one run) and the fallback model answering `429 RESOURCE_EXHAUSTED` — its smaller free quota was already used up. So the fallback can't help, and 6 of about 95 pages were lost. Most of the run time also went into these retries. This needs a design change (longer waits or a second pass), so it is the next task.
+3. **Health topics are dominated by SEO blogs** (17 of 21 sources were blogs). Tavily's basic search ranks them highly; the agent mostly compensates with low ratings and follow-up searches, but only 1 academic source was found. An idea for later: encourage `site:` queries towards authoritative domains (`nih.gov`, journals), as the agent did by itself for Python.
+4. **Ratings are sensible but not perfect:** e.g. MedlinePlus (from the US National Library of Medicine) was rated "reference, medium", where "official, high" would fit better; `blog.python.org` was "official" for one post and "blog" for another. Ratings remain hints (C-010).
+5. When the code overrides "enough" and the LLM gave no new query, the fallback query is the whole sub-question — long, but it worked.
+
+**Cost picture:** a full run on a normal topic uses about 7–9 searches, 28–34 Gemini calls and ~75–80k tokens. With Tavily's free 1,000 searches a month that is roughly 100+ research runs a month.
+
+##### Tests
+3 new offline tests for C-012 (fragments removed; the exact Python-docs case counts as one source and is downloaded once). **163 offline tests pass.**
 
 ### Phase 3 — Analysis and report writing
 _Not built yet._

@@ -24,6 +24,7 @@ import time
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from typing import Any
+from urllib.parse import urldefrag
 
 import py3langid
 import requests
@@ -135,7 +136,7 @@ class PageFetcher:
         """
         start = time.time()
         try:
-            page = self._fetch(url.strip())
+            page = self._fetch(page_address(url))
         except FetchError as error:
             logger.info("fetch failed after %.1fs: %s", time.time() - start, error)
             raise
@@ -179,7 +180,7 @@ class PageFetcher:
                     raise FetchError(f"Unsupported file type ({content_type}): {url}")
 
                 body = self._read_limited(response, limit, url)
-                final_url = response.url or url
+                final_url = page_address(response.url or url)
         except requests.Timeout as error:
             raise FetchError(f"Timed out after {self.timeout_seconds:.0f}s: {url}") from error
         except requests.RequestException as error:
@@ -302,6 +303,17 @@ class PageFetcher:
             word_count=word_count,
             truncated=truncated,
         )
+
+
+def page_address(url: str) -> str:
+    """The URL without its "#fragment", which only points to a spot in a page.
+
+    "https://docs.python.org/3/whatsnew/3.14.html#removed" and the same URL
+    without "#removed" are the same page, so they must count as ONE source
+    (found while testing on 3 topics). The fragment is never sent to the
+    server anyway.
+    """
+    return urldefrag(url.strip()).url
 
 
 def is_bot_check_page(title: str, text: str, max_words: int = config.FETCH_BOT_CHECK_MAX_WORDS) -> bool:
