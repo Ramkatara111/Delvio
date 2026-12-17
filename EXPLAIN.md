@@ -1811,6 +1811,35 @@ Before, these steps lived inside `scripts/research.py`. Now both scripts call th
 
 **Tests:** 5 new — the pipeline (with a fake planner, researcher and knowledge base: run saved, pages saved, added under the run's file name; `store_in_kb=False`; a run without sources isn't added; a planning failure saves nothing) and when the offer is made. **313 offline tests pass.** A real "research, then answer" run waits for the quota reset.
 
+#### Task: Conversation memory (built 2026-12-18 — Gemini rewrites pending)
+
+**The problem.** People ask follow-ups: "What is DeepSeek V3?" → "How much did it cost to train?". On its own, the second question doesn't say what "it" is. The search might find R1's cost; Gemini, shown passages about V3 *and* R1, can't know which one you meant.
+
+**Measured first** — 14 follow-up pairs (stored as `follow_ups` in `eval_questions.json`), three ways to search:
+| Search with | hit@1 | hit@3 | hit@8 | MRR |
+|---|---|---|---|---|
+| the follow-up alone | 50% | 79% | 93% | 0.63 |
+| previous question + follow-up | 50% | 86% | 100% | 0.67 |
+| a perfect standalone rewrite | 64% | 79% | 100% | **0.73** |
+The follow-up alone does better than you might expect — only 8 topics are saved — but it ranked R1's cost above V3's, and the answering step would still not know what "it" is.
+
+**The technique: rewrite the follow-up** (called *question condensing*; `Conversation` in `research_agent/qa/conversation.py`, decision D-054):
+1. The **first** question is answered as usual (no extra call).
+2. For a **follow-up**, one Gemini call sees the last 3 questions and answers and rewrites it into a standalone question: "How much did it cost to train?" → "How much did it cost to train DeepSeek V3?". Rules: replace "it / they / there…", don't answer, don't add facts, leave complete questions and new subjects unchanged.
+3. The standalone question then goes through the normal Q&A — search, passages, checked citations — so nothing about answering changed.
+4. You always see how your question was understood: `(understood as: How much did it cost to train DeepSeek V3?)`. If the rewrite is wrong, you notice.
+5. **If the rewrite fails** (Gemini busy or out of quota), the previous question is carried along for free: `How much did it cost? (follow-up to: What is DeepSeek V3?)` — the measured "previous + follow-up" row.
+
+Think of a friend who, when you say "and how much did it cost?", silently fills in "…to train DeepSeek V3" before looking it up.
+
+**Try it** (1 Gemini call per question, +1 per follow-up):
+```powershell
+.\.venv\Scripts\python.exe -m scripts.ask --chat
+```
+Empty line or `exit` ends the chat. The memory lasts as long as the chat; it isn't saved.
+
+**What was checked.** 7 offline tests with a fake Gemini: no rewrite for the first question; the rewrite call sees earlier questions and answers; search and answer use the rewritten question; a failed or empty rewrite falls back; only the last turns are shown; "research it now?" replaces the last answer. **320 offline tests pass.** Live tonight: a chat with an off-topic follow-up ran end to end — the rewrite failed (quota), the fallback was used and shown. Real Gemini rewrites wait for the quota reset.
+
 
 ### Phase 6 — Interface (CLI, FastAPI, React)
 _Not built yet._

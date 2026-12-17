@@ -500,6 +500,16 @@ Records important choices: what was decided, what else was considered, and why. 
 - **Reasons:** Research spends free-tier quota (Tavily credits, Gemini's 500/day), so the user decides each time (C would spend quota on every typo). One shared function keeps the scripts — and the future web app (Phase 6) — from doing the steps differently; the agent code stays independent of the UI. The plan comes first, so a quota failure stops before any Tavily search.
 - **Consequences:** A new run's topic is the question itself. The research step still uses Gemini for every page, so with the quota used up the offer fails at planning (clear message, nothing saved).
 
+## D-054: Conversation memory by rewriting follow-ups into standalone questions
+- **Date:** 2026-12-18
+- **Status:** Decided
+- **Context:** Phase 5, fourth task: follow-ups like "How much did it cost to train?" must be understood in the context of earlier questions.
+- **Measured first** (14 follow-up pairs over the 8 saved runs, stored as `follow_ups` in `eval_questions.json`): searching with the follow-up alone — hit@8 93%, MRR 0.63 (better than expected: the knowledge base has only 8 topics, but "it" found R1's cost above V3's); previous question + follow-up — hit@8 100%, MRR 0.67; a perfect standalone rewrite — hit@8 100%, MRR 0.73. And search is only half of it: Gemini, given "it" and passages about both V3 and R1, can't know which one is meant.
+- **Options considered:** (A) search with previous + follow-up, and show the history to the answering call (free, but a change of subject drags the old topic along); (B) rewrite the follow-up with one Gemini call into a standalone question, then answer it as usual ("question condensing", a standard RAG technique); (C) send the whole chat history to the answering call.
+- **Decision:** B with A as fallback. `Conversation.ask()` (`research_agent/qa/conversation.py`): the first question is answered as is; each follow-up is rewritten (temperature 0, schema `standalone_question`; sees the last `QA_HISTORY_TURNS = 3` turns, each answer cut to 400 characters) — rules: replace "it/they/there…" with what they refer to, don't answer, don't add facts, return a complete or new-subject question unchanged. If the rewrite fails or is empty: "<follow-up> (follow-up to: <previous question>)". The answer shows "(understood as: …)" whenever it differs from what was typed. `scripts.ask --chat` keeps asking; "research it now?" researches the understood question.
+- **Reasons:** The answering step stays exactly as checked before (one standalone question + passages); the user sees how the question was understood, so a bad rewrite is visible. 1 extra Gemini call per follow-up is small next to the 500/day. C would grow the prompt every turn and let earlier answers leak into new ones without passages.
+- **Consequences:** The memory lives only as long as the chat (in the program's memory, not saved). Whether Gemini's rewrites are as good as the "perfect rewrite" is not measured yet (needs quota; the 14 pairs can measure it).
+
 ---
 
 ## Open questions (need the user's approval — NOT decided)

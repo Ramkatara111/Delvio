@@ -85,6 +85,8 @@ class Answer:
     best_similarity: float = 0.0                             # closest saved item to the question
     # Why there is no answer: NOTHING_RELEVANT, NOT_IN_PASSAGES or FAILED ("" if answered).
     reason: str = ""
+    # What the user typed, if `question` is a rewritten follow-up (conversation.py, D-054).
+    asked: str = ""
 
     @property
     def answered(self) -> bool:
@@ -280,6 +282,8 @@ def should_offer_research(answer: Answer) -> bool:
 def format_answer(answer: Answer) -> str:
     """The answer as plain text: sentences with [n], then the numbered sources."""
     lines = [f"Q: {answer.question}", ""]
+    if answer.asked and answer.asked != answer.question:
+        lines = [f"Q: {answer.asked}", f"   (understood as: {answer.question})", ""]
     if answer.reason == FAILED:
         problem = next((p for p in answer.problems if p.startswith("answering failed")), "unknown error")
         lines.append(f"Could not answer right now - {problem}")

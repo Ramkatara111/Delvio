@@ -3,8 +3,9 @@ r"""Ask a follow-up question; the answer comes from the saved research (Phase 5,
     .\.venv\Scripts\python.exe -m scripts.ask "Who founded DeepSeek?"
     .\.venv\Scripts\python.exe -m scripts.ask "Who founded DeepSeek?" --topic "Tell me everything about DeepSeek"
     .\.venv\Scripts\python.exe -m scripts.ask "Who founded DeepSeek?" --passages   (no Gemini call)
+    .\.venv\Scripts\python.exe -m scripts.ask --chat     (follow-up questions, D-054)
 
-Costs 1 Gemini call per question (none with --passages). No web searches -
+Costs 1 Gemini call per question (+1 to rewrite each follow-up in --chat; none with --passages). No web searches -
 unless the saved research has no answer and you accept the offer to research
 the question now (D-053): a small run of 3 sub-questions with 2 pages each
 (~3-9 Tavily searches, ~15-30 Gemini calls). --research accepts without
@@ -20,7 +21,9 @@ from research_agent.logging_setup import setup_logging
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="Answer a question from the saved research.")
-    parser.add_argument("question", help="the question, in quotes")
+    parser.add_argument("question", nargs="?", help="the question, in quotes")
+    parser.add_argument("--chat", action="store_true",
+                        help="keep asking: follow-ups like 'how much did it cost?' are understood (D-054)")
     parser.add_argument("-k", type=int, default=config.RETRIEVAL_TOP_K, help="search results to use")
     parser.add_argument("--topic", help="only use research on this exact topic")
     parser.add_argument("--passages", action="store_true",
@@ -30,15 +33,20 @@ def main() -> int:
                        help="if the saved research has no answer, research the question now without asking")
     offer.add_argument("--no-research", action="store_true", help="never offer new research")
     args = parser.parse_args()
+    if not args.question and not args.chat:
+        parser.error("give a question in quotes, or --chat")
 
     log_file = setup_logging("ask")
     print(f"Log file: {log_file}\n")
     from research_agent.knowledge.store import KnowledgeBase   # loads ChromaDB (slow)
-    from research_agent.qa.answer import FAILED, answer_question, should_offer_research, build_passages, describe_passage, format_answer
+    from research_agent.qa.answer import build_passages, describe_passage
+    from research_agent.qa.conversation import Conversation
 
     kb = KnowledgeBase()
     where = {"topic": args.topic} if args.topic else None
     if args.passages:
+        if not args.question:
+            parser.error("--passages needs a question")
         passages = build_passages(kb.search(args.question, k=args.k, where=where),
                                   min_similarity=config.QA_MIN_SIMILARITY)
         if not passages:
@@ -47,8 +55,32 @@ def main() -> int:
         for passage in passages:
             print(f"{describe_passage(passage)}  similarity {passage.similarity:.2f}\n    {passage.text[:300]}\n")
         return 0
+
+    chat = Conversation(kb=kb, where=where)
+    if not args.chat:
+        return 0 if ask_once(chat, args.question, args) else 1
+    print("Chat mode: ask a question; follow-ups can say 'it' or 'they'. Empty line or 'exit' to stop.\n")
+    if args.question:
+        ask_once(chat, args.question, args)
+    while True:
+        try:
+            question = input("\nYou: ").strip()
+        except (EOFError, KeyboardInterrupt):
+            break
+        if question.lower() in ("", "exit", "quit"):
+            break
+        print()
+        ask_once(chat, question, args)
+    print(f"\n{len(chat.turns)} question(s) in this chat.")
+    return 0
+
+
+def ask_once(chat, question: str, args: argparse.Namespace) -> bool:
+    """Answer one question of the chat (and offer research if needed); True if answered."""
+    from research_agent.qa.answer import FAILED, format_answer, should_offer_research
+
     start = time.time()
-    answer = answer_question(args.question, kb=kb, k=args.k, where=where)
+    answer = chat.ask(question)
     print(format_answer(answer))
     if not answer.passages:
         gemini = "no Gemini call"
@@ -57,10 +89,11 @@ def main() -> int:
     else:
         gemini = f"{len(answer.passages)} passages shown to {answer.model}"
     print(f"\n({gemini}, {time.time() - start:.1f}s)")
-
     if should_offer_research(answer) and not args.no_research and wants_research(args):
-        answer = research_and_answer_again(args.question, kb)
-    return 0 if answer.answered else 1
+        # Research the understood (standalone) question, then answer it again.
+        answer = research_and_answer_again(answer.question, chat.kb)
+        chat.replace_last_answer(answer)
+    return answer.answered
 
 
 def wants_research(args: argparse.Namespace) -> bool:

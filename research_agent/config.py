@@ -140,6 +140,9 @@ QA_MIN_SIMILARITY: float = 0.40
 # small, because it costs ~1 Tavily search per question and ~5 Gemini calls per question.
 QA_RESEARCH_QUESTIONS: int = 3
 QA_RESEARCH_PAGES: int = 2
+# Conversation memory (D-054): how many earlier turns the question rewriter sees.
+QA_HISTORY_TURNS: int = 3
+QA_REWRITE_TEMPERATURE: float = 0.0   # rewriting, not creative writing
 # The model reads at most 256 tokens and silently ignores the rest. Chunks
 # are measured with the model's own tokenizer (C-017), not in words: real
 # pages average ~1.8 tokens per word. 256 - 2 special tokens - a small margin:

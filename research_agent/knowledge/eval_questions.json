@@ -1,34 +1,417 @@
 {
   "about": "Known questions for measuring retrieval on the 8 runs saved on 2026-12-17 (D-048). A result answers a question if its text (or a grouped near-duplicate's) contains every word of one 'gold' alternative, case ignored. Worded like a user would ask, not copied from the notes.",
   "answerable": [
-    {"question": "Who started DeepSeek?", "gold": [["liang wenfeng"]]},
-    {"question": "How much money did it take to train DeepSeek V3?", "gold": [["v3", "5.576"], ["v3", "5.6m"]], "tricky": "V3 vs R1 (C-019)"},
-    {"question": "How many parameters does DeepSeek V3 have?", "gold": [["v3", "671"]]},
-    {"question": "How long a context can DeepSeek V3 handle?", "gold": [["v3", "128"]], "tricky": "V3 vs R1"},
-    {"question": "Which reinforcement learning method was used to train DeepSeek R1?", "gold": [["grpo"], ["group relative policy"]]},
-    {"question": "Was a DeepSeek database left open on the internet?", "gold": [["wiz"], ["clickhouse"]]},
-    {"question": "How much market value did Nvidia lose because of DeepSeek?", "gold": [["nvidia", "593"], ["nvidia", "592"], ["nvidia", "600 billion"]]},
-    {"question": "Which European country blocked the DeepSeek app?", "gold": [["italy"]]},
-    {"question": "What protects the mRNA inside the vaccine?", "gold": [["lipid nanoparticle"], ["lnp"]], "note": "\"lnp\" added after the notes+chunks run showed \"The LNPs protect the mRNA\" (D-049)"},
-    {"question": "Which protein do COVID mRNA vaccines make the body produce?", "gold": [["spike protein"]]},
-    {"question": "Which companies made the mRNA COVID vaccines?", "gold": [["pfizer"], ["moderna"]]},
-    {"question": "What is the 16:8 fasting schedule?", "gold": [["16:8"]], "tricky": "a number as a name"},
-    {"question": "Does fasting help cells repair themselves?", "gold": [["autophagy"]]},
-    {"question": "What happens to insulin when you fast?", "gold": [["insulin"]]},
-    {"question": "What are t-strings in Python 3.14?", "gold": [["t-string"], ["template string"]]},
-    {"question": "Which PEP made free-threaded Python officially supported?", "gold": [["779"]], "tricky": "a number"},
-    {"question": "How do I turn on the JIT compiler in Python 3.14?", "gold": [["-x jit"], ["python_jit"]]},
-    {"question": "How many EV charging points did India have in 2022?", "gold": [["6,800"], ["4,100"]], "tricky": "numbers"},
-    {"question": "Which carmaker leads India's electric car market?", "gold": [["tata"]]},
-    {"question": "Which government schemes support electric vehicles in India?", "gold": [["fame"]]},
-    {"question": "What do B cells do?", "gold": [["b cell", "antibod"]]},
-    {"question": "What is the difference between innate and adaptive immunity?", "gold": [["innate", "adaptive"]]},
-    {"question": "What do killer T cells do?", "gold": [["killer t"], ["cd8"]]}
+    {
+      "question": "Who started DeepSeek?",
+      "gold": [
+        [
+          "liang wenfeng"
+        ]
+      ]
+    },
+    {
+      "question": "How much money did it take to train DeepSeek V3?",
+      "gold": [
+        [
+          "v3",
+          "5.576"
+        ],
+        [
+          "v3",
+          "5.6m"
+        ]
+      ],
+      "tricky": "V3 vs R1 (C-019)"
+    },
+    {
+      "question": "How many parameters does DeepSeek V3 have?",
+      "gold": [
+        [
+          "v3",
+          "671"
+        ]
+      ]
+    },
+    {
+      "question": "How long a context can DeepSeek V3 handle?",
+      "gold": [
+        [
+          "v3",
+          "128"
+        ]
+      ],
+      "tricky": "V3 vs R1"
+    },
+    {
+      "question": "Which reinforcement learning method was used to train DeepSeek R1?",
+      "gold": [
+        [
+          "grpo"
+        ],
+        [
+          "group relative policy"
+        ]
+      ]
+    },
+    {
+      "question": "Was a DeepSeek database left open on the internet?",
+      "gold": [
+        [
+          "wiz"
+        ],
+        [
+          "clickhouse"
+        ]
+      ]
+    },
+    {
+      "question": "How much market value did Nvidia lose because of DeepSeek?",
+      "gold": [
+        [
+          "nvidia",
+          "593"
+        ],
+        [
+          "nvidia",
+          "592"
+        ],
+        [
+          "nvidia",
+          "600 billion"
+        ]
+      ]
+    },
+    {
+      "question": "Which European country blocked the DeepSeek app?",
+      "gold": [
+        [
+          "italy"
+        ]
+      ]
+    },
+    {
+      "question": "What protects the mRNA inside the vaccine?",
+      "gold": [
+        [
+          "lipid nanoparticle"
+        ],
+        [
+          "lnp"
+        ]
+      ],
+      "note": "\"lnp\" added after the notes+chunks run showed \"The LNPs protect the mRNA\" (D-049)"
+    },
+    {
+      "question": "Which protein do COVID mRNA vaccines make the body produce?",
+      "gold": [
+        [
+          "spike protein"
+        ]
+      ]
+    },
+    {
+      "question": "Which companies made the mRNA COVID vaccines?",
+      "gold": [
+        [
+          "pfizer"
+        ],
+        [
+          "moderna"
+        ]
+      ]
+    },
+    {
+      "question": "What is the 16:8 fasting schedule?",
+      "gold": [
+        [
+          "16:8"
+        ]
+      ],
+      "tricky": "a number as a name"
+    },
+    {
+      "question": "Does fasting help cells repair themselves?",
+      "gold": [
+        [
+          "autophagy"
+        ]
+      ]
+    },
+    {
+      "question": "What happens to insulin when you fast?",
+      "gold": [
+        [
+          "insulin"
+        ]
+      ]
+    },
+    {
+      "question": "What are t-strings in Python 3.14?",
+      "gold": [
+        [
+          "t-string"
+        ],
+        [
+          "template string"
+        ]
+      ]
+    },
+    {
+      "question": "Which PEP made free-threaded Python officially supported?",
+      "gold": [
+        [
+          "779"
+        ]
+      ],
+      "tricky": "a number"
+    },
+    {
+      "question": "How do I turn on the JIT compiler in Python 3.14?",
+      "gold": [
+        [
+          "-x jit"
+        ],
+        [
+          "python_jit"
+        ]
+      ]
+    },
+    {
+      "question": "How many EV charging points did India have in 2022?",
+      "gold": [
+        [
+          "6,800"
+        ],
+        [
+          "4,100"
+        ]
+      ],
+      "tricky": "numbers"
+    },
+    {
+      "question": "Which carmaker leads India's electric car market?",
+      "gold": [
+        [
+          "tata"
+        ]
+      ]
+    },
+    {
+      "question": "Which government schemes support electric vehicles in India?",
+      "gold": [
+        [
+          "fame"
+        ]
+      ]
+    },
+    {
+      "question": "What do B cells do?",
+      "gold": [
+        [
+          "b cell",
+          "antibod"
+        ]
+      ]
+    },
+    {
+      "question": "What is the difference between innate and adaptive immunity?",
+      "gold": [
+        [
+          "innate",
+          "adaptive"
+        ]
+      ]
+    },
+    {
+      "question": "What do killer T cells do?",
+      "gold": [
+        [
+          "killer t"
+        ],
+        [
+          "cd8"
+        ]
+      ]
+    }
   ],
   "unanswerable": [
     "What is the capital of Australia?",
     "How do I bake sourdough bread?",
     "Who won the 2022 football World Cup?",
     "What is the best way to learn the guitar?"
-  ]
+  ],
+  "follow_ups": [
+    {
+      "previous": "What is DeepSeek V3?",
+      "question": "How much did it cost to train?",
+      "standalone": "How much money did it take to train DeepSeek V3?",
+      "gold": [
+        [
+          "v3",
+          "5.576"
+        ],
+        [
+          "v3",
+          "5.6m"
+        ]
+      ]
+    },
+    {
+      "previous": "What is DeepSeek V3?",
+      "question": "How many parameters does it have?",
+      "standalone": "How many parameters does DeepSeek V3 have?",
+      "gold": [
+        [
+          "v3",
+          "671"
+        ]
+      ]
+    },
+    {
+      "previous": "What is DeepSeek V3?",
+      "question": "How long a context can it handle?",
+      "standalone": "How long a context can DeepSeek V3 handle?",
+      "gold": [
+        [
+          "v3",
+          "128"
+        ]
+      ]
+    },
+    {
+      "previous": "What is DeepSeek R1?",
+      "question": "Which reinforcement learning method was used to train it?",
+      "standalone": "Which reinforcement learning method was used to train DeepSeek R1?",
+      "gold": [
+        [
+          "grpo"
+        ],
+        [
+          "group relative policy"
+        ]
+      ]
+    },
+    {
+      "previous": "Who started DeepSeek?",
+      "question": "Was its database ever left open on the internet?",
+      "standalone": "Was a DeepSeek database left open on the internet?",
+      "gold": [
+        [
+          "wiz"
+        ],
+        [
+          "clickhouse"
+        ]
+      ]
+    },
+    {
+      "previous": "How do mRNA vaccines work?",
+      "question": "What protects the mRNA inside them?",
+      "standalone": "What protects the mRNA inside the vaccine?",
+      "gold": [
+        [
+          "lipid nanoparticle"
+        ],
+        [
+          "lnp"
+        ]
+      ]
+    },
+    {
+      "previous": "How do the mRNA COVID vaccines work?",
+      "question": "Which companies made them?",
+      "standalone": "Which companies made the mRNA COVID vaccines?",
+      "gold": [
+        [
+          "pfizer"
+        ],
+        [
+          "moderna"
+        ]
+      ]
+    },
+    {
+      "previous": "Tell me about intermittent fasting.",
+      "question": "What is the 16:8 schedule?",
+      "standalone": "What is the 16:8 fasting schedule?",
+      "gold": [
+        [
+          "16:8"
+        ]
+      ]
+    },
+    {
+      "previous": "Tell me about intermittent fasting.",
+      "question": "What happens to insulin then?",
+      "standalone": "What happens to insulin when you fast?",
+      "gold": [
+        [
+          "insulin"
+        ]
+      ]
+    },
+    {
+      "previous": "What's new in Python 3.14?",
+      "question": "How do I turn on the JIT compiler?",
+      "standalone": "How do I turn on the JIT compiler in Python 3.14?",
+      "gold": [
+        [
+          "-x jit"
+        ],
+        [
+          "python_jit"
+        ]
+      ]
+    },
+    {
+      "previous": "What's new in Python 3.14?",
+      "question": "What are t-strings?",
+      "standalone": "What are t-strings in Python 3.14?",
+      "gold": [
+        [
+          "t-string"
+        ],
+        [
+          "template string"
+        ]
+      ]
+    },
+    {
+      "previous": "Tell me about electric cars in India.",
+      "question": "Which carmaker leads the market?",
+      "standalone": "Which carmaker leads India's electric car market?",
+      "gold": [
+        [
+          "tata"
+        ]
+      ]
+    },
+    {
+      "previous": "Tell me about electric cars in India.",
+      "question": "How many charging points were there in 2022?",
+      "standalone": "How many EV charging points did India have in 2022?",
+      "gold": [
+        [
+          "6,800"
+        ],
+        [
+          "4,100"
+        ]
+      ]
+    },
+    {
+      "previous": "How does the immune system work?",
+      "question": "What do killer T cells do there?",
+      "standalone": "What do killer T cells do?",
+      "gold": [
+        [
+          "killer t"
+        ],
+        [
+          "cd8"
+        ]
+      ]
+    }
+  ],
+  "about_follow_ups": "Follow-up questions that only make sense after `previous`; `standalone` is what a perfect rewrite would give (D-054)."
 }
