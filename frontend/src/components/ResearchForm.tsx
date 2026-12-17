@@ -1,0 +1,76 @@
+import { useState, type FormEvent } from 'react'
+import { MAX_PAGES, MAX_QUESTIONS } from '../api'
+
+interface Props {
+  disabled: boolean
+  onStart: (topic: string, questions: number, pages: number) => void
+}
+
+/** Topic box, research size, and the Research button. */
+export default function ResearchForm({ disabled, onStart }: Props) {
+  const [topic, setTopic] = useState('')
+  const [questions, setQuestions] = useState(MAX_QUESTIONS)
+  const [pages, setPages] = useState(MAX_PAGES)
+  const tooShort = topic.trim().length < 3
+
+  function submit(event: FormEvent) {
+    event.preventDefault() // a form would otherwise reload the page
+    if (!tooShort && !disabled) onStart(topic.trim(), questions, pages)
+  }
+
+  return (
+    <form onSubmit={submit} className="rounded-lg border border-slate-200 bg-white p-4">
+      <label htmlFor="topic" className="text-sm font-medium">
+        What should the agent research?
+      </label>
+      <div className="mt-2 flex gap-2">
+        <input
+          id="topic"
+          value={topic}
+          onChange={(event) => setTopic(event.target.value)}
+          placeholder="e.g. Tell me everything about solar power in Germany"
+          maxLength={300}
+          disabled={disabled}
+          className="flex-1 rounded-md border border-slate-300 px-3 py-2 focus:border-blue-500 focus:outline-none disabled:bg-slate-100"
+        />
+        <button
+          type="submit"
+          disabled={disabled || tooShort}
+          className="rounded-md bg-blue-600 px-4 py-2 font-medium text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:bg-slate-300"
+        >
+          Research
+        </button>
+      </div>
+      <div className="mt-3 flex flex-wrap items-center gap-4 text-sm text-slate-600">
+        <NumberChoice label="Sub-questions" value={questions} max={MAX_QUESTIONS} onChange={setQuestions} disabled={disabled} />
+        <NumberChoice label="Pages per question" value={pages} max={MAX_PAGES} onChange={setPages} disabled={disabled} />
+        {/* Rough cost, from the agent's limits: 1-3 searches per question (at most 12 per run);
+            1 Gemini call per page read, 1 reflection and 1 report section per question, +1 summary. */}
+        <span className="text-slate-400">
+          Uses free quota: about {questions}-{Math.min(12, questions * 3)} web searches and{' '}
+          {questions * (pages + 2) + 1}+ Gemini calls.
+        </span>
+      </div>
+    </form>
+  )
+}
+
+function NumberChoice(props: { label: string; value: number; max: number; disabled: boolean; onChange: (n: number) => void }) {
+  return (
+    <label className="flex items-center gap-2">
+      {props.label}
+      <select
+        value={props.value}
+        disabled={props.disabled}
+        onChange={(event) => props.onChange(Number(event.target.value))}
+        className="rounded-md border border-slate-300 px-2 py-1"
+      >
+        {Array.from({ length: props.max }, (_, i) => i + 1).map((n) => (
+          <option key={n} value={n}>
+            {n}
+          </option>
+        ))}
+      </select>
+    </label>
+  )
+}

@@ -2163,6 +2163,36 @@ the same fields as `api/library.py`. If a page used `topic.source` (no "s"), `np
 - `npm run lint`: no warnings.
 - **In the browser:** with the agent's server off, the page showed *"Not connected — Can't reach the agent's server at http://127.0.0.1:8000. Is it running? Start it with .\agent serve"* and a **Try again** button. After starting the server and clicking it: "server connected" and the **8 saved research runs**, read from the real server, so CORS from `localhost:5173` works.
 
+#### Task: The research page (done 2026-12-18)
+
+**What you see:** a box "What should the agent research?", two small choices (sub-questions 1–5, pages per question 1–3) with a rough estimate of the free quota it will use, and a **Research** button. Once started:
+- **Stage 2 of 4: Researching · Question 1 of 2**, a blue progress bar, and four chips (Planning → Researching → Saving → Writing the report) that turn green as they're done;
+- a **timeline**: each stage and question, with its details underneath (searched…, read…, took 6 notes…), growing live;
+- at the end, a green box with the numbers and the report's summary sentences, or a red box saying why the research stopped. The saved-research list below refreshes by itself.
+
+**How the pieces fit** (decision D-067):
+
+| File | Job |
+|---|---|
+| `components/ResearchPage.tsx` | puts the parts together |
+| `components/ResearchForm.tsx` | the topic box and the choices |
+| `components/ResearchProgress.tsx` | the bar, chips and timeline |
+| `components/ResearchResult.tsx` | the finished / stopped box |
+| `useResearchJob.ts` | a **hook**: starts the job and follows its live stream |
+| `progress.ts` | pure functions: events → timeline and "where are we now" |
+
+**Splitting a page into components** is like splitting Python code into small functions: each part has one job, and `ResearchPage` only arranges them. The **hook** (`useResearchJob`) is React's way to package state plus behaviour for reuse: here "the job, its events, any error, and a `start()` function". Inside it, `new EventSource(url)` opens the live stream from Phase 6b; `source.addEventListener('progress', …)` adds each event as it arrives, and the `end` event closes the stream and shows the result.
+
+**Testing the logic without a browser.** `progress.ts` holds *pure functions*: same input, same output, no screen or network involved. For example, `summarize(events)` → `{stageLabel: "Researching", stageNumber: 2, stepText: "Question 2 of 2", percent: 44, …}`. Pure functions are easy to test, so I added **Vitest** (the test runner made for Vite, the JavaScript cousin of pytest): `npm test` runs 6 tests.
+
+**What the browser test found.** With a slow fake job (the server's real code, only the research was fake):
+- ❌→✅ **"Planning: Solar power in Germany" appeared twice.** The start answer already contained the first event, and the stream then sent everything from the beginning again. Fix: the stream starts after the events the page already has (`?since=1`). Re-tested: once.
+- ✅ Starting a second research while one runs: the server refuses, and the page shows its reason ("research on 'Wind power in Denmark' is still running").
+- ✅ On the **real** server: *"The research stopped — LLMQuotaError: The free Gemini quota is used up… Try again later."*
+- Noted for the "loading, error and empty states" task: after a page reload, the page forgets the running job (the server still knows it), and the busy message shows a raw "409:".
+
+A successful real run waits for the quota reset.
+
 
 ### Phase 7 — Testing and evaluation
 _Not built yet._

@@ -619,6 +619,18 @@ Records important choices: what was decided, what else was considered, and why. 
 - **Reasons:** The official template is the smallest correct start; one module for server calls keeps the pages simple and the API in one place.
 - **Consequences:** Two servers during development: `.\agent serve` (8000) and `npm run dev` (5173). `.claude/launch.json` lists both so the Claude app's browser pane can start them.
 
+## D-067: The research page: a hook for the job, pure logic tested with Vitest
+- **Date:** 2026-12-18
+- **Status:** Decided
+- **Context:** Phase 6c: enter a topic and watch the research live.
+- **Decision:**
+  - Components in `frontend/src/components/`: `ResearchPage` (puts it together), `ResearchForm`, `ResearchProgress`, `ResearchResult`.
+  - `src/useResearchJob.ts`, a React *hook* (a reusable piece of state + behaviour): starts the job and, while it runs, keeps an `EventSource` open on `/api/research/{id}/events?since=N`, where N = the events the start answer already contained (without it the first event showed twice — found in the browser test). The browser's EventSource reconnects by itself with Last-Event-ID (D-060).
+  - `src/progress.ts`: pure functions that turn events into a timeline (steps with their details) and a summary (stage x of 4, "Question 2 of 5", a rough percentage: equal parts per stage, split by steps). Pure logic gets unit tests: **Vitest 5.1.2** (the test runner made for Vite; dev only), `npm test`.
+  - The form shows a rough quota estimate from the agent's limits (1–3 searches per question, at most 12; ≈ 1 Gemini call per page + 2 per question + 1).
+- **Reasons:** Pages stay simple when the "how" lives in a hook and in pure functions; pure functions are easy to test without a browser. Vitest uses Vite's own setup, so nothing extra to configure.
+- **Consequences:** The page doesn't yet find a running job again after a reload (planned for the "loading, error and empty states" task). The percentage is a guide, not a time estimate.
+
 ---
 
 ## Open questions (need the user's approval — NOT decided)

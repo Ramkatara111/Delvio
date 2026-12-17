@@ -55,3 +55,57 @@ export interface TopicSummary {
 
 export const getHealth = () => request<Health>('/api/health')
 export const getTopics = () => request<TopicSummary[]>('/api/topics')
+
+// --- Research jobs (POST /api/research, D-059) and their live progress (D-060) -------------
+
+/** One progress update (research_agent/progress.py ProgressEvent). */
+export interface ProgressEvent {
+  kind: 'stage' | 'step' | 'detail'
+  stage: string // "plan", "research", "store", "report"
+  stage_number: number
+  stages: number
+  message: string
+  step: number
+  steps: number
+  elapsed: number // seconds since the job started
+}
+
+/** What a finished job gives back (api/app.py make_research_runner). */
+export interface ResearchResult {
+  topic: string
+  run_name: string
+  sources: number
+  notes_added: number
+  chunks_added: number
+  report_name: string | null
+  summary: string[]
+}
+
+export type JobStatus = 'queued' | 'running' | 'done' | 'failed'
+
+/** A research job (api/jobs.py Job.to_dict). */
+export interface Job {
+  id: string
+  topic: string
+  questions: number
+  pages: number
+  status: JobStatus
+  error: string
+  started: string
+  finished: string
+  event_count: number
+  events: ProgressEvent[]
+  result: ResearchResult | null
+}
+
+/** The most the server accepts (config.PLAN_MAX_QUESTIONS / RESEARCH_PAGES_PER_QUESTION). */
+export const MAX_QUESTIONS = 5
+export const MAX_PAGES = 3
+
+/** Start research; the server answers at once with the job (409 if another one is running). */
+export const startResearch = (topic: string, questions: number, pages: number) =>
+  request<Job>('/api/research', { topic, questions, pages })
+
+/** The address of a job's live progress stream (Server-Sent Events), from event number `since` on. */
+export const researchEventsUrl = (jobId: string, since = 0) =>
+  `${API_URL}/api/research/${encodeURIComponent(jobId)}/events?since=${since}`

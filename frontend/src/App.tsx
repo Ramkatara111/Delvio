@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { API_URL, getHealth, getTopics, type TopicSummary } from './api'
+import ResearchPage from './components/ResearchPage'
 
 /** The connection check: is the agent's server reachable, and what has been researched? */
 type Status =
@@ -64,7 +65,16 @@ export default function App() {
         )}
 
         {status.state === 'connected' && (
-          <section>
+          <ResearchPage
+            onFinished={() => {
+              // New research appears in the list below as soon as it is saved.
+              void loadStatus().then(setStatus)
+            }}
+          />
+        )}
+
+        {status.state === 'connected' && (
+          <section className="mt-8">
             <h2 className="text-lg font-medium">Saved research ({status.topics.length})</h2>
             <ul className="mt-3 divide-y divide-slate-200 rounded-lg border border-slate-200 bg-white">
               {status.topics.map((topic) => (

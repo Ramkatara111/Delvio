@@ -156,11 +156,11 @@ Legend: `[ ]` not started · `[~]` in progress · `[x]` done and tested
 **6c. React frontend**
 - [x] Decide React tooling (build tool, styling) — ask the user first — **the user chose Vite + TypeScript + Tailwind CSS** (D-065); Markdown with react-markdown. Current versions (npm, 2026-12-18): create-vite 9.4.1, vite 8.4.4, react 19.3.1, typescript 7.0.2, tailwindcss 4.3.5 (+ @tailwindcss/vite), react-markdown 10.1.0
 - [x] Create the React project in a `frontend/` folder — Vite 8.4.4 `react-ts` template + Tailwind 4.3.5 (`@tailwindcss/vite`), versions pinned in `frontend/package-lock.json`; starter demo removed; `src/api.ts` (the only place that calls the server; typed answers, readable errors) and a first page that checks the server and lists the saved research. Tested: `npm run build` (TypeScript type check + build) and `npm run lint` clean; in the browser: "Not connected" with instructions while the server was off, then "server connected" and the 8 saved runs after Try again (CORS from localhost:5173 works). `.claude/launch.json` starts both dev servers
-- [ ] Research page: enter a topic, see live agent progress
+- [x] Research page: enter a topic, see live agent progress — `ResearchPage` (form with topic, sub-questions, pages and a quota estimate) → `POST /api/research`; `useResearchJob` follows the job's Server-Sent Events (`EventSource`, continuing after the events the start answer already had); `ResearchProgress` shows stage x of 4, the current question, a progress bar, stage chips and a timeline of steps with their details; `ResearchResult` shows the summary or why it stopped; the saved-research list refreshes when a job ends (D-067). Pure progress logic in `src/progress.ts` with 6 vitest unit tests (`npm test`). Browser checks: a slow fake job streamed live to the end (found and fixed a duplicated first event); a second start while one runs → the server's "still running" message; on the real server → "The research stopped: LLMQuotaError …". A successful real run waits for the quota reset
 - [ ] Report view: formatted Markdown with clickable source links
 - [ ] Chat page: ask follow-up questions, answers with citations
 - [ ] Sidebar: past topics and reports
-- [ ] Loading, error and empty states
+- [ ] Loading, error and empty states — known from the research page test: after a page reload the running job is forgotten by the page (the server still has it: `GET /api/research` could find it again); the 409 message shows the raw "409:" prefix
 
 ### Phase 7 — Quality, testing and evaluation
 - [ ] Automated tests for tools, chunking, retrieval and Q&A
