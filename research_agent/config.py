@@ -72,6 +72,18 @@ RESEARCH_PAGES_PER_QUESTION: int = 3
 NOTES_MAX_PER_PAGE: int = 8      # most useful facts to keep from one page
 NOTES_TEMPERATURE: float = 0.0   # note-taking must stick to the text: no creativity
 
+# The agent decides when a sub-question is answered (D-029). After each
+# search round it reflects; if something important is missing it searches
+# again with a new query, up to these limits:
+RESEARCH_MAX_ROUNDS_PER_QUESTION: int = 3   # 1 planned search + up to 2 follow-ups
+# A question is never "answered" from fewer sources than this, whatever the
+# LLM says: one source can be wrong, two let us cross-check (C-008).
+RESEARCH_MIN_SOURCES_PER_QUESTION: int = 2
+REFLECTION_TEMPERATURE: float = 0.2
+# Hard limits for a whole run, so the agent can never use up the free quota.
+RESEARCH_MAX_SEARCHES: int = 12      # Tavily credits per run
+RESEARCH_MAX_LLM_CALLS: int = 45     # Gemini calls per run (notes + reflections)
+
 
 class MissingAPIKeyError(RuntimeError):
     """Raised when a required API key is not set in .env."""

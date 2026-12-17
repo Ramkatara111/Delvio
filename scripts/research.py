@@ -41,13 +41,18 @@ def main() -> int:
     print("\n" + "=" * 70)
     for findings in result.findings:
         print(f"\n## {findings.sub_question.question}")
+        print(f"   searches: {findings.queries}  |  stopped: {findings.stop_reason}")
         if not findings.pages:
             print("   (no useful pages found)")
         for page in findings.pages:
             print(f"\n   Source: {page.title[:80]}\n   {page.url}")
             for note in page.notes:
                 print(f"   - {note}")
-    print(f"\nSources used: {len(result.source_urls)}   Time: {time.time() - start:.0f}s")
+    print(
+        f"\nSources used: {len(result.source_urls)}   "
+        f"Searches: {result.searches_used}   LLM calls: {result.llm_calls_used} (+1 plan)   "
+        f"Time: {time.time() - start:.0f}s"
+    )
     return 0
 
 

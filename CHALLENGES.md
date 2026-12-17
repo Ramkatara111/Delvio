@@ -98,3 +98,13 @@ Copy this template, give it the next number, and fill it in:
 - **Verification:** The run finished with 3 useful pages for that sub-question.
 - **Lesson:** Design the loop to tolerate failing pages; there are always more results.
 - **Status:** Accepted limitation
+
+## C-008: The LLM said "enough information" too easily
+- **Date:** 2026-12-17
+- **Phase / task:** Phase 2 — letting the agent decide when it has enough information
+- **Symptom:** Asked "How much did it cost to train DeepSeek R1?" with 1 page per round, the agent read one small blog with rough estimates ("$2–4.5 million") and decided `enough information` — even though the instructions said one weak source is not enough. In a full run, every question also stopped after the first round.
+- **Cause:** LLMs lean towards saying "yes, done". The instruction said "Do not chase perfection", which pushed further that way, and the model gave its verdict (`enough`) before writing down what was missing.
+- **Solution:** (1) A rule in code: a question needs at least `RESEARCH_MIN_SOURCES_PER_QUESTION` (2) sources; with fewer, the code overrides "enough" and searches again (using the LLM's query, or the question itself). (2) The JSON schema asks for `missing` *before* `enough`, so the model must list the gaps first. (3) Stricter wording: key facts that rest on one source, on estimates or on weak blogs are not enough; follow-up queries should look for stronger, official sources.
+- **Verification:** Same question again: the agent wrote "the current source is an unofficial blog", searched `DeepSeek R1 technical report training cost`, and found the official figure — $294,000 for R1 according to the supplementary information of DeepSeek's Nature paper, plus $5.576M for the V3 base model. 4 new offline tests check the rule.
+- **Lesson:** Put the rules that *must* hold in code; use the prompt for judgement. And make the model reason (list gaps) before it decides.
+- **Status:** Fixed

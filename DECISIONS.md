@@ -274,6 +274,15 @@ Records important choices: what was decided, what else was considered, and why. 
 - **Reasons:** Easier to understand, test and debug; predictable cost (≈1 search per question, 1 LLM call per page). Letting the agent decide when it knows enough is the next Phase 2 task, built on top of this.
 - **Consequences:** Notes are faithful to each source — including its mistakes — so checking sources against each other is needed later (Phase 3). First real run: 15 sources, ~80 notes, 100 s, 5 Tavily credits, 16 Gemini calls, no rate-limit errors.
 
+## D-029: The agent decides when it knows enough — reflection, plus hard limits in code
+- **Date:** 2026-12-17
+- **Status:** Decided
+- **Context:** With a fixed recipe (D-028) the agent always reads 3 pages and stops, even when those pages are weak or contradict each other. A real research agent should look at what it found and decide whether to keep searching.
+- **Options considered:** (A) keep the fixed recipe; (B) a "reflection" step after each search round: the LLM judges the notes and either says "enough" or gives a new search query; (C) full tool-calling, where the LLM chooses every action (search, read, stop) itself.
+- **Decision:** B. After each round the LLM returns `{missing, enough, next_search_query}` (structured output). Limits enforced in code, not the prompt: at most `RESEARCH_MAX_ROUNDS_PER_QUESTION` (3) rounds; at least `RESEARCH_MIN_SOURCES_PER_QUESTION` (2) sources before "enough" is accepted (C-008); a whole-run `Budget` of `RESEARCH_MAX_SEARCHES` (12) searches and `RESEARCH_MAX_LLM_CALLS` (45) LLM calls; a repeated or empty query stops the question. Each question records its `queries` and `stop_reason`.
+- **Reasons:** B adds real agent behaviour (observe → decide → act) while staying easy to follow and test, and cost stays predictable. C is more flexible but harder to debug and to bound; it can come later if needed.
+- **Consequences:** One extra LLM call per round. Measured: full DeepSeek run 15 sources, 5 searches, 20 LLM calls (+1 plan), 82 s — broad questions were answered in one round; a narrow, disputed question (R1 training cost) triggered a follow-up search that found the official figure. Worst case per run: 12 Tavily credits, 45 + 1 Gemini calls.
+
 ---
 
 ## Open questions (need the user's approval — NOT decided)

@@ -10,8 +10,10 @@ import pytest
 from research_agent.agent.planner import ResearchPlan, SubQuestion
 from research_agent.agent.researcher import (
     NOTES_SYSTEM_INSTRUCTION,
+    REFLECTION_SYSTEM_INSTRUCTION,
     Researcher,
     _LLMNotes,
+    _LLMReflection,
 )
 from research_agent.llm import LLMError, LLMResponse
 from research_agent.tools.fetch import FetchError, Page
@@ -55,13 +57,22 @@ class FakeFetcher:
 
 class FakeLLM:
     """Takes 'notes' by rule: pages whose URL contains 'useless' are not relevant,
-    'llm-error' raises LLMError, 'bad-json' returns broken JSON."""
+    'llm-error' raises LLMError, 'bad-json' returns broken JSON.
 
-    def __init__(self) -> None:
+    Reflection calls return the next scripted decision from `reflections`
+    (each a dict, or an Exception to raise); by default "enough"."""
+
+    def __init__(self, reflections: list | None = None) -> None:
         self.calls: list[dict] = []
+        self.reflections = list(reflections or [])
 
     def generate(self, prompt: str, **kwargs: object) -> LLMResponse:
         self.calls.append({"prompt": prompt, **kwargs})
+        if kwargs.get("response_schema") is _LLMReflection:
+            decision = self.reflections.pop(0) if self.reflections else enough()
+            if isinstance(decision, Exception):
+                raise decision
+            return self._reply(json.dumps(decision))
         url = prompt.split("Source URL: ")[1].split("\n")[0]
         if "llm-error" in url:
             raise LLMError("All models failed.")
@@ -71,8 +82,24 @@ class FakeLLM:
             text = json.dumps({"relevant": False, "notes": []})
         else:
             text = json.dumps({"relevant": True, "notes": [f"Fact A from {url}.", f"  Fact   B from {url}. "]})
+        return self._reply(text)
+
+    @staticmethod
+    def _reply(text: str) -> LLMResponse:
         return LLMResponse(text=text, model="fake", prompt_tokens=0, reply_tokens=0,
                            seconds=0.0, attempts=1, failures=[])
+
+    def count(self, schema: type) -> int:
+        """How many calls used this response schema (notes or reflection)."""
+        return sum(1 for call in self.calls if call.get("response_schema") is schema)
+
+
+def enough() -> dict:
+    return {"enough": True, "missing": "", "next_search_query": ""}
+
+
+def not_enough(query: str, missing: str = "the cost figure") -> dict:
+    return {"enough": False, "missing": missing, "next_search_query": query}
 
 
 def plan(*queries: str) -> ResearchPlan:
@@ -82,13 +109,17 @@ def plan(*queries: str) -> ResearchPlan:
     )
 
 
-def make_researcher(results: dict, broken: set[str] | None = None, pages: int = 2):
+def make_researcher(results: dict, broken: set[str] | None = None, pages: int = 2,
+                    rounds: int = 1, reflections: list | None = None, min_sources: int = 1,
+                    max_searches: int = 50, max_llm_calls: int = 100):
+    """A Researcher wired to fakes. rounds=1 means no reflection (fixed recipe)."""
     messages: list[str] = []
     fetcher = FakeFetcher(broken)
-    llm = FakeLLM()
+    llm = FakeLLM(reflections)
     researcher = Researcher(
         llm=llm, search=FakeSearch(results), fetcher=fetcher,
-        pages_per_question=pages, max_notes_per_page=8, progress=messages.append,
+        pages_per_question=pages, max_notes_per_page=8, max_rounds=rounds, min_sources=min_sources,
+        max_searches=max_searches, max_llm_calls=max_llm_calls, progress=messages.append,
     )
     return researcher, fetcher, llm, messages
 
@@ -189,3 +220,153 @@ def test_progress_messages_describe_each_step() -> None:
     assert "searched 'q1': 2 results" in text
     assert "skipped: HTTP 403" in text
     assert "took 2 notes" in text
+
+
+# --- The agent decides when it knows enough (reflection + budget, D-029) -------------
+
+def test_stops_after_first_round_when_llm_says_enough() -> None:
+    researcher, _, llm, messages = make_researcher(
+        {"q1": ["https://a.com"]}, rounds=3, reflections=[enough()]
+    )
+    findings = researcher.research(plan("q1")).findings[0]
+    assert findings.queries == ["q1"]
+    assert findings.stop_reason == "enough information"
+    assert llm.count(_LLMReflection) == 1
+    assert "   decided: enough information" in messages
+
+
+def test_searches_again_with_the_llms_new_query() -> None:
+    researcher, _, _, messages = make_researcher(
+        {"q1": ["https://a.com"], "deepseek r1 cost": ["https://b.com"]},
+        rounds=3, reflections=[not_enough("deepseek r1 cost"), enough()],
+    )
+    findings = researcher.research(plan("q1")).findings[0]
+    assert findings.queries == ["q1", "deepseek r1 cost"]
+    assert [p.url for p in findings.pages] == ["https://a.com", "https://b.com"]
+    assert findings.stop_reason == "enough information"
+    assert "   follow-up search 1: 'deepseek r1 cost'" in messages
+
+
+def test_follow_up_round_does_not_reuse_pages_already_noted() -> None:
+    researcher, fetcher, llm, _ = make_researcher(
+        {"q1": ["https://a.com"], "more": ["https://a.com", "https://b.com"]},
+        rounds=2, reflections=[not_enough("more")],
+    )
+    findings = researcher.research(plan("q1")).findings[0]
+    assert [p.url for p in findings.pages] == ["https://a.com", "https://b.com"]
+    assert llm.count(_LLMNotes) == 2          # a.com was not noted twice
+    assert fetcher.fetched == ["https://a.com", "https://b.com"]
+
+
+def test_stops_at_max_rounds_even_if_llm_wants_more() -> None:
+    researcher, _, llm, _ = make_researcher(
+        {"q1": [], "r2": [], "r3": []},
+        rounds=3, reflections=[not_enough("r2"), not_enough("r3"), not_enough("r4")],
+    )
+    findings = researcher.research(plan("q1")).findings[0]
+    assert findings.queries == ["q1", "r2", "r3"]
+    assert findings.stop_reason == "reached 3 search rounds"
+    assert llm.count(_LLMReflection) == 2  # no reflection after the last round
+
+
+@pytest.mark.parametrize("bad_query", ["", "   ", "Q1"])
+def test_stops_when_llm_gives_no_new_query(bad_query: str) -> None:
+    researcher, _, _, _ = make_researcher(
+        {"q1": ["https://a.com"]}, rounds=3, reflections=[not_enough(bad_query)]
+    )
+    findings = researcher.research(plan("q1")).findings[0]
+    assert findings.queries == ["q1"]
+    assert findings.stop_reason == "no new search query"
+
+
+@pytest.mark.parametrize("failure", [LLMError("All models failed."), {"wrong": "shape"}])
+def test_reflection_failure_stops_question_but_keeps_notes(failure: object) -> None:
+    researcher, _, _, _ = make_researcher({"q1": ["https://a.com"]}, rounds=3, reflections=[failure])
+    findings = researcher.research(plan("q1")).findings[0]
+    assert [p.url for p in findings.pages] == ["https://a.com"]
+    assert findings.stop_reason == "reflection failed"
+    assert any(s.startswith("reflection failed") for s in findings.skipped)
+
+
+def test_search_budget_stops_the_run_safely() -> None:
+    researcher, _, _, messages = make_researcher(
+        {"q1": ["https://a.com"], "more": ["https://b.com"], "q2": ["https://c.com"]},
+        rounds=3, reflections=[not_enough("more")], max_searches=2,
+    )
+    result = researcher.research(plan("q1", "q2"))
+    assert result.searches_used == 2
+    assert result.findings[0].queries == ["q1", "more"]
+    assert result.findings[1].queries == []
+    assert result.findings[1].stop_reason == "search budget used up"
+    assert "   stopped: search budget used up" in messages
+
+
+def test_llm_budget_stops_reading_more_pages() -> None:
+    researcher, fetcher, llm, _ = make_researcher(
+        {"q1": ["https://a.com", "https://b.com", "https://c.com"]},
+        pages=3, rounds=1, max_llm_calls=2,
+    )
+    result = researcher.research(plan("q1"))
+    assert result.llm_calls_used == 2
+    assert len(result.findings[0].pages) == 2
+    assert fetcher.fetched == ["https://a.com", "https://b.com"]  # c.com never downloaded
+    assert "LLM budget used up before reading more pages" in result.findings[0].skipped
+
+
+def test_budget_is_fresh_for_each_run() -> None:
+    researcher, _, _, _ = make_researcher({"q1": ["https://a.com"]}, max_searches=1)
+    assert researcher.research(plan("q1")).searches_used == 1
+    assert researcher.research(plan("q1")).searches_used == 1  # not blocked by the first run
+
+
+def test_reflection_request_shows_notes_sources_and_used_queries() -> None:
+    researcher, _, llm, _ = make_researcher(
+        {"q1": ["https://a.com"]}, rounds=2, reflections=[enough()]
+    )
+    researcher.research(plan("q1"))
+    call = next(c for c in llm.calls if c.get("response_schema") is _LLMReflection)
+    assert "Research question: Question about q1?" in call["prompt"]
+    assert "[Source 1] Title of https://a.com (https://a.com)" in call["prompt"]
+    assert "  - Fact A from https://a.com." in call["prompt"]
+    assert "Search queries already used:\n- q1" in call["prompt"]
+    assert call["system"] == REFLECTION_SYSTEM_INSTRUCTION
+
+
+# --- One source is never enough (C-008) ----------------------------------------------
+
+def test_code_overrides_enough_when_too_few_sources() -> None:
+    researcher, _, llm, messages = make_researcher(
+        {"q1": ["https://blog.com"], "Question about q1?": ["https://paper.org"]},
+        pages=1, rounds=3, min_sources=2, reflections=[enough(), enough()],
+    )
+    findings = researcher.research(plan("q1")).findings[0]
+    # The LLM said "enough" after 1 source, gave no query: the agent searched
+    # again using the question itself, then accepted "enough" with 2 sources.
+    assert findings.queries == ["q1", "Question about q1?"]
+    assert [p.url for p in findings.pages] == ["https://blog.com", "https://paper.org"]
+    assert findings.stop_reason == "enough information"
+    assert "   decided: missing only 1 source(s); need 2" in messages
+
+
+def test_too_few_sources_uses_the_llms_query_when_it_gives_one() -> None:
+    researcher, _, _, _ = make_researcher(
+        {"q1": ["https://blog.com"], "deepseek r1 paper": ["https://paper.org"]},
+        pages=1, rounds=3, min_sources=2,
+        reflections=[{"missing": "", "enough": True, "next_search_query": "deepseek r1 paper"}, enough()],
+    )
+    findings = researcher.research(plan("q1")).findings[0]
+    assert findings.queries == ["q1", "deepseek r1 paper"]
+
+
+def test_enough_is_accepted_once_min_sources_reached() -> None:
+    researcher, _, llm, _ = make_researcher(
+        {"q1": ["https://a.com", "https://b.com"]}, pages=2, rounds=3, min_sources=2, reflections=[enough()],
+    )
+    findings = researcher.research(plan("q1")).findings[0]
+    assert findings.queries == ["q1"]
+    assert findings.stop_reason == "enough information"
+
+
+def test_reflection_asks_for_gaps_before_the_verdict() -> None:
+    # The model writes JSON in field order, so "missing" must come before "enough".
+    assert list(_LLMReflection.model_fields) == ["missing", "enough", "next_search_query"]

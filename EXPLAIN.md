@@ -4,7 +4,7 @@ This file explains the whole project in simple language: what we are building, t
 
 It is updated after every completed task. Sections for phases that are not built yet say so; nothing here describes code that does not exist.
 
-> **Current status (2026-12-17):** Phases 0 and 1 complete. Phase 2 in progress: planner and research loop done — the agent can research a topic end to end and take sourced notes.
+> **Current status (2026-12-17):** Phases 0 and 1 complete. Phase 2 in progress: planner, research loop, and the agent deciding when it knows enough (reflection + limits) are done.
 
 ---
 
@@ -827,6 +827,66 @@ The notes copy each source accurately — including the source's mistakes:
 - An educational blog describes DeepSeek in generic terms ("Reinforcement Learning with Human Feedback", "tokenizer similar to BPE") that more technical sources (Sebastian Raschka's architecture gallery) describe much more precisely.
 
 That is *exactly* why the next steps exist: judge source quality (Phase 2) and **detect contradictions between sources** (Phase 3) before writing the report. A researcher who repeats every source uncritically isn't a good researcher — and neither is an agent.
+
+#### Task: The agent decides when it knows enough (done 2026-12-17)
+
+**From recipe to agent.** Until now the loop was a fixed recipe: search once, read 3 pages, move on. Now, after every search round, the agent **looks at its own notes and decides what to do next**:
+
+```
+search → read pages → take notes → REFLECT: "is this question answered?"
+                                     ├─ yes                → next sub-question
+                                     └─ no, X is missing   → search again with a new query
+```
+
+This **observe → decide → act** cycle is the heart of what people mean by an *agent*. The decision step is often called **reflection** (the model reflects on its own progress).
+
+##### The reflection step (`_reflect`)
+The LLM gets the question, all notes so far (numbered by source, with URLs) and the queries already used, and answers in JSON:
+```json
+{"missing": "The exact cost is not officially confirmed by DeepSeek, and the current source is an unofficial blog",
+ "enough": false,
+ "next_search_query": "DeepSeek R1 technical report training cost"}
+```
+Its rules (`REFLECTION_SYSTEM_INSTRUCTION`): not enough if something important is missing, if key facts rest on **one source, estimates or weak blogs**, or if sources contradict each other; a follow-up query should look for **stronger, official sources** (the paper, the company's announcement, major news).
+
+**Why `missing` comes before `enough`.** The model writes JSON from top to bottom, one token after another. If `enough` came first, it would give its verdict *before* thinking about gaps, and then explain it afterwards. Putting `missing` first forces "think first, then decide" — a small trick with a real effect.
+
+##### Limits — an agent must always stop
+An agent that decides for itself could, in principle, keep searching forever and use up the free quota. So there are **hard limits in code** (all in `config.py`):
+
+| Limit | Value | What happens |
+|---|---|---|
+| `RESEARCH_MAX_ROUNDS_PER_QUESTION` | 3 | at most 1 planned + 2 follow-up searches per question |
+| `RESEARCH_MIN_SOURCES_PER_QUESTION` | 2 | "enough" from fewer than 2 sources is overridden |
+| `RESEARCH_MAX_SEARCHES` | 12 | whole-run Tavily budget |
+| `RESEARCH_MAX_LLM_CALLS` | 45 | whole-run Gemini budget (notes + reflections) |
+
+Plus: an empty or repeated query stops the question (no endless loop of the same search). The `Budget` class counts searches and LLM calls; it is reset at the start of each run. Every question records `queries` (all searches used) and `stop_reason` (`enough information`, `reached 3 search rounds`, `search budget used up`, `no new search query`, `reflection failed`), so you can always see *why* the agent stopped.
+
+##### A real problem: the LLM said "enough" too easily (C-008)
+The first version only asked the LLM. On "How much did it cost to train DeepSeek R1?" (1 page per round) it read one small blog with rough estimates and said **enough** — breaking its own instructions. LLMs tend to say "yes, done".
+
+The fix has three parts: the **2-source rule in code** (prompt rules are suggestions; code rules always hold), `missing` before `enough`, and stricter wording. Same question, after the fix:
+```
+   read HTML 1518 words: DeepSeek R1 Training Cost Breakdown ...      (a blog)
+   took 1 notes
+   decided: missing The exact cost is not officially confirmed by DeepSeek, and the current source is an unofficial blog
+   follow-up search 1: 'DeepSeek R1 technical report training cost'
+   read HTML 2733 words: DeepSeek R1: Reasoning Model Benchmarks & How to Use
+   took 5 notes
+   decided: enough information
+```
+…and the new source cites the official figure: **$294,000** for R1 (147K H800 GPU hours, from the supplementary information of DeepSeek's September 2025 Nature paper), with **$5.576M** for the V3 base model it was built on. That also explains the "$5.6M for R1" mix-up from the first run.
+
+**Lesson:** rules that *must* hold go in code; the prompt is for judgement.
+
+##### Full run with reflection
+"Tell me everything about DeepSeek": **15 sources, 5 searches, 20 LLM calls (+1 for the plan), 82 s**. All 5 broad questions were judged answered after one round of 3 sources — follow-ups happen when sources are few or weak, as in the R1 example. The reflection costs one extra Gemini call per round.
+
+Two honest limits remain: the reflection does **not** yet notice small contradictions (the "Kim Benzie" co-founder from one profile site passed again), and it doesn't rate source quality page by page. Those are the next tasks: judge source quality (Phase 2) and detect contradictions (Phase 3).
+
+##### Tests
+17 new offline tests (28 for the researcher in total): stops when the LLM says enough; searches again with the LLM's new query; a follow-up round doesn't re-read pages already noted; stops at 3 rounds even if the LLM wants more; stops on an empty or repeated query; a failed or malformed reflection keeps the notes and stops the question; the search budget and the LLM budget stop the run safely; the budget is fresh for each run; the reflection request contains the notes, sources and used queries; and the C-008 rules (override with too few sources, fall back to the question as a query, accept "enough" once 2 sources exist, `missing` before `enough`). **122 offline tests pass.**
 
 ### Phase 3 — Analysis and report writing
 _Not built yet._
