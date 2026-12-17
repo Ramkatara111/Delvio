@@ -26,7 +26,7 @@ from pydantic import BaseModel, ValidationError
 from research_agent import config
 from research_agent.agent.planner import ResearchPlan, SubQuestion
 from research_agent.llm import LLMClient, LLMError
-from research_agent.tools.fetch import FetchError, Page, PageFetcher
+from research_agent.tools.fetch import FetchError, Page, PageFetcher, now_utc_iso
 from research_agent.tools.search import SearchError, WebSearch
 
 
@@ -41,6 +41,7 @@ class PageNotes:
     kind: str                   # "html" or "pdf"
     published_date: str | None
     notes: list[str]            # facts from this page relevant to the question
+    fetched_at: str = ""        # when the page was downloaded (UTC, ISO 8601)
 
 
 @dataclass
@@ -59,6 +60,20 @@ class QuestionFindings:
 
 
 @dataclass
+class Source:
+    """One page used in a research run, with its number for citations ([1], [2], ...)."""
+
+    id: int                     # 1, 2, 3, ... in the order the run first used it
+    url: str
+    title: str
+    kind: str
+    published_date: str | None
+    fetched_at: str
+    questions: list[int]        # which sub-questions (1-based) it gave notes for
+    notes_count: int            # notes taken from it, over all sub-questions
+
+
+@dataclass
 class ResearchResult:
     """The output of a whole research run."""
 
@@ -66,11 +81,47 @@ class ResearchResult:
     findings: list[QuestionFindings]
     searches_used: int = 0
     llm_calls_used: int = 0
+    created_at: str = field(default_factory=now_utc_iso)
 
     @property
     def source_urls(self) -> list[str]:
         """Every page that gave notes, in first-used order, without repeats."""
-        return list(dict.fromkeys(p.url for f in self.findings for p in f.pages))
+        return [source.url for source in self.sources]
+
+    @property
+    def sources(self) -> list[Source]:
+        """The run's numbered source list: every page that gave notes, once.
+
+        The numbers are stable for a given run (first-used order), so the
+        report can cite a note as [3] and list source 3 at the end.
+        """
+        by_url: dict[str, Source] = {}
+        for question_number, findings in enumerate(self.findings, start=1):
+            for page in findings.pages:
+                source = by_url.get(page.url)
+                if source is None:
+                    source = Source(
+                        id=len(by_url) + 1,
+                        url=page.url,
+                        title=page.title,
+                        kind=page.kind,
+                        published_date=page.published_date,
+                        fetched_at=page.fetched_at,
+                        questions=[],
+                        notes_count=0,
+                    )
+                    by_url[page.url] = source
+                if question_number not in source.questions:
+                    source.questions.append(question_number)
+                source.notes_count += len(page.notes)
+        return list(by_url.values())
+
+    def source_id(self, url: str) -> int:
+        """The citation number of `url` in this run. Raises KeyError if unused."""
+        for source in self.sources:
+            if source.url == url:
+                return source.id
+        raise KeyError(url)
 
 
 # --- Budget ---------------------------------------------------------------------------
@@ -329,6 +380,7 @@ class Researcher:
                         kind=page.kind,
                         published_date=page.published_date,
                         notes=notes,
+                        fetched_at=page.fetched_at,
                     )
                 )
                 used_urls.add(page.final_url)

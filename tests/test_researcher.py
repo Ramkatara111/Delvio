@@ -370,3 +370,35 @@ def test_enough_is_accepted_once_min_sources_reached() -> None:
 def test_reflection_asks_for_gaps_before_the_verdict() -> None:
     # The model writes JSON in field order, so "missing" must come before "enough".
     assert list(_LLMReflection.model_fields) == ["missing", "enough", "next_search_query"]
+
+
+# --- Tracking sources ----------------------------------------------------------------
+
+def test_sources_are_numbered_once_in_first_used_order() -> None:
+    researcher, _, _, _ = make_researcher({
+        "q1": ["https://a.com", "https://b.com"],
+        "q2": ["https://c.com", "https://a.com"],
+    })
+    result = researcher.research(plan("q1", "q2"))
+    sources = result.sources
+    assert [(s.id, s.url) for s in sources] == [
+        (1, "https://a.com"), (2, "https://b.com"), (3, "https://c.com"),
+    ]
+    a = sources[0]
+    assert a.questions == [1, 2]      # used for both sub-questions
+    assert a.notes_count == 4         # 2 notes per question
+    assert a.title == "Title of https://a.com"
+    assert a.published_date == "2025-01-20"
+    assert result.source_id("https://c.com") == 3
+    assert result.source_urls == ["https://a.com", "https://b.com", "https://c.com"]
+    with pytest.raises(KeyError):
+        result.source_id("https://never-used.com")
+
+
+def test_page_notes_keep_the_fetch_time() -> None:
+    researcher, _, _, _ = make_researcher({"q1": ["https://a.com"]})
+    result = researcher.research(plan("q1"))
+    fetched_at = result.findings[0].pages[0].fetched_at
+    assert fetched_at.endswith("+00:00")          # UTC
+    assert result.sources[0].fetched_at == fetched_at
+    assert result.created_at.endswith("+00:00")

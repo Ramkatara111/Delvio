@@ -1,6 +1,6 @@
 # PLAN.md — AI Research Agent
 
-> **Status:** Phases 0 and 1 complete. Phase 2 in progress (planner, research loop and "enough information" decisions done).
+> **Status:** Phases 0 and 1 complete. Phase 2 in progress (planner, research loop, "enough information" decisions and source tracking done).
 > **Last updated:** 2026-12-17
 
 ## 1. What we are building
@@ -97,7 +97,7 @@ Legend: `[ ]` not started · `[~]` in progress · `[x]` done and tested
 - [x] Planner: topic → list of sub-questions (e.g. history, technology, products, controversies, latest news) — `research_agent/agent/planner.py`, structured JSON output (D-027)
 - [x] Agent loop: for each sub-question, search → choose best results → fetch → take notes — `research_agent/agent/researcher.py`, `scripts/research.py` (first full run: 15 sources, 100 s)
 - [x] Let the agent decide when it has enough information (with a max step / cost limit) — reflection after each search round, at least 2 sources per question, budget of 12 searches and 45 LLM calls per run (D-029, C-008)
-- [ ] Track every source used (URL, title, date fetched)
+- [x] Track every source used (URL, title, date fetched) — numbered source list per run (`ResearchResult.sources`), fetch time on every page, runs saved as JSON in `data/runs/` (`research_agent/agent/run_store.py`, D-030)
 - [ ] Judge source quality: prefer primary/official sources and established outlets over SEO blogs (a live search for "DeepSeek R1 training cost" returned only small blogs in the top 3)
 - [ ] Logging so you can see each step the agent takes
 - [ ] Test on 3 sample topics

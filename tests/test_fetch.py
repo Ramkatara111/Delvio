@@ -76,6 +76,7 @@ def test_extracts_article_and_drops_clutter() -> None:
     assert page.published_date == "2025-02-01"
     assert page.word_count >= 30
     assert page.truncated is False
+    assert page.fetched_at.endswith("+00:00")  # stamped when downloaded, in UTC
 
 
 def test_final_url_after_redirect_is_kept() -> None:
@@ -328,3 +329,9 @@ def test_live_fetch_deepseek_r1_paper_pdf() -> None:
     assert "DeepSeek-R1" in page.title
     assert "reinforcement learning" in page.text.lower()
     assert page.truncated is True  # 86 pages > FETCH_MAX_CHARS
+
+
+def test_page_records_when_it_was_fetched() -> None:
+    from research_agent.tools.fetch import now_utc_iso
+    stamp = now_utc_iso()
+    assert len(stamp) == 25 and stamp.endswith("+00:00")   # e.g. 2026-12-17T10:42:05+00:00

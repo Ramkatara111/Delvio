@@ -4,7 +4,7 @@ This file explains the whole project in simple language: what we are building, t
 
 It is updated after every completed task. Sections for phases that are not built yet say so; nothing here describes code that does not exist.
 
-> **Current status (2026-12-17):** Phases 0 and 1 complete. Phase 2 in progress: planner, research loop, and the agent deciding when it knows enough (reflection + limits) are done.
+> **Current status (2026-12-17):** Phases 0 and 1 complete. Phase 2 in progress: planner, research loop, the agent deciding when it knows enough, and source tracking (numbered sources, saved runs) are done.
 
 ---
 
@@ -887,6 +887,56 @@ Two honest limits remain: the reflection does **not** yet notice small contradic
 
 ##### Tests
 17 new offline tests (28 for the researcher in total): stops when the LLM says enough; searches again with the LLM's new query; a follow-up round doesn't re-read pages already noted; stops at 3 rounds even if the LLM wants more; stops on an empty or repeated query; a failed or malformed reflection keeps the notes and stops the question; the search budget and the LLM budget stop the run safely; the budget is fresh for each run; the reflection request contains the notes, sources and used queries; and the C-008 rules (override with too few sources, fall back to the question as a query, accept "enough" once 2 sources exist, `missing` before `enough`). **122 offline tests pass.**
+
+#### Task: Track every source used (done 2026-12-17)
+
+**Why.** A research report is only as trustworthy as its sources. Every fact must be traceable to *which* page it came from, *what* that page is, and *when* we read it (web pages change). The report in Phase 3 will cite facts like this: "R1 scored 79.8 on AIME 2024 [2]", with a numbered source list at the end. This task builds that numbered list, and saves each run so it is never lost.
+
+##### 1. When was the page read? (`Page.fetched_at`)
+Every `Page` now gets a timestamp when it is downloaded, e.g. `2026-12-17T12:30:16+00:00` — the same idea as "accessed on" in a school bibliography. It is in **UTC** (the `+00:00`), so it means the same thing on any computer. The note-taking step copies it into `PageNotes.fetched_at`.
+
+`field(default_factory=now_utc_iso)` means "call this function each time a `Page` is created" — so the stamp is the moment that page was made, not the moment the program started.
+
+##### 2. The numbered source list (`ResearchResult.sources`)
+The run walks through all findings in order and gives each new URL the next number:
+```
+[1] OpenAI o3 vs DeepSeek r1: Which Reasoning Model is Best?
+    https://blog.promptlayer.com/openai-o3-vs-deepseek-r1-an-analysis-of-reasoning-models/
+    HTML, published 2025-01-28, read 2026-12-17T12:30:16+00:00, 8 notes, used for question(s) [1]
+```
+- A page used for two sub-questions appears **once**, with `questions=[1, 2]` — one number per source, as in any bibliography.
+- `result.source_id(url)` gives a URL's number; the script uses it to tag each note: `- DeepSeek-R1 supports a context length of up to 128,000 tokens ... [2]`.
+- The list is **computed** from the findings each time (a `@property`), never stored separately — so it can never disagree with the notes.
+
+##### 3. Saving a run (`research_agent/agent/run_store.py`)
+A run costs searches, LLM calls and a minute or two. Now the script saves it automatically:
+```
+Saved to: ...\ai-agent\data\runs\20261217-180050_what-is-deepseek-r1.json
+```
+- **Format: JSON**, plain text you can open in any editor (about 10 KB for 5 sources). `run_to_dict` turns the Python objects into dicts and lists; `run_from_dict` rebuilds them. The test `save → load → compare` checks that nothing gets lost on the way.
+- The file has a `"format": 1` field. If we ever change the layout, we bump the number, and old files give a clear error instead of loading wrongly.
+- **File name:** local time + a "slug" of the topic (lowercase, words joined by `-`, no characters Windows forbids such as `:` or `?`).
+- `data/` is git-ignored — research results stay on your laptop.
+- Errors at the edge: a missing file, broken JSON, a wrong format or a missing field each raise `RunFileError` with a clear message.
+
+**Show a saved run again** — instantly, with **no quota used**:
+```powershell
+.\.venv\Scripts\python.exe -m scripts.research --show data\runs\20261217-180050_what-is-deepseek-r1.json
+```
+This will be very useful in Phase 3: we can write and re-run the report step many times on the *same* saved research, without searching again.
+
+##### Tests
+`tests/test_run_store.py` (6 tests): save then load gives an identical run (including non-English text in the topic), the file is readable JSON with a source list, file names are readable and Windows-safe, and four kinds of bad file give `RunFileError`. Plus 2 researcher tests (sources numbered once in first-used order, with questions and note counts; fetch time kept) and 1 fetch test. **131 offline tests pass.**
+
+##### Live check
+"What is DeepSeek-R1?" with 2 questions × 2 pages: 5 sources, 3 searches, 8 LLM calls (+1 plan), 43 s, saved as 10.4 KB of JSON; `--show` printed it back in about 1 second.
+
+The run also shows again why the next task matters:
+- one source gives R1 a **published date of 2024-05-07** — eight months before R1 existed (page dates from websites are hints, not facts);
+- the "**$5.6 million**" training cost for R1 appears again, from a news-style blog (the official figure is $294K for R1 on top of $5.576M for the V3 base model);
+- one blog lists oddly exact "reward weights" (0.4 / 0.3 / 0.2 / 0.1) that appear in no technical source.
+
+Now that every note has a numbered, dated source, the next step is to **judge how much to trust each source**.
 
 ### Phase 3 — Analysis and report writing
 _Not built yet._

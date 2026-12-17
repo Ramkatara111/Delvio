@@ -283,6 +283,15 @@ Records important choices: what was decided, what else was considered, and why. 
 - **Reasons:** B adds real agent behaviour (observe → decide → act) while staying easy to follow and test, and cost stays predictable. C is more flexible but harder to debug and to bound; it can come later if needed.
 - **Consequences:** One extra LLM call per round. Measured: full DeepSeek run 15 sources, 5 searches, 20 LLM calls (+1 plan), 82 s — broad questions were answered in one round; a narrow, disputed question (R1 training cost) triggered a follow-up search that found the official figure. Worst case per run: 12 Tavily credits, 45 + 1 Gemini calls.
 
+## D-030: Track sources with numbers, and save every run as a JSON file
+- **Date:** 2026-12-17
+- **Status:** Decided
+- **Context:** Every fact in a report must carry its source (CLAUDE.md). The report (Phase 3) needs a stable number per source to cite (`[3]`), and a run costs quota and time, so it should not be lost when the script ends.
+- **Options considered:** (A) keep results only in memory; (B) save each run as a JSON file; (C) save runs in a database (SQLite, or ChromaDB right away).
+- **Decision:** B. `ResearchResult.sources` builds a numbered source list (first-used order, each URL once, with title, kind, published date, fetch time, which questions used it, note count). Each page records `fetched_at` (UTC) when downloaded. `research_agent/agent/run_store.py` saves a run to `data/runs/<local time>_<topic-slug>.json` (git-ignored) with a `format` version number, and loads it back. `scripts.research --show FILE` prints a saved run.
+- **Reasons:** JSON is plain text, readable in any editor, needs no new library, and fits the data shape. Later steps (report, knowledge base) can be developed and re-run from a saved run without spending searches or LLM calls. A database is not needed yet; ChromaDB comes in Phase 4 for the knowledge base itself.
+- **Consequences:** Source numbers are derived from the findings, not stored separately, so they can never get out of step with the notes. The file name uses local time (easy to recognise), the timestamps inside use UTC (unambiguous). If the file layout changes, `RUN_FORMAT_VERSION` must be bumped.
+
 ---
 
 ## Open questions (need the user's approval — NOT decided)

@@ -19,7 +19,8 @@ banners, scripts, footers. The agent only needs the article itself. We:
 """
 import io
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+from datetime import datetime, timezone
 from typing import Any
 
 import py3langid
@@ -54,6 +55,9 @@ class Page:
     language: str               # detected language code, e.g. "en"
     word_count: int
     truncated: bool             # True if text was cut to FETCH_MAX_CHARS
+    # When we downloaded it (UTC, ISO 8601). Web pages change, so a citation
+    # should say when the page was read, like "accessed on" in a bibliography.
+    fetched_at: str = field(default_factory=lambda: now_utc_iso())
 
 
 class PageFetcher:
@@ -244,6 +248,11 @@ class PageFetcher:
             word_count=word_count,
             truncated=truncated,
         )
+
+
+def now_utc_iso() -> str:
+    """The current time in UTC as ISO 8601, e.g. "2026-12-17T10:42:05+00:00"."""
+    return datetime.now(timezone.utc).isoformat(timespec="seconds")
 
 
 # --- Language detection ----------------------------------------------------------
