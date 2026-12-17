@@ -1,6 +1,6 @@
 # PLAN.md — AI Research Agent
 
-> **Status:** Phases 0–4 complete. Phase 5 built and tested offline (Gemini parts wait for the quota reset, 2026-12-18 ~13:30 IST). Phase 6a (command line) done. Phase 6b (FastAPI) started: research jobs.
+> **Status:** Phases 0–4 complete. Phase 5 built and tested offline (Gemini parts wait for the quota reset, 2026-12-18 ~13:30 IST). Phase 6a (command line) and 6b (FastAPI server) done — `/api/ask`'s real answer waits for the quota. Next: 6c React frontend (starts with a tooling decision for the user).
 > **Last updated:** 2026-12-17
 
 ## 1. What we are building
@@ -151,7 +151,7 @@ Legend: `[ ]` not started · `[~]` in progress · `[x]` done and tested
 - [~] Endpoint to ask a follow-up question — `POST /api/ask {question, conversation_id?, topic?}` (`api/chat.py`, D-061): the answer as JSON (sentences with source ids, sources, passages, reason), chat memory per `conversation_id` (newest 50 kept), the orchestrator's route, and an `offer` of research the browser may start (never started here). Tested: 7 offline tests; live on the real knowledge base: off-topic → "I don't know" + small-research offer with no Gemini call; "Who founded DeepSeek?" → 9 passages, then the quota error; "Tell me everything about solar power" → full-research offer. **A real answer waits for the quota reset**
 - [x] Endpoints to list topics and fetch saved reports — `GET /api/topics`, `GET /api/topics/{name}` (sub-questions + numbered sources), `GET /api/reports/{name}` (Markdown) in `api/library.py` (D-062), reusing D-058; names from the browser are checked (`safe_file`) so no file outside the folders can be read. Tested: 5 offline tests incl. unsafe names; live: 8 topics in 0.5 s, the Python 3.14 details (4 sub-questions, 22 sources) and report; `../.env`-style names → 404
 - [x] Allow the React app to call the server (CORS) — FastAPI's `CORSMiddleware` allows only `config.API_ALLOWED_ORIGINS` (the React dev server, `http://localhost:5173` / `127.0.0.1:5173`, Vite's default — to adjust when the React tooling is decided), methods GET/POST, headers Content-Type/Last-Event-ID (D-063). Tested: 4 offline tests; live in a real browser: a page on 127.0.0.1:5173 read the topics and asked a question, the same page on 127.0.0.1:5174 was blocked by the browser
-- [ ] Tests for the API
+- [x] Tests for the API — 30 endpoint tests in `tests/test_api.py` (written with each endpoint) plus `tests/test_api_journey.py`: the whole browser journey (start research → event stream → topic list → sources and report → question + follow-up) on the real runner, pipeline, files, knowledge base (in-memory ChromaDB), report writer and Q&A, with only planning, web, Gemini and embeddings faked. Coverage measured with `coverage` (D-064): `research_agent/api` 100% of lines (was 96%: the real runner and the shared knowledge base were untested)
 
 **6c. React frontend**
 - [ ] Decide React tooling (build tool, styling) — ask the user first

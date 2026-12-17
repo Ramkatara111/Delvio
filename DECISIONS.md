@@ -591,6 +591,14 @@ Records important choices: what was decided, what else was considered, and why. 
 - **Reasons:** The server spends free quota; even on 127.0.0.1, a page from any website open in your browser could otherwise reach it.
 - **Consequences:** Opening the React app on another address/port needs that address added to the list.
 
+## D-064: An end-to-end API test, and measuring test coverage
+- **Date:** 2026-12-18
+- **Status:** Decided
+- **Context:** Phase 6b's last task, "Tests for the API". Each endpoint already had tests with fakes; nothing tested the endpoints *together* on the real agent code, and "what is untested" was a guess.
+- **Decision:** (1) `tests/test_api_journey.py`: one test walks the browser's whole journey — start research, read its event stream, find it in the topic list, open its sources and report, ask a question and a follow-up — through the real job runner, pipeline, run/page files, knowledge base (ChromaDB in memory), report writer, history and Q&A; only planning, web research, Gemini and the embedding model are fakes. (2) The `coverage` tool (dev only, pinned in requirements.txt) measures which lines the tests run: `python -m coverage run -m pytest` then `python -m coverage report -m`.
+- **Reasons:** Pieces can each pass their own tests and still not fit together; the journey test checks the fit. Coverage turned "probably tested" into a list: the real research runner and the shared knowledge base (app.py, 11 lines) had no test; now `research_agent/api` is at 100% of lines.
+- **Consequences:** 100% of lines run is not "100% correct" — it only shows nothing is completely untested. The journey test found one behaviour worth knowing: two pages with identical text give one chunk (D-045), as designed.
+
 ---
 
 ## Open questions (need the user's approval — NOT decided)

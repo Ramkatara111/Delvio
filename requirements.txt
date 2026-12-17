@@ -34,3 +34,4 @@ python-dotenv==1.2.4    # loads API keys from the .env file
 
 # --- Testing ---
 pytest==9.2.0           # runs the automated tests in tests/
+coverage==7.18.0        # measures which code the tests run (python -m coverage run -m pytest; D-064)

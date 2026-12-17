@@ -2085,6 +2085,29 @@ Port 5173 is the default of **Vite**, a common React build tool. The React tooli
 
 **Phase 6b is now complete** except its test task.
 
+#### Task: Tests for the API, end to end (done 2026-12-18)
+
+Every endpoint already had its own tests (30 of them), written together with it. Two questions were still open:
+
+**1. Do the pieces fit together?** Each piece can pass its own tests and still not fit the next one, like two puzzle pieces that are each fine but don't connect. So `tests/test_api_journey.py` walks **the whole journey a browser will make**, in one test:
+1. start research on "Is coffee healthy?" → the job finishes with its result;
+2. read its live event stream → the stages arrive in order: plan, research, store, report, then `end`;
+3. the topic list now contains it, with its 2 sources and its report (real Markdown, with source anchors);
+4. ask "What does site 0 report about coffee?" → answered from the knowledge base the research *just filled*; then the follow-up "and site 1?" is understood from the conversation.
+
+Everything in between is **the real code**: the job runner, pipeline, run and page files, knowledge base (ChromaDB in memory), report writer, history, chat and Q&A. Only the outside world is faked: planning, web pages, Gemini and the embedding model. So it costs no quota and runs in about a second. It even showed a real behaviour: the two fake pages had identical text, and the knowledge base stored that chunk once, exactly as the duplicate rule from Phase 4 says.
+
+**2. What isn't tested at all?** Instead of guessing, I measured it with **coverage**, a tool that records which lines of code run while the tests run:
+```powershell
+.\.venv\Scripts\python.exe -m coverage run --source=research_agent -m pytest -q
+.\.venv\Scripts\python.exe -m coverage report -m
+```
+Before: the API code was at **96%**. The missing 4% was exactly the real research runner (which turns a finished run into the JSON the browser gets) and the shared knowledge base. Now: **100%** of `research_agent/api`. Careful: 100% means every line *ran* in some test, not that every line is *correct*; it shows that nothing is completely untested.
+
+**421 offline tests pass.**
+
+**Phase 6b (the web server) is complete.** Endpoints: health, start research, job status, live event stream, ask (with chat memory and research offers), topics, topic details, reports; CORS for the React app. The one thing not seen yet is a real answer and a real research run through it, which wait for the Gemini quota.
+
 
 ### Phase 7 — Testing and evaluation
 _Not built yet._
