@@ -573,6 +573,15 @@ Records important choices: what was decided, what else was considered, and why. 
 - **Reasons:** B keeps requests small and reuses the tested conversation code. D keeps the rule "research always needs the user's yes" — the click is the yes.
 - **Consequences:** Conversations are forgotten when the server restarts. The first question after a start takes ~10 s while the embedding model loads.
 
+## D-062: Read-only library endpoints, with file names checked
+- **Date:** 2026-12-18
+- **Status:** Decided
+- **Context:** Phase 6b: the React sidebar needs past research, and the report view a saved report.
+- **Decision:** `research_agent/api/library.py`, on top of `history.list_research()` (D-058): `GET /api/topics` (newest first: name, topic, time, counts, report names), `GET /api/topics/{name}` (+ sub-questions and the numbered source list, D-030), `GET /api/reports/{name}` (the Markdown and the research it belongs to). The browser renders the Markdown (the `[n]` links and source anchors are already in it, D-038). Writing a new report from the web is left out for now (`.\agent show N --write` does it).
+- **Security:** a name from the browser could try to reach other files ("../.env" = the API keys). `safe_file()` only accepts plain names (letters, digits, `_ . -`, no "..") of files that exist directly in the runs or reports folder; everything else is 404. Tested with encoded `../` and `..\` names.
+- **Reasons:** No new storage; the same files the command line shows. Sending Markdown keeps one report format for the CLI, the files and the web.
+- **Consequences:** The React app needs a Markdown renderer (Phase 6c).
+
 ---
 
 ## Open questions (need the user's approval — NOT decided)

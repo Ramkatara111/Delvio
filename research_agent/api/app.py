@@ -9,6 +9,9 @@ Endpoints so far:
     GET  /api/research/{job_id}       one job: status, progress events (?since=N for new ones only), result
     GET  /api/research/{job_id}/events   live progress as Server-Sent Events (D-060)
     POST /api/ask                     answer a question from the saved research, with chat memory (D-061)
+    GET  /api/topics                  past research, newest first (D-062)
+    GET  /api/topics/{name}           one research: sub-questions, numbered sources, reports
+    GET  /api/reports/{name}          a saved report's Markdown
 
 Like the command line, this module only calls into the agent; the agent
 never imports it.
@@ -25,6 +28,7 @@ from pydantic import BaseModel, Field
 from research_agent import config
 from research_agent.api.chat import ChatStore
 from research_agent.api.jobs import JobBusyError, JobManager
+from research_agent.api.library import list_topics, read_report, topic_details
 
 logger = logging.getLogger(__name__)
 
@@ -81,12 +85,14 @@ def make_research_runner(knowledge_base):
 
 
 def create_app(jobs: JobManager | None = None, poll_seconds: float = 0.5,
-               chats: ChatStore | None = None) -> FastAPI:
+               chats: ChatStore | None = None, runs_dir=None, reports_dir=None) -> FastAPI:
     """Build the app. Tests pass a JobManager with a fake runner (and a short poll)
     and a ChatStore with a fake knowledge base and Gemini."""
     knowledge_base = SharedKnowledgeBase()
     jobs = jobs or JobManager(make_research_runner(knowledge_base))
     chats = chats or ChatStore(knowledge_base)
+    runs_dir = runs_dir or config.RUNS_DIR            # tests pass temporary folders
+    reports_dir = reports_dir or config.REPORTS_DIR
     app = FastAPI(title="AI Research Agent", version="0.1",
                   description="Research topics on the web, then ask questions about them.")
 
@@ -143,5 +149,24 @@ def create_app(jobs: JobManager | None = None, poll_seconds: float = 0.5,
         `offer` says which research the browser may suggest; nothing is researched here.
         """
         return chats.ask(" ".join(request.question.split()), request.conversation_id, request.topic)
+
+    @app.get("/api/topics")
+    def topics() -> list[dict]:
+        """Every saved research, newest first, with the names of its reports."""
+        return list_topics(runs_dir, reports_dir)
+
+    @app.get("/api/topics/{name}")
+    def topic(name: str) -> dict:
+        details = topic_details(name, runs_dir, reports_dir)
+        if details is None:
+            raise HTTPException(status_code=404, detail=f"no saved research {name!r}")
+        return details
+
+    @app.get("/api/reports/{name}")
+    def report(name: str) -> dict:
+        found = read_report(name, reports_dir, runs_dir)
+        if found is None:
+            raise HTTPException(status_code=404, detail=f"no saved report {name!r}")
+        return found
 
     return app

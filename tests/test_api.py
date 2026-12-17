@@ -230,3 +230,54 @@ def test_ask_refuses_bad_input() -> None:
     client, _, _ = ask_client()
     assert client.post("/api/ask", json={"question": "x"}).status_code == 422
     assert client.post("/api/ask", json={}).status_code == 422
+
+
+# --- Past research and reports (D-062) -------------------------------------------------------------
+
+from research_agent.api.library import safe_file  # noqa: E402
+from tests.test_history import make_runs  # noqa: E402
+
+
+def library_client(tmp_path):
+    runs, reports = make_runs(tmp_path)
+    (tmp_path / "secret.md").write_text("outside the folder", encoding="utf-8")
+    app = create_app(JobManager(fake_runner, run_in_thread=False), runs_dir=runs, reports_dir=reports)
+    return TestClient(app)
+
+
+def test_topics_are_listed_newest_first(tmp_path) -> None:
+    topics = library_client(tmp_path).get("/api/topics").json()
+    from tests.test_run_store import sample_result
+    assert [t["topic"] for t in topics] == ["Coffee and health", sample_result().topic]
+    older = topics[1]
+    assert older["name"] == "20261217-100000_what-is-deepseek-v3" and older["when"] == "2026-12-17T10:00"
+    assert older["reports"] == ["20261217-100000_what-is-deepseek-v3", "20261217-100000_what-is-deepseek-v3-2"]
+    assert older["latest_report"] == "20261217-100000_what-is-deepseek-v3-2" and topics[0]["latest_report"] is None
+
+
+def test_one_topic_has_sub_questions_and_numbered_sources(tmp_path) -> None:
+    details = library_client(tmp_path).get("/api/topics/20261217-100000_what-is-deepseek-v3").json()
+    assert details["sub_questions"] and details["sub_questions"][0]["question"]
+    assert [s["id"] for s in details["source_list"]] == list(range(1, len(details["source_list"]) + 1))
+    assert {"url", "title", "reliability", "fetched_at"} <= set(details["source_list"][0])
+
+
+def test_a_report_is_returned_with_its_research(tmp_path) -> None:
+    report = library_client(tmp_path).get("/api/reports/20261217-100000_what-is-deepseek-v3-2").json()
+    assert report == {"name": "20261217-100000_what-is-deepseek-v3-2",
+                      "run_name": "20261217-100000_what-is-deepseek-v3",
+                      "markdown": "# report 20261217-100000_what-is-deepseek-v3-2.md"}
+
+
+def test_missing_and_unsafe_names_are_refused(tmp_path) -> None:
+    client = library_client(tmp_path)
+    for path in ["/api/reports/nope", "/api/topics/nope", "/api/topics/20261218-100000_broken",
+                 "/api/reports/..%2Fsecret", "/api/reports/%2E%2E%5Csecret", "/api/topics/..%2F..%2F.env"]:
+        assert client.get(path).status_code == 404, path
+
+
+def test_safe_file_only_allows_plain_names_inside_the_folder(tmp_path) -> None:
+    (tmp_path / "ok.md").write_text("x", encoding="utf-8")
+    assert safe_file(tmp_path, "ok", ".md") == tmp_path / "ok.md"
+    for name in ["../ok", "..", "C:\\ok", "/ok", "ok/../ok", ".hidden", "", "a" * 200]:
+        assert safe_file(tmp_path, name, ".md") is None, name

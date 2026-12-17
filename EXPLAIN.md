@@ -2040,6 +2040,25 @@ The offer already contains the topic and sizes, so the browser can show a "Resea
 
 A real answer waits for the quota reset.
 
+#### Task: Past research and reports for the browser (done 2026-12-18)
+
+| Endpoint | Gives |
+|---|---|
+| `GET /api/topics` | every saved research, newest first: topic, time, sub-questions, sources, report names |
+| `GET /api/topics/{name}` | one research: + its sub-questions and its numbered source list |
+| `GET /api/reports/{name}` | a saved report's Markdown, and which research it belongs to |
+
+These reuse the code behind `.\agent list` and `.\agent show` (`research_agent/api/library.py`, decision D-062): the files *are* the record, nothing new is stored. The report is sent as Markdown, the same text as the `.md` file; the React app will turn it into a formatted page (its `[1]` links and source anchors are already inside).
+
+**A security lesson: never trust a file name from the browser.** `/api/reports/{name}` opens a file. What if someone asks for `/api/reports/..%2F.env`? `%2F` is an encoded `/`, so the name becomes `../.env`: "go one folder up and open `.env`", which is **where your API keys are**. This classic attack is called **path traversal**. The fix, `safe_file()`:
+- only plain names are allowed (letters, digits, `_`, `.`, `-`; no `..`, no slashes);
+- the file must really exist **directly inside** the reports (or runs) folder;
+- anything else gets "404 not found", the same as a name that doesn't exist, so the answer gives nothing away.
+
+(The server only listens on your own computer anyway, but the check costs nothing and is the right habit.)
+
+**Checked.** 5 offline tests (the topic list, one topic's details, a report with its research, missing names, and unsafe names such as `../secret`, `..\secret`, `C:\…`, `.hidden`). **414 offline tests pass.** Live on the real files: 8 topics in 0.5 s; the Python 3.14 research (4 sub-questions, 22 sources) and its report (3,398 characters); four `../.env`-style requests all got 404.
+
 
 ### Phase 7 — Testing and evaluation
 _Not built yet._
