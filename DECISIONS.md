@@ -1,0 +1,152 @@
+# DECISIONS.md — Technical and architectural decisions
+
+Records important choices: what was decided, what else was considered, and why. Only decisions that were **actually made** go in the "Decided" section. Ideas waiting for approval stay under "Open questions".
+
+## Template
+
+```markdown
+## D-001: <short title>
+- **Date:** YYYY-MM-DD
+- **Status:** Decided / Superseded by D-0xx
+- **Context:** what problem needed a choice
+- **Options considered:** A, B, C (with short pros/cons)
+- **Decision:** what we chose
+- **Reasons:** why
+- **Consequences:** what this means for the project (trade-offs, follow-up work)
+```
+
+---
+
+## Decided
+
+## D-001: Keep project memory in four Markdown files (extended to five by D-014)
+- **Date:** 2026-12-17
+- **Status:** Decided (requested by the user)
+- **Context:** The project is built step by step over many sessions; plan, rules, problems and choices need to survive between sessions.
+- **Options considered:** (A) four Markdown files in the repo root; (B) an external tracker / doc; (C) no written record.
+- **Decision:** A — `PLAN.md`, `CLAUDE.md`, `CHALLENGES.md`, `DECISIONS.md`.
+- **Reasons:** Versioned with the code, readable by both the user and Claude, `CLAUDE.md` is loaded automatically by Claude Code.
+- **Consequences:** These files must be updated as part of every task.
+
+## D-002: The project must cost nothing
+- **Date:** 2026-12-17
+- **Status:** Decided (user's requirement)
+- **Context:** The user does not want to pay for any service and has no API keys yet. Laptop: integrated graphics, 16 GB RAM.
+- **Options considered:** paid APIs; free tiers / free keys; fully local models.
+- **Decision:** Use only free tools, free tiers and free API keys that need no payment card.
+- **Reasons:** User's budget.
+- **Consequences:** Free tiers have rate limits, so the code needs retries with waiting, caching, and per-run limits. Free plans can change, so external services are wrapped behind one small module each so they can be swapped.
+
+## D-003: Python for the agent and RAG backend
+- **Date:** 2026-12-17
+- **Status:** Decided
+- **Context:** Need a language for the agent, tools and knowledge base.
+- **Options considered:** Python (largest AI/RAG ecosystem, most learning material); TypeScript/Node.js (great for web, smaller AI ecosystem).
+- **Decision:** Python (3.14.5, already installed).
+- **Reasons:** Most agent and RAG examples use Python, so what the user learns transfers directly.
+- **Consequences:** Python 3.14 is recent; library compatibility must be checked during Phase 0 setup before relying on it.
+
+## D-004: Google Gemini free tier as the main LLM, Groq free tier as backup
+- **Date:** 2026-12-17
+- **Status:** Decided
+- **Context:** Need an LLM for planning, reading, analysis, report writing and Q&A, at zero cost.
+- **Options considered:** Claude / OpenAI (paid); Gemini free tier; Groq free tier (open models such as Llama); local model via Ollama.
+- **Decision:** Gemini free tier as main model; Groq free tier as optional fallback.
+- **Reasons:** Free and capable. A local model is impractical on a laptop without a dedicated GPU: slow on CPU and weak at multi-step agent work.
+- **Consequences:** All LLM calls go through one LLM client module so the provider can be switched. Free-tier data may be used by the provider to improve its products, so the agent must not be used with private information.
+
+## D-005: Tavily free plan for web search
+- **Date:** 2026-12-17
+- **Status:** Decided
+- **Context:** The agent needs to search the web from code.
+- **Options considered:** Tavily (built for AI agents, free plan); Brave Search API / Serper; unofficial DuckDuckGo library (no key, unreliable).
+- **Decision:** Tavily.
+- **Reasons:** Reliable, free monthly allowance, designed for agents.
+- **Consequences:** We will still write our own page-fetch-and-clean tool so the user learns how it works. Search calls are limited per research run to stay within the free allowance.
+
+## D-006: Local sentence-transformers model for embeddings
+- **Date:** 2026-12-17
+- **Status:** Decided
+- **Context:** RAG needs embeddings to find text by meaning.
+- **Options considered:** local sentence-transformers model; paid embedding APIs.
+- **Decision:** Local sentence-transformers model (specific model chosen in Phase 4).
+- **Reasons:** Free, offline, small enough to run on CPU with 16 GB RAM.
+- **Consequences:** One-time model download; embedding is slower than an API but has no limits.
+
+## D-007: ChromaDB as the knowledge base (vector database)
+- **Date:** 2026-12-17
+- **Status:** Decided
+- **Context:** Need to store chunks, embeddings and source metadata, and search them by similarity.
+- **Options considered:** ChromaDB; LanceDB / FAISS; Qdrant / Pinecone.
+- **Decision:** ChromaDB, stored in a local folder.
+- **Reasons:** Free, local, no server or account, simplest API for learning.
+- **Consequences:** Knowledge base lives on the laptop; it persists between runs.
+
+## D-008: Plain Python, no agent framework
+- **Date:** 2026-12-17
+- **Status:** Decided
+- **Context:** Could use LangChain / LangGraph / LlamaIndex or write the agent loop and RAG ourselves.
+- **Options considered:** plain code; LangChain / LangGraph / LlamaIndex.
+- **Decision:** Plain Python.
+- **Reasons:** The user is learning; writing the loop and RAG pipeline directly shows how they actually work.
+- **Consequences:** Slightly more code to write; frameworks can be explored later as a comparison.
+
+## D-009: Command line first, then a React frontend with a FastAPI backend
+- **Date:** 2026-12-17
+- **Status:** Decided (user chose React over Streamlit)
+- **Context:** Need an interface for starting research, reading reports and asking follow-up questions.
+- **Options considered:** Streamlit (Python only, quick, basic look); React + FastAPI (two languages, more code, fully custom, closer to real products).
+- **Decision:** Build a command-line interface first (Phases 1–5) to test the agent. In Phase 6, add a FastAPI server that exposes the agent as an API, and a React app that talks to it.
+- **Reasons:** The user wants React. Keeping the agent independent of the UI means the UI can be added later without rewriting the agent.
+- **Consequences:** Agent code must not depend on any UI. Phase 6 needs: API design, live progress updates from backend to browser, and CORS setup. Node.js 22 is already installed. React tooling details (e.g. build tool, styling library) will be decided in Phase 6.
+
+## D-010: Local git only until the project is final
+- **Date:** 2026-12-17
+- **Status:** Decided (user's choice)
+- **Context:** Need version history; question of whether to publish to GitHub now.
+- **Options considered:** local git only; local git + GitHub from the start.
+- **Decision:** Use local git and commit after each task. Push to GitHub only at the end, when the user says the project is final.
+- **Reasons:** User's preference.
+- **Consequences:** No remote is added. Work exists only on this laptop until then, so the folder should not be deleted.
+
+## D-011: Fallback to Python 3.12 if 3.14 is incompatible
+- **Date:** 2026-12-17
+- **Status:** Decided (user approved)
+- **Context:** Python 3.14 is recent; ChromaDB or sentence-transformers may not support it yet.
+- **Options considered:** wait for library support; switch libraries; install Python 3.12 alongside 3.14 for this project.
+- **Decision:** If needed, install Python 3.12 alongside 3.14 and use it for this project's virtual environment. Tell the user before installing.
+- **Reasons:** Keeps the chosen stack; does not affect the user's existing Python.
+- **Consequences:** Only triggered if a real incompatibility is found in Phase 0 (would also be logged in `CHALLENGES.md`).
+
+## D-012: Default research size
+- **Date:** 2026-12-17
+- **Status:** Decided (user accepted the proposed default)
+- **Context:** More sources give better reports but are slower and use more free-tier quota.
+- **Options considered:** small (~5 pages), medium (10–15 pages), large (30+ pages).
+- **Decision:** About 5 sub-questions and 10–15 pages per topic, set in config so it can be tuned.
+- **Reasons:** Good balance of report quality, speed (~2–5 minutes) and free-tier limits.
+- **Consequences:** Values live in the config file, not hard-coded.
+
+## D-013: English only for now
+- **Date:** 2026-12-17
+- **Status:** Decided (user's choice)
+- **Context:** Reports and answers could support Hindi or other languages.
+- **Options considered:** English only; English + Hindi.
+- **Decision:** English only. Hindi may be added later only if the user asks.
+- **Reasons:** Keeps the first version simpler.
+- **Consequences:** Prompts and tests target English.
+
+## D-014: Add EXPLAIN.md as a fifth project document
+- **Date:** 2026-12-17
+- **Status:** Decided (requested by the user)
+- **Context:** The user is learning and wants one place that explains the project, the code and every phase.
+- **Options considered:** explanations in chat only; code comments only; a dedicated learning document.
+- **Decision:** Maintain `EXPLAIN.md`, updated after every task.
+- **Reasons:** Chat history is hard to revisit; a single document can be read in order like a course.
+- **Consequences:** Every task's workflow includes updating `EXPLAIN.md`.
+
+---
+
+## Open questions (need the user's approval — NOT decided)
+
+_None right now. React tooling and the specific embedding model will be raised in their phases._

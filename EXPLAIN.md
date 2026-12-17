@@ -1,0 +1,224 @@
+# EXPLAIN.md — Learning guide to the AI Research Agent
+
+This file explains the whole project in simple language: what we are building, the ideas behind it, the tools we chose, and — phase by phase — the code we actually wrote and how it works.
+
+It is updated after every completed task. Sections for phases that are not built yet say so; nothing here describes code that does not exist.
+
+> **Current status (2026-12-17):** Planning done, tech stack chosen, local git set up. No application code written yet.
+
+---
+
+## Contents
+1. [What we are building](#1-what-we-are-building)
+2. [Core concepts](#2-core-concepts)
+3. [The tech stack and why](#3-the-tech-stack-and-why)
+4. [How all the parts fit together](#4-how-all-the-parts-fit-together)
+5. [Phase-by-phase build log](#5-phase-by-phase-build-log)
+6. [Glossary](#6-glossary)
+
+---
+
+## 1. What we are building
+
+You type a topic, for example **"Tell me everything about DeepSeek"**. The agent then works on its own:
+
+1. **Plans** — splits the topic into smaller questions: *What is DeepSeek? Who founded it? What models has it released? How were they trained? What controversies exist?*
+2. **Searches** the web for each question.
+3. **Reads** the best pages and keeps the useful parts.
+4. **Analyses** — compares sources, notices where they agree or disagree.
+5. **Writes a report** in Markdown, with a numbered source link for every claim.
+6. **Remembers** everything it read in a knowledge base on your laptop.
+
+Later you can ask **follow-up questions** ("How much did training R1 cost?") and the agent answers from what it already collected, citing the sources — without searching the web again.
+
+---
+
+## 2. Core concepts
+
+### 2.1 What is an LLM?
+A **Large Language Model** is a program trained on huge amounts of text. You give it text (a *prompt*) and it gives back text. It can summarise, answer, plan and write. Our LLM is **Google Gemini**.
+
+Limitations that shape our design:
+- It only knows what it saw during training, so it can be **out of date**.
+- It can **make things up** confidently ("hallucinate").
+- It can only read a limited amount of text at once (its **context window**).
+
+Our agent fixes the first two by giving the LLM **fresh, real sources** to work from.
+
+### 2.2 What is an AI agent?
+A normal chatbot answers once. An **agent** works in a **loop**: it decides an action, does it, looks at the result, and decides the next action — until the goal is reached.
+
+```
+goal: "research DeepSeek"
+loop:
+    LLM thinks: "I should search for 'DeepSeek founder'"
+    → run the search tool
+    → give the results back to the LLM
+    LLM thinks: "This page looks useful, read it"
+    → run the fetch tool
+    → give the page text back to the LLM
+    ...
+    LLM thinks: "I have enough" → stop and write the report
+```
+
+The pieces of an agent:
+- **The LLM** — makes decisions.
+- **Tools** — normal Python functions the LLM is allowed to ask us to run (search, fetch a page).
+- **The loop** — our Python code that runs tools and feeds results back.
+- **Limits** — max steps / max pages, so it cannot run forever or use up the free quota.
+
+Key idea: **the LLM never runs code itself.** It only *asks* ("please call `web_search` with this query"), and our code does it.
+
+### 2.3 What is RAG?
+**Retrieval-Augmented Generation** = *find relevant text first, then let the LLM answer using it.*
+
+Analogy: an open-book exam. Instead of answering from memory, you first look up the right pages in your notes, then write the answer from them.
+
+Two halves:
+
+**Storing (indexing)** — done after research:
+```
+web page → split into chunks → turn each chunk into an embedding → save in ChromaDB
+```
+
+**Answering (retrieval + generation)** — done for each follow-up question:
+```
+question → embedding → find the most similar chunks in ChromaDB
+        → give question + those chunks to the LLM → answer with citations
+```
+
+### 2.4 What is an embedding?
+A list of numbers (e.g. 384 numbers) that represents the **meaning** of a piece of text. Texts with similar meaning get similar numbers, even with different words:
+
+- "DeepSeek's founder" and "who started DeepSeek" → very close
+- "DeepSeek's founder" and "banana bread recipe" → far apart
+
+That lets us search by **meaning**, not just matching keywords.
+
+### 2.5 What is chunking?
+Web pages are long. We cut them into smaller pieces (**chunks**), e.g. a few hundred words each, with a small overlap so sentences at the edges are not lost. Then retrieval can return the exact paragraph that answers a question instead of a whole page.
+
+### 2.6 What is a vector database?
+A database built to store embeddings ("vectors") and quickly answer: *"which stored chunks are most similar to this one?"* Ours is **ChromaDB**. Next to each chunk we also store **metadata**: source URL, page title, topic, date — that is how answers can cite their sources.
+
+---
+
+## 3. The tech stack and why
+
+Everything is **free** (decision D-002). Full reasoning is in `DECISIONS.md`.
+
+| Part | Choice | Why |
+|---|---|---|
+| Language | **Python 3.14** | Most AI/RAG learning material uses Python |
+| LLM (main) | **Google Gemini, free tier** | Capable and free |
+| LLM (backup) | **Groq, free tier** | Free, fast; used if Gemini hits its limit |
+| Web search | **Tavily, free plan** | Search API built for AI agents |
+| Page reading | **Our own fetcher** | So you learn how pages are downloaded and cleaned |
+| Embeddings | **sentence-transformers** (local) | Free, runs on your laptop's CPU |
+| Knowledge base | **ChromaDB** (local folder) | Free, no server, simple |
+| Framework | **None — plain Python** | You see every step of the agent and RAG |
+| Interface | **CLI → FastAPI → React** | Simple first, then a real web app |
+
+Why not run the LLM on your laptop? Without a dedicated graphics card, local LLMs run on the CPU: slow, and small models are weak at multi-step planning. A free cloud API is faster and smarter. Embedding models are tiny, so those *do* run locally.
+
+### What is an API key?
+A secret code that identifies your program to a service (Gemini, Tavily). It is free to get, but must be kept private: it goes in a `.env` file that is never committed to git or shared.
+
+---
+
+## 4. How all the parts fit together
+
+```
+React website  ⇄  FastAPI  ⇄  Research Agent (plain Python)
+                                 ├─ Gemini / Groq  → thinking & writing
+                                 ├─ Tavily         → web search
+                                 ├─ Page fetcher   → read pages
+                                 └─ RAG
+                                     ├─ sentence-transformers → embeddings
+                                     └─ ChromaDB              → memory
+```
+
+A design rule we follow: **the agent does not know about the interface.** The command line and the React app are just two "remote controls" for the same agent. That is why we can build the agent first and add React later without rewriting it.
+
+---
+
+## 5. Phase-by-phase build log
+
+Each entry is written only after the task is built and tested.
+
+### Phase 0 — Planning and setup
+- **Done:** project documents (`PLAN.md`, `CLAUDE.md`, `CHALLENGES.md`, `DECISIONS.md`, this file) and tech stack choice.
+
+#### Task: Local git repository and `.gitignore` (done 2026-12-17)
+
+**What is git?** A tool that saves snapshots of your project over time. Each snapshot is a **commit**, with a message saying what changed. If something breaks later, we can compare with, or go back to, an earlier commit. It is like "save points" in a game.
+
+**What we did:**
+1. `git init -b main` — turned the folder into a git repository. Git keeps its history in a hidden `.git` folder. `-b main` names the main line of history ("branch") `main`.
+2. Created `.gitignore` — a list of patterns for files git must **never** save.
+3. Made the first commit with the five project documents.
+
+**Why `.gitignore` matters here.** The most important line is `.env`: that file will hold your API keys. If it were committed and later pushed to GitHub, anyone could copy your keys. The file groups the rules:
+
+| Pattern | What it keeps out | Why |
+|---|---|---|
+| `.env`, `.env.*` (but `!.env.example`) | Secret keys | Security. The `!` means "except": the empty template *is* saved, so others know which keys are needed |
+| `.venv/`, `__pycache__/` | Python packages and compiled files | Large, and rebuilt automatically |
+| `data/`, `logs/` | Knowledge base, page cache, logs | Generated when the agent runs; can be big |
+| `node_modules/`, `frontend/dist/` | React packages and builds (Phase 6) | Huge, rebuilt by `npm install` |
+| `.vscode/`, `Thumbs.db`, ... | Editor and Windows clutter | Not part of the project |
+
+**How we tested it.** `git check-ignore` asks git "would you ignore this path?". Results: `.env`, `.env.local`, `.venv/`, `data/`, `__pycache__/`, `node_modules/`, `logs/` → ignored; `.env.example` and a normal code file → tracked. We also confirmed there is no GitHub remote (local only, decision D-010).
+
+**Useful commands for you:**
+- `git status` — what changed since the last commit
+- `git log --oneline` — list of commits
+
+- _Remaining Phase 0 setup (folders, virtual environment, API keys, first LLM call) not built yet._
+
+### Phase 1 — Core tools (LLM client, search, page fetcher)
+_Not built yet._
+
+### Phase 2 — The research agent loop
+_Not built yet._
+
+### Phase 3 — Analysis and report writing
+_Not built yet._
+
+### Phase 4 — Knowledge base (storing for RAG)
+_Not built yet._
+
+### Phase 5 — Follow-up Q&A (answering with RAG)
+_Not built yet._
+
+### Phase 6 — Interface (CLI, FastAPI, React)
+_Not built yet._
+
+### Phase 7 — Testing and evaluation
+_Not built yet._
+
+### Phase 8 — Polish and documentation
+_Not built yet._
+
+---
+
+## 6. Glossary
+
+| Term | Simple meaning |
+|---|---|
+| **Agent** | An LLM in a loop that chooses actions and uses tools to reach a goal |
+| **API** | A way for one program to talk to another over the internet |
+| **API key** | Secret code that lets your program use a service |
+| **Chunk** | A small piece of a longer document |
+| **Citation** | A reference showing which source a claim came from |
+| **Context window** | The maximum amount of text an LLM can read at once |
+| **Embedding** | Numbers that represent the meaning of text |
+| **Hallucination** | When an LLM states something false as if it were true |
+| **LLM** | Large Language Model — the AI that reads and writes text |
+| **Metadata** | Extra info stored with a chunk (URL, title, date) |
+| **Prompt** | The text instructions we send to the LLM |
+| **RAG** | Retrieve relevant saved text, then generate an answer from it |
+| **Rate limit** | Max number of requests a free service allows per minute/day |
+| **Tool** | A Python function the LLM can ask the agent to run |
+| **Vector database** | A database that finds text by similarity of meaning |
+| **Virtual environment** | A private folder of Python packages just for this project |

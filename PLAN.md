@@ -1,0 +1,171 @@
+# PLAN.md — AI Research Agent
+
+> **Status:** Planning done, tech stack decided. No code written yet.
+> **Last updated:** 2026-12-17
+
+## 1. What we are building
+
+An AI research agent you can give a topic or question, for example *"Tell me everything about DeepSeek."* It will:
+
+1. **Plan:** break the topic into smaller research questions.
+2. **Search:** look up each question on the internet.
+3. **Read:** fetch the pages it finds and pull out the useful text.
+4. **Analyse:** compare sources, spot agreements and contradictions, judge reliability.
+5. **Report:** write a detailed Markdown report with explanations and a link for every claim.
+6. **Remember (RAG):** save everything it read in a knowledge base, so you can ask follow-up questions later and get answers grounded in that saved material, with citations.
+
+**Goal:** an agent that can research, understand, remember and explain complex topics.
+
+## 2. Key ideas, in simple words
+
+- **LLM (Large Language Model):** the "brain" (e.g. Claude) that reads text and writes text.
+- **Agent:** an LLM running in a loop. It decides what to do next, uses **tools** (search, fetch a page), looks at the result, and repeats until the job is done.
+- **Tool:** a normal function the LLM is allowed to call, like `web_search("DeepSeek R1 training cost")`.
+- **RAG (Retrieval-Augmented Generation):** before answering, we *retrieve* the most relevant saved text and give it to the LLM, so the answer is based on real sources and not only on the model's memory.
+- **Embedding:** a list of numbers that represents the meaning of a piece of text. Texts with similar meaning get similar numbers.
+- **Vector database:** a store that keeps text plus its embedding, and can quickly find "the chunks most similar in meaning to this question".
+- **Chunking:** cutting long pages into smaller pieces (e.g. ~500 words) so retrieval can find the exact relevant part.
+
+## 3. High-level architecture (proposed)
+
+```
+            ┌──────────────┐
+ You ──────▶│  Interface   │  CLI first; later React app ⇄ FastAPI server
+            └──────┬───────┘
+                   │ topic / question
+            ┌──────▼───────┐
+            │ Orchestrator │  decides: new research or follow-up?
+            └──┬────────┬──┘
+   research    │        │   follow-up question
+     ┌─────────▼──┐   ┌─▼──────────────┐
+     │  Research  │   │   RAG Q&A      │
+     │   Agent    │   │ retrieve → LLM │
+     └─┬───┬───┬──┘   └──────▲─────────┘
+       │   │   │             │
+  plan  search  fetch+clean  │
+       │   │   │             │
+     ┌─▼───▼───▼──┐   ┌──────┴─────────┐
+     │  Analyse   │──▶│ Knowledge base │  chunks + embeddings + source URLs
+     │  & Report  │   │ (vector DB)    │
+     └─────┬──────┘   └────────────────┘
+           ▼
+     reports/<topic>.md
+```
+
+### Tech stack (all free — see `DECISIONS.md` D-002 to D-009)
+
+| Part | Choice |
+|---|---|
+| Language | Python 3.14 (backend), JavaScript/React (frontend, Phase 6) |
+| LLM | Google Gemini free tier (main), Groq free tier (backup) |
+| Web search | Tavily free plan + our own page fetcher |
+| Embeddings | Local sentence-transformers model (CPU) |
+| Knowledge base | ChromaDB (local folder) |
+| Agent framework | None — plain Python |
+| Interface | CLI first, then FastAPI + React |
+
+## 4. Phases and tasks
+
+Legend: `[ ]` not started · `[~]` in progress · `[x]` done and tested
+
+### Phase 0 — Planning and setup
+- [x] Create `PLAN.md`, `CLAUDE.md`, `CHALLENGES.md`, `DECISIONS.md`
+- [x] Create `EXPLAIN.md` learning guide (updated after every task)
+- [x] Agree on working preferences (local git only, English only, research size, stop after each task)
+- [x] Agree on the tech stack (language, LLM provider, search API, vector DB) — see `DECISIONS.md`
+- [ ] Create free Gemini and Tavily accounts and API keys (you do this; Groq optional)
+- [x] Initialise local git repository and `.gitignore` (no GitHub until the project is final)
+- [ ] Confirm Python 3.14 works with ChromaDB and sentence-transformers (fallback: Python 3.12, see D-011)
+- [ ] Create project folder structure
+- [ ] Set up virtual environment / package manager and dependency file
+- [ ] Set up `.env` for API keys (never committed) and a `.env.example`
+- [ ] "Hello LLM" script: send one prompt to the LLM and print the reply
+
+### Phase 1 — Core building blocks (tools)
+- [ ] LLM client wrapper (one place to call the model, handle errors and retries)
+- [ ] Web search tool: query → list of `{title, url, snippet}`
+- [ ] Page fetch tool: URL → clean readable text (strip menus, ads, scripts)
+- [ ] Handle failures: timeouts, blocked sites, PDFs, non-English pages
+- [ ] Unit tests for each tool
+
+### Phase 2 — The research agent (agentic loop)
+- [ ] Planner: topic → list of sub-questions (e.g. history, technology, products, controversies, latest news)
+- [ ] Agent loop: for each sub-question, search → choose best results → fetch → take notes
+- [ ] Let the agent decide when it has enough information (with a max step / cost limit)
+- [ ] Track every source used (URL, title, date fetched)
+- [ ] Logging so you can see each step the agent takes
+- [ ] Test on 3 sample topics
+
+### Phase 3 — Analysis and report generation
+- [ ] Combine notes per sub-question
+- [ ] Detect contradictions between sources and flag them
+- [ ] Generate a structured Markdown report: summary, sections, key facts, open questions, sources
+- [ ] Inline citations like `[1]` linking to the source list
+- [ ] Save reports to `reports/`
+- [ ] Check: every claim in the report has a source
+
+### Phase 4 — Knowledge base (the "R" in RAG)
+- [ ] Chunk fetched pages into pieces with overlap
+- [ ] Create embeddings for each chunk
+- [ ] Store chunks + embeddings + metadata (URL, title, topic, date) in a vector DB
+- [ ] Avoid storing duplicates (same URL / same text)
+- [ ] Retrieval function: question → top-k most relevant chunks
+- [ ] Test retrieval quality on known questions
+
+### Phase 5 — Follow-up Q&A (the "AG" in RAG)
+- [ ] Q&A: question → retrieve chunks → LLM answers using only those chunks, with citations
+- [ ] Say "I don't know from the saved research" when the knowledge base has no answer
+- [ ] Option: if the knowledge base lacks the answer, offer to run new research
+- [ ] Conversation memory (remember earlier questions in the same chat)
+- [ ] Orchestrator: decide automatically whether input is a new topic or a follow-up
+
+### Phase 6 — User interface
+**6a. Command line**
+- [ ] Command-line interface: `research "topic"` and `ask "question"`
+- [ ] Show live progress (which step the agent is on)
+- [ ] List past topics and reports
+
+**6b. FastAPI backend (Python web server)**
+- [ ] Endpoint to start a research run
+- [ ] Live progress updates from server to browser (e.g. streaming events)
+- [ ] Endpoint to ask a follow-up question
+- [ ] Endpoints to list topics and fetch saved reports
+- [ ] Allow the React app to call the server (CORS)
+- [ ] Tests for the API
+
+**6c. React frontend**
+- [ ] Decide React tooling (build tool, styling) — ask the user first
+- [ ] Create the React project in a `frontend/` folder
+- [ ] Research page: enter a topic, see live agent progress
+- [ ] Report view: formatted Markdown with clickable source links
+- [ ] Chat page: ask follow-up questions, answers with citations
+- [ ] Sidebar: past topics and reports
+- [ ] Loading, error and empty states
+
+### Phase 7 — Quality, testing and evaluation
+- [ ] Automated tests for tools, chunking, retrieval and Q&A
+- [ ] Small evaluation set: questions with known answers to measure accuracy
+- [ ] Measure and limit cost (tokens, number of searches per run)
+- [ ] Caching so the same page is not fetched twice
+
+### Phase 8 — Polish and documentation
+- [ ] `README.md` with setup and usage
+- [ ] Configuration file (models, limits, number of sources)
+- [ ] Clean error messages for missing API keys, no internet, etc.
+- [ ] Final review of `CHALLENGES.md`, `DECISIONS.md` and `EXPLAIN.md`
+- [ ] Push to GitHub (only when the user says the project is final)
+
+### Future ideas (not planned yet)
+- [ ] Scheduled re-research to keep topics up to date
+- [ ] Export reports to PDF
+- [ ] Hindi (or other language) reports and answers
+- [ ] Multiple specialised agents (searcher, critic, writer)
+- [ ] Support for uploading your own documents into the knowledge base
+
+## 5. Definition of done (whole project)
+
+- You type a topic and get a sourced, detailed report saved to disk.
+- You ask follow-up questions and get answers with citations from the saved research.
+- Knowledge persists after closing and reopening the program.
+- Core parts have passing tests.
+- You understand how each part works.

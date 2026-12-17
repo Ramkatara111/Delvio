@@ -1,0 +1,90 @@
+# CLAUDE.md — How to work on this project
+
+## Project in one line
+An AI research agent: give it a topic, it researches the web, writes a sourced report, and stores what it learned in a RAG knowledge base for follow-up questions. Full roadmap: `PLAN.md`.
+
+## Tech stack (decided — see `DECISIONS.md`)
+- **Backend:** Python 3.14, plain code (no LangChain / LlamaIndex).
+- **LLM:** Google Gemini free tier; Groq free tier as backup. All calls go through one LLM client module.
+- **Search:** Tavily free plan, plus our own page fetcher.
+- **Embeddings:** local sentence-transformers model. **Vector DB:** ChromaDB (local folder).
+- **Interface:** CLI first; later FastAPI backend + React frontend in `frontend/`.
+- The agent code must never depend on the UI. The CLI and FastAPI only call into it.
+- **Language of reports and answers:** English only for now (Hindi may be added later, only if the user asks).
+
+## About the user
+- The user is **learning Agentic AI and RAG** and knows **basic Python** (functions, classes, pip, virtual environments).
+- Explain in simple language. Define a term the first time it appears. Prefer a short example or analogy over theory.
+- Claude writes the full, proper code. The user does not write code as exercises unless they ask.
+- After writing code, explain: what it does, why it is built that way, and how it fits into the whole agent — in chat briefly, and in full in `EXPLAIN.md`.
+
+## Golden rules
+1. **Build step by step.** One task at a time from `PLAN.md`. Never build several tasks or phases at once.
+2. **Stop after every task** and wait for the user to review before starting the next one.
+3. **Ask before major architectural changes.** This includes: changing language, LLM provider, search API, vector DB, agent framework, folder structure, or data format. Propose options with pros/cons and wait for approval.
+4. **Never invent progress.** Only mark a task `[x]` in `PLAN.md` after it was actually built and tested. Only record challenges that really happened and decisions that were really made.
+5. **Test before marking complete.** Run the code or tests and report the real result, including failures.
+6. **Keep the five docs updated** (see below) in the same step as the work they describe.
+7. **Ask before installing anything system-wide** (e.g. another Python version). Project packages inside the virtual environment are fine.
+
+## Workflow for each task
+1. Pick the next unchecked task in `PLAN.md` (or the one the user asks for).
+2. Briefly say what you will do and why, in plain words.
+3. Implement the smallest working version.
+4. Test it (run it, or write and run a test).
+5. Explain the code to the user in simple language.
+6. Update docs:
+   - `PLAN.md`: tick the box only if tested; use `[~]` if partly done.
+   - `EXPLAIN.md`: add what was built, how the code works, and the concepts behind it.
+   - `CHALLENGES.md`: add any real problem hit (error, wrong design, surprising behaviour).
+   - `DECISIONS.md`: add any real technical choice made, with alternatives and reasons.
+7. Commit the work to local git with a clear message.
+8. Stop and let the user review.
+
+## Git
+- Local git only. **Do not push to GitHub** and do not add a remote until the user says the project is final.
+- Commit after each completed task. Never commit `.env` or the knowledge-base data folder.
+
+## Coding standards
+- Keep code simple and readable over clever. The user must be able to follow it.
+- Small functions with one job each; clear names (`fetch_page`, `chunk_text`, not `proc2`).
+- Short comments explaining **why**, plus a docstring on every public function.
+- Type hints on function signatures.
+- One module per responsibility (LLM client, search, fetch, agent, knowledge base, Q&A, interface).
+- Configuration (model names, limits, top-k) in one config place, not scattered as magic numbers.
+- Handle errors at the edges (network, API, parsing) with clear messages; do not hide errors silently.
+- Always set limits on the agent loop (max steps, max sources, max tokens) to control cost and free-tier usage.
+- Default research size: about 5 sub-questions and 10–15 pages per topic (configurable).
+- Every fact in a report or answer must carry its source URL.
+
+## Secrets and safety
+- API keys live in `.env`, which is in `.gitignore`. Keep a `.env.example` with empty values.
+- Never print, log or commit API keys.
+- The user creates accounts and API keys themselves; Claude guides step by step but never handles passwords.
+- Respect websites: reasonable timeouts, no aggressive scraping, identify with a generic user agent.
+
+## Testing
+- Unit tests for pure logic (chunking, parsing, citation formatting).
+- Tests that call paid/limited APIs or the internet are marked so they can be skipped.
+- Report actual test output; never claim a test passed without running it.
+
+## Documentation files
+| File | Purpose |
+|------|---------|
+| `PLAN.md` | Roadmap, phases, task checkboxes |
+| `CLAUDE.md` | These working instructions |
+| `EXPLAIN.md` | Learning guide: the project, every phase built, and how the code works, in simple language |
+| `CHALLENGES.md` | Real problems: symptom, cause, solution, how it was verified |
+| `DECISIONS.md` | Real technical decisions: context, options, choice, reasons |
+
+## Environment notes
+- OS: Windows 11. Shell: PowerShell / Git Bash.
+- As of 2026-12-17: Python 3.14.5 is installed at `C:\Users\Gen 10\AppData\Local\Programs\Python\Python314\`; Node.js 22 is installed.
+- On this machine plain `python` can resolve to the Microsoft Store shortcut. Use `py` (the Python launcher) or the project's virtual environment instead.
+- Laptop: integrated graphics (no dedicated GPU), 16 GB RAM. Heavy local LLMs are not practical; small local models (e.g. embeddings) are fine.
+- If key libraries do not work on Python 3.14, the user has approved installing Python 3.12 alongside it for this project (tell the user before doing it).
+
+## Budget constraint
+- **The project must cost nothing.** Only free tools, free tiers and free API keys (no card required).
+- Never add a paid service or a dependency that needs payment without asking first.
+- Design around free-tier rate limits: caching, retries with waiting, and small limits per research run.

@@ -1,0 +1,45 @@
+# .gitignore — files and folders git must never save.
+# Each line is a pattern; matching files are left out of commits.
+
+# --- Secrets (API keys) ---
+# The real .env holds your keys and must never be committed.
+# .env.example (empty template) IS committed, so we re-include it.
+.env
+.env.*
+!.env.example
+
+# --- Python ---
+# Virtual environment: can be rebuilt from requirements, and is large.
+.venv/
+venv/
+# Compiled Python files, created automatically when code runs.
+__pycache__/
+*.py[cod]
+# Test and tool caches.
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# --- Project data generated at runtime ---
+# ChromaDB knowledge base, downloaded-page cache and logs.
+# They can be large and are rebuilt by running the agent.
+data/
+logs/
+*.log
+
+# --- React / Node (Phase 6) ---
+node_modules/
+frontend/dist/
+frontend/.vite/
+
+# --- Editors and operating system ---
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# --- Claude Code personal settings ---
+.claude/settings.local.json
