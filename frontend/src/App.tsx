@@ -3,6 +3,8 @@ import { API_URL, getHealth, getTopics, type ResearchOffer, type TopicSummary } 
 import ChatPage from './components/ChatPage'
 import ReportView from './components/ReportView'
 import ResearchPage from './components/ResearchPage'
+import Sidebar from './components/Sidebar'
+import TopicView from './components/TopicView'
 import { useResearchJob } from './useResearchJob'
 
 /** The connection check: is the agent's server reachable, and what has been researched? */
@@ -37,8 +39,11 @@ export default function App() {
     }
   }, [attempt])
 
-  // The report being read, or null for the main page. (Plain state for now: no page addresses yet.)
+  // What is open on top of the tabs: a saved research (from the sidebar) and/or a report.
+  // A report shows over its topic, so Back from the report returns to the topic. (Plain state, no router: D-070.)
+  const [openTopic, setOpenTopic] = useState<string | null>(null)
   const [openReport, setOpenReport] = useState<string | null>(null)
+  const showingTab = !openTopic && !openReport
 
   // Which page is shown. Both stay mounted (only hidden), so a running job and a chat keep their state.
   const [tab, setTab] = useState<'research' | 'ask'>('research')
@@ -49,9 +54,14 @@ export default function App() {
 
   /** The chat's "Research it" button: the click is the user's yes (D-061). */
   function researchOffer(offer: ResearchOffer) {
-    setOpenReport(null)
-    setTab('research')
+    showTab('research')
     void research.start(offer.topic, offer.questions, offer.pages)
+  }
+
+  function showTab(name: 'research' | 'ask') {
+    setTab(name)
+    setOpenTopic(null)
+    setOpenReport(null)
   }
 
   function retry() {
@@ -62,17 +72,14 @@ export default function App() {
   return (
     <div className="min-h-screen bg-slate-50 text-slate-800">
       <header className="border-b border-slate-200 bg-white">
-        <div className="mx-auto flex max-w-4xl items-center justify-between gap-4 px-6 py-4">
+        <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-6 py-4">
           <h1 className="text-xl font-semibold">AI Research Agent</h1>
           <nav className="flex gap-1 text-sm">
             {(['research', 'ask'] as const).map((name) => (
               <button
                 key={name}
-                onClick={() => {
-                  setTab(name)
-                  setOpenReport(null)
-                }}
-                className={`rounded-md px-3 py-1.5 ${tab === name && !openReport ? 'bg-slate-900 text-white' : 'hover:bg-slate-100'}`}
+                onClick={() => showTab(name)}
+                className={`rounded-md px-3 py-1.5 ${tab === name && showingTab ? 'bg-slate-900 text-white' : 'hover:bg-slate-100'}`}
               >
                 {name === 'research' ? 'Research' : 'Ask'}
               </button>
@@ -82,7 +89,7 @@ export default function App() {
         </div>
       </header>
 
-      <main className="mx-auto max-w-4xl px-6 py-8">
+      <main className="mx-auto max-w-6xl px-6 py-8">
         {status.state === 'checking' && <p className="text-slate-500">Connecting to the agent's server…</p>}
 
         {status.state === 'offline' && (
@@ -98,46 +105,33 @@ export default function App() {
           </div>
         )}
 
-        {status.state === 'connected' && openReport && (
-          <ReportView name={openReport} onBack={() => setOpenReport(null)} />
-        )}
-
         {status.state === 'connected' && (
-          <div className={openReport || tab !== 'ask' ? 'hidden' : ''}>
-            <ChatPage onResearch={researchOffer} />
+          <div className="gap-8 md:grid md:grid-cols-[16rem_1fr]">
+            <Sidebar
+              topics={status.topics}
+              selected={openTopic}
+              onSelect={(name) => {
+                setOpenTopic(name)
+                setOpenReport(null)
+              }}
+            />
+
+            <div className="mt-6 min-w-0 md:mt-0">
+              {openReport && (
+                <ReportView name={openReport} onBack={() => setOpenReport(null)} backLabel={openTopic ? 'Back to the research' : 'Back'} />
+              )}
+              {openTopic && !openReport && <TopicView name={openTopic} onOpenReport={setOpenReport} />}
+
+              {/* The tabs stay mounted (only hidden), so a chat and a running job keep their state. */}
+              <div className={showingTab && tab === 'ask' ? '' : 'hidden'}>
+                <ChatPage onResearch={researchOffer} />
+              </div>
+              <div className={showingTab && tab === 'research' ? '' : 'hidden'}>
+                <ResearchPage research={research} onOpenReport={setOpenReport} />
+              </div>
+            </div>
           </div>
         )}
-
-        <div className={openReport || tab !== 'research' ? 'hidden' : ''}>
-          {status.state === 'connected' && <ResearchPage research={research} onOpenReport={setOpenReport} />}
-
-          {status.state === 'connected' && (
-            <section className="mt-8">
-              <h2 className="text-lg font-medium">Saved research ({status.topics.length})</h2>
-              <ul className="mt-3 divide-y divide-slate-200 rounded-lg border border-slate-200 bg-white">
-                {status.topics.map((topic) => (
-                  <li key={topic.name} className="flex items-center justify-between gap-4 px-4 py-3">
-                    <div>
-                      <p className="font-medium">{topic.topic}</p>
-                      <p className="text-sm text-slate-500">
-                        {topic.when?.replace('T', ' ') ?? 'unknown time'} · {topic.sources} sources ·{' '}
-                        {topic.latest_report ? 'report ready' : 'no report yet'}
-                      </p>
-                    </div>
-                    {topic.latest_report && (
-                      <button
-                        onClick={() => setOpenReport(topic.latest_report)}
-                        className="shrink-0 rounded-md border border-slate-300 px-3 py-1.5 text-sm hover:bg-slate-50"
-                      >
-                        Open report
-                      </button>
-                    )}
-                  </li>
-                ))}
-              </ul>
-            </section>
-          )}
-        </div>
       </main>
     </div>
   )

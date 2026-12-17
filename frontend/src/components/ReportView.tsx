@@ -5,7 +5,13 @@ import ReportMarkdown from './ReportMarkdown'
 type Loaded = { state: 'loading' } | { state: 'ready'; report: Report } | { state: 'failed'; message: string }
 
 /** One saved report, fetched from the server. */
-export default function ReportView({ name, onBack }: { name: string; onBack: () => void }) {
+interface Props {
+  name: string
+  onBack: () => void
+  backLabel?: string
+}
+
+export default function ReportView({ name, onBack, backLabel = 'Back' }: Props) {
   const [loaded, setLoaded] = useState<Loaded>({ state: 'loading' })
 
   useEffect(() => {
@@ -23,7 +29,7 @@ export default function ReportView({ name, onBack }: { name: string; onBack: () 
   return (
     <div>
       <button onClick={onBack} className="mb-4 text-sm text-blue-700 hover:underline">
-        ← Back
+        ← {backLabel}
       </button>
       {loaded.state === 'loading' && <p className="text-slate-500">Loading the report…</p>}
       {loaded.state === 'failed' && (

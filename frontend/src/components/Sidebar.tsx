@@ -1,0 +1,49 @@
+import { useState } from 'react'
+import type { TopicSummary } from '../api'
+import { formatWhen } from '../library'
+
+interface Props {
+  topics: TopicSummary[]
+  selected: string | null // the open topic's name
+  onSelect: (name: string) => void
+}
+
+/** Every saved research, newest first; a click opens its details. */
+export default function Sidebar({ topics, selected, onSelect }: Props) {
+  // On a phone the list is folded behind a button, so it doesn't push the page down (md: = wider screens).
+  const [open, setOpen] = useState(false)
+  return (
+    <aside className="md:sticky md:top-4 md:max-h-[calc(100vh-2rem)] md:overflow-y-auto">
+      <h2 className="hidden px-2 text-xs font-semibold uppercase tracking-wide text-slate-500 md:block">
+        Saved research ({topics.length})
+      </h2>
+      <button
+        onClick={() => setOpen(!open)}
+        aria-expanded={open}
+        className="w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-left text-sm font-medium md:hidden"
+      >
+        Saved research ({topics.length}) {open ? '▴' : '▾'}
+      </button>
+      {topics.length === 0 && <p className="mt-2 px-2 text-sm text-slate-500">Nothing researched yet.</p>}
+      <ul className={`mt-2 space-y-0.5 ${open ? '' : 'hidden'} md:block`}>
+        {topics.map((topic) => (
+          <li key={topic.name}>
+            <button
+              onClick={() => {
+                setOpen(false)
+                onSelect(topic.name)
+              }}
+              aria-current={topic.name === selected ? 'page' : undefined}
+              className={`w-full rounded-md px-2 py-1.5 text-left ${topic.name === selected ? 'bg-blue-100 text-blue-900' : 'hover:bg-slate-100'}`}
+            >
+              <span className="line-clamp-2 text-sm font-medium">{topic.topic}</span>
+              <span className="block text-xs text-slate-500">
+                {formatWhen(topic.when).slice(0, 10)} · {topic.sources} sources{topic.latest_report ? ' · report' : ''}
+              </span>
+            </button>
+          </li>
+        ))}
+      </ul>
+    </aside>
+  )
+}

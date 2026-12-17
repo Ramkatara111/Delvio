@@ -2259,6 +2259,23 @@ on screen: available through an __annotate__ attribute.
 
 A real answer with citations waits for the quota reset.
 
+#### Task: The sidebar of past research (done 2026-12-18)
+
+**What you see:** on the left, **Saved research (8)**: every research, newest first, with its date, number of sources, and "report" if it has one. It's there on both tabs. Click one and the main area shows that research:
+- its reports, newest first: **Latest report (version 2)** and **Version 1 (older)**. Without a report, it tells you the command that writes one, `.\agent show 7 --write`;
+- its sub-questions, with how many sources each found;
+- its numbered source list, with type, reliability and links.
+
+Open a report from there, and **← Back to the research** returns to the topic. The **Research** and **Ask** tabs bring back the main pages, where a running job and a chat are still waiting.
+
+**How it's arranged** (decision D-070): `App` now decides what the main area shows, in order: an open report, else an open topic, else the current tab. That's three pieces of state (`openReport`, `openTopic`, `tab`), no extra library.
+
+**Phones.** Tailwind's `md:` prefix means "only on screens at least 768 px wide", so `md:grid md:grid-cols-[16rem_1fr]` puts the sidebar beside the content on a laptop and above it on a phone. The browser check at phone size (375 px) found two problems:
+- the 8-topic list pushed everything else far down, so on phones it's now folded behind a **Saved research (8) ▾** button;
+- the **Research** button stuck out of the form. A flexible text box normally refuses to get narrower than its natural width, and `min-w-0` allows it.
+
+**Checked:** 4 new frontend tests (19 in total): newest-first report labels, the sidebar list, the open topic marked, the empty state. In the browser, on the real server: sidebar → Python 3.14 → Latest report → Back to the research → DeepSeek (no report: shows the command), at laptop and phone sizes.
+
 
 ### Phase 7 — Testing and evaluation
 _Not built yet._

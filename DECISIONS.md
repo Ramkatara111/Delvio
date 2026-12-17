@@ -656,6 +656,14 @@ Records important choices: what was decided, what else was considered, and why. 
 - **Reasons:** Research must never start without the user's yes (golden rule); a visible button with the cost is that yes. Keeping state in `App` is the standard React way to share it between pages ("lifting state up").
 - **Consequences:** Chats are lost on a page reload (the server forgets them on restart anyway, D-061).
 
+## D-070: A sidebar for saved research, and what a click opens
+- **Date:** 2026-12-18
+- **Status:** Decided
+- **Context:** Phase 6c: past topics and reports. The research tab ended in a long list, and older report versions couldn't be opened.
+- **Decision:** A left sidebar (16rem wide, stays in view while scrolling on wide screens) lists every saved research; on phones it is folded behind a "Saved research (n)" button. A click opens a topic page (`TopicView`): every report newest first, sub-questions and the source list. A report opens over its topic, so Back returns to the topic; the tabs (Research, Ask) close both. Still plain React state, no router: the browser's own Back button and page addresses (links to a report) are not supported yet; adding a router (React Router) later is possible without changing the components.
+- **Reasons:** One place to find everything already researched, on every page. A router is a new library and concept; nothing needs shareable addresses yet.
+- **Consequences:** Reports can't be written from the browser yet (no API endpoint for it); the topic page shows the command instead.
+
 ---
 
 ## Open questions (need the user's approval — NOT decided)

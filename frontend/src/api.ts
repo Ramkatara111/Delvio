@@ -172,3 +172,25 @@ export interface AskReply {
 /** Ask a question; pass the conversation_id of the last reply for follow-ups. */
 export const askQuestion = (question: string, conversationId?: string) =>
   request<AskReply>('/api/ask', { question, conversation_id: conversationId ?? null })
+
+// --- One saved research in detail (GET /api/topics/{name}, D-062) ----------------------------
+
+/** A source of a saved research run (agent/researcher.py Source). */
+export interface RunSource {
+  id: number
+  url: string
+  title: string
+  source_type: string
+  reliability: string
+  kind: string // "html" or "pdf"
+  published_date: string
+  fetched_at: string
+  notes_count: number
+}
+
+export interface TopicDetails extends TopicSummary {
+  sub_questions: { question: string; sources: number; stop_reason: string }[]
+  source_list: RunSource[]
+}
+
+export const getTopic = (name: string) => request<TopicDetails>(`/api/topics/${encodeURIComponent(name)}`)
