@@ -1,6 +1,6 @@
 # PLAN.md — AI Research Agent
 
-> **Status:** Phases 0–3 complete. Phase 4 in progress: the knowledge base stores and retrieves chunks and notes (940 notes from 8 runs). Next: near-duplicate crowding, then testing retrieval quality.
+> **Status:** Phases 0–3 complete. Phase 4 in progress: the knowledge base stores and retrieves chunks and notes (940 notes from 8 runs), grouping near-duplicates. Next: testing retrieval quality on known questions.
 > **Last updated:** 2026-12-17
 
 ## 1. What we are building
@@ -125,7 +125,7 @@ Legend: `[ ]` not started · `[~]` in progress · `[x]` done and tested
 - [x] Create embeddings for each chunk — `knowledge/embeddings.py`: `Embedder.embed(texts)` with the local all-MiniLM-L6-v2 (384 numbers, normalised, batches of 32, warns about texts over the 256-token window; D-043). On the CPU: 377 real chunks in ~11 s, 941 notes in ~4 s. First look at meaning: notes matched 5 test questions better than raw chunks (0.77–0.87 vs 0.58–0.76)
 - [x] Store chunks and notes + embeddings + metadata (type chunk/note, URL, title, topic, date, reliability) in a vector DB — `knowledge/store.py`: `KnowledgeBase.add_run(run)` into ChromaDB in `data/knowledge/` (cosine distance, our own embeddings; ids from content, so adding a run twice stores nothing twice; a page's chunks are replaced as a whole; D-044). `python -m scripts.knowledge add --all | stats`. Live: all 941 notes of the 8 saved runs stored (9 MB); a test with 5 re-downloaded pages added 46 chunks
 - [x] Avoid storing duplicates (same URL / same text) — same URL: content-based ids (D-044); same text on another URL (ignoring case and punctuation): stored once, the item lists every URL in `other_urls` (D-045). Near-duplicates are kept on purpose: "DeepSeek V3 supports 128K tokens" vs "DeepSeek R1 …" are 0.98 similar but different facts. Live: 1 exact copy among the 941 notes merged → 940
-- [ ] (retrieval) Keep near-duplicate results from crowding out others in the top-k
+- [x] (retrieval) Keep near-duplicate results from crowding out others in the top-k — `search` fetches 3×k candidates and attaches a result to a better one (`hit.similar`) only if similarity ≥ 0.90 AND both have the same numbers and names like "V3" (`key_terms`; D-047). Live: the free-threaded question got 2 new results in the top 8 (3 grouped); the founders' 2 sources became 1 result; V3 and R1 notes are never grouped
 - [x] Retrieval function: question → top-k most relevant chunks — `KnowledgeBase.search(question, k=8, where=None)` → `SearchHit`s (text, score, type, url, other_urls, labels), best first (D-046); `python -m scripts.knowledge search "…" [--notes|--chunks]`. Live on 940 notes: ~20 ms per question; answerable questions score 0.6–0.9, an unrelated one ("capital of Australia") 0.14–0.19. Found: the V3 training cost ranks #7–8 below R1 notes (C-019), and near-duplicates crowd the top 8 (5 pairs for one question)
 - [ ] Test retrieval quality on known questions
 

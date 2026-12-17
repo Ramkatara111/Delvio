@@ -4,7 +4,7 @@ This file explains the whole project in simple language: what we are building, t
 
 It is updated after every completed task. Sections for phases that are not built yet say so; nothing here describes code that does not exist.
 
-> **Current status (2026-12-17):** Phases 0–3 complete. Phase 4: chunks and notes are stored in ChromaDB and can be searched by meaning (`scripts.knowledge search`). Next: keeping near-duplicates from crowding results, then testing retrieval quality.
+> **Current status (2026-12-17):** Phases 0–3 complete. Phase 4: chunks and notes are stored in ChromaDB and searched by meaning, with near-duplicates grouped (`scripts.knowledge search`). Next: testing retrieval quality on known questions.
 
 ---
 
@@ -1600,6 +1600,36 @@ What this teaches:
 - **Crowding:** several sources saying the same thing fill the top 8 (good for confidence, bad for variety) — the next task.
 
 **Tests.** 6 new, with a fake embedder based on a few words, so the expected order is known: best first, labels and URLs on each hit, label filters, `k` limits the results, an empty knowledge base returns nothing, copies' extra URLs are included. **273 offline tests pass.**
+
+#### Task: Keep near-duplicates from crowding the results (done 2026-12-17)
+
+**The problem.** When five sources say "the free-threaded build is officially supported", all five can land in the top 8 — good for confidence, but the other information gets pushed out. The trap: a simple "skip anything too similar" rule would also skip "DeepSeek **V3** cost $5.6M" after "DeepSeek **R1** cost $5.6M" (0.978 similar — but a different fact).
+
+**The rule (D-047): same meaning AND same key terms.** A result is a near-duplicate of a better one only if
+1. their embeddings are very close (similarity ≥ 0.90), **and**
+2. they contain the same **key terms** — the numbers and names that change what a sentence says:
+```python
+key_terms("DeepSeek V3 cost $5.6M to train.")    # {"v3", "5.6m"}
+key_terms("DeepSeek R1 cost $5.60M to train.")   # {"r1", "5.6m"}   <- different: never grouped
+key_terms("Founded in July 2023 by Liang Wenfeng.")  # {"2023"}
+```
+`key_terms` looks at each word: a number is normalised with its unit ("$5.60M" → "5.6m", "128,000" → "128000"); a word with a digit or written in capitals ("V3", "GPT-4o", "PEP") is a name.
+
+**Grouped, not deleted.** `search` now fetches 3 × 8 = 24 candidates and picks the 8 results best first. A candidate that repeats an already picked result is **attached** to it (`hit.similar`) instead of taking a place. So the top 8 holds more *different* information, and each result still knows its supporting sources.
+
+**Live, on your knowledge base:**
+- *Free-threaded Python 3.14:* 3 near-duplicates grouped → **2 new results** in the top 8, e.g. "PEP 779 moved free-threaded Python from an experiment to a supported build".
+- *Who founded DeepSeek:* "founded in July 2023 by Liang Wenfeng" + "founded in 2023 by Liang Wenfeng…" → one result with 2 sources; the freed place now shows "based in Hangzhou".
+- *V3 training cost:* nothing grouped; both V3 notes stay in the top 8 (the key-terms rule worked).
+- *Limit:* "the GIL is removed" and "the GIL is disabled rather than completely removed" were grouped — same meaning and numbers, but the second adds a nuance. It isn't lost (it's attached), so Phase 5 should show the attached texts to Gemini too.
+
+See it in the script (grouped facts are printed with "+ same fact"):
+```powershell
+.\.venv\Scripts\python.exe -m scripts.knowledge search "What does the free-threaded build of Python 3.14 change?"
+.\.venv\Scripts\python.exe -m scripts.knowledge search "..." --no-grouping      # the old behaviour, to compare
+```
+
+**Tests.** 5 new: key terms (numbers with units, names), the same fact in other words grouped (the two founder notes of the test data), similar texts with different names or numbers not grouped, grouping frees places for other information, different meaning never grouped. **278 offline tests pass.**
 
 ### Phase 5 — Follow-up Q&A (answering with RAG)
 _Not built yet._

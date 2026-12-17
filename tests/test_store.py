@@ -232,7 +232,7 @@ def test_search_can_filter_by_label(word_kb) -> None:
 
 def test_k_limits_the_results(word_kb) -> None:
     assert len(word_kb.search("anything", k=2)) == 2
-    assert len(word_kb.search("anything", k=100)) == 6          # everything stored
+    assert len(word_kb.search("anything", k=100, group_duplicates=False)) == 6   # everything stored
 
 
 def test_search_in_an_empty_knowledge_base_finds_nothing(kb) -> None:
@@ -245,3 +245,53 @@ def test_other_urls_are_part_of_a_hit(word_kb) -> None:
     word_kb.add_run(run)
     hit = word_kb.search("founded by Liang", k=1)[0]
     assert hit.urls == ["https://a.com", "https://c.com"]
+
+
+
+# --- Near-duplicates grouped, not crowding the top k (D-047) ---------------------------------
+
+from research_agent.knowledge.store import SearchHit, group_near_duplicates, key_terms  # noqa: E402
+
+
+def hit(text: str, vector: list[float], score: float = 0.9) -> SearchHit:
+    n = math.sqrt(sum(x * x for x in vector))
+    return SearchHit(text=text, score=score, type="note", url=f"https://{len(text)}.com", title="",
+                     other_urls=[], metadata={}, embedding=[x / n for x in vector])
+
+
+def test_key_terms_are_numbers_and_names() -> None:
+    assert key_terms("DeepSeek V3 cost $5.6M to train.") == {"v3", "5.6m"}
+    assert key_terms("DeepSeek R1 cost $5.60M to train.") == {"r1", "5.6m"}
+    assert key_terms("128,000 tokens; GPT-4o, PEP 779 and MATH-500 (97.30%).") == {
+        "128000", "gpt-4o", "pep", "779", "math-500", "97.3"}
+    assert key_terms("Founded in July 2023 by Liang Wenfeng.") == {"2023"}
+
+
+def test_same_fact_in_other_words_is_grouped(word_kb) -> None:
+    hits = word_kb.search("Who founded DeepSeek?", k=3)
+    founders = [h for h in hits if "Liang" in h.text]
+    assert len(founders) == 1                                   # one place in the top 3
+    assert len(founders[0].similar) == 1                        # the other source is attached
+    assert {founders[0].url, founders[0].similar[0].url} == {"https://a.com", "https://b.com"}
+
+
+def test_similar_texts_with_different_names_or_numbers_are_not_grouped() -> None:
+    v = [1.0, 0.0, 0.01]
+    hits = [hit("DeepSeek R1 cost $5.6M to train.", v), hit("DeepSeek V3 cost $5.6M to train.", v),
+            hit("DeepSeek R1 cost $5.58M to train.", v)]
+    picked = group_near_duplicates(hits, k=3, threshold=0.9)
+    assert [h.text for h in picked] == [h.text for h in hits] and all(not h.similar for h in picked)
+
+
+def test_grouping_frees_places_for_other_information() -> None:
+    same = [1.0, 0.0, 0.0]
+    hits = [hit("A was founded in 2023.", same, 0.9), hit("A was set up in 2023.", same, 0.85),
+            hit("A was established in 2023.", same, 0.8), hit("A is based in Hangzhou.", [0.0, 1.0, 0.0], 0.5)]
+    picked = group_near_duplicates(hits, k=2, threshold=0.9)
+    assert [h.text for h in picked] == ["A was founded in 2023.", "A is based in Hangzhou."]
+    assert [h.text for h in picked[0].similar] == ["A was set up in 2023.", "A was established in 2023."]
+
+
+def test_different_meaning_is_never_grouped() -> None:
+    hits = [hit("A was founded in 2023.", [1.0, 0.0, 0.0]), hit("B was founded in 2023.", [0.6, 0.8, 0.0])]
+    assert len(group_near_duplicates(hits, k=2, threshold=0.9)) == 2      # similarity 0.6

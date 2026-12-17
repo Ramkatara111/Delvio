@@ -32,7 +32,7 @@ from research_agent import config
 from research_agent.agent.page_store import load_page
 from research_agent.agent.researcher import ResearchResult
 from research_agent.knowledge.chunking import chunk_page
-from research_agent.knowledge.embeddings import Embedder
+from research_agent.knowledge.embeddings import Embedder, similarity
 
 logger = logging.getLogger(__name__)
 
@@ -146,11 +146,61 @@ class SearchHit:
     title: str
     other_urls: list[str]   # other pages with exactly this text (D-045)
     metadata: dict          # every label (topic, run, question, reliability, dates, ...)
+    # Lower-ranked results saying the same thing (same meaning, numbers and names),
+    # grouped here instead of taking a place in the top k (D-047).
+    similar: list["SearchHit"] = field(default_factory=list)
+    embedding: list[float] = field(default_factory=list, repr=False)
 
     @property
     def urls(self) -> list[str]:
         """Every page this text came from: the main one first."""
         return [self.url] + self.other_urls
+
+
+# A number word: "2023", "128,000", "5.6M", "97.3", "14.8T" (number + optional unit letters).
+_NUMBER_WORD = re.compile(r"^(\d[\d,]*(?:\.\d+)?)([a-z]*)$", re.IGNORECASE)
+_STRIP = "$€£₹%()[]{}\"'“”‘’,.;:!?"
+
+
+def key_terms(text: str) -> set[str]:
+    """The numbers and names in a text that change what it says: if two texts
+    differ in these, they are different facts however similar they look (D-047).
+
+    Numbers are normalised ("$5.60M" -> "5.6m", "128,000" -> "128000"); names
+    are words with a digit or in capitals ("V3", "GPT-4o", "PEP"), lower-cased.
+    "DeepSeek V3 cost $5.6M" -> {"v3", "5.6m"}; "R1 cost $5.6M" -> {"r1", "5.6m"}.
+    """
+    terms = set()
+    for word in text.split():
+        word = word.strip(_STRIP)
+        number = _NUMBER_WORD.match(word)
+        if number:
+            value = number.group(1).replace(",", "")
+            if "." in value:
+                value = value.rstrip("0").rstrip(".")
+            terms.add(value + number.group(2).lower())
+        elif any(c.isdigit() for c in word) or (len(word) >= 2 and word.isupper()):
+            terms.add(word.lower())
+    return terms
+
+
+def is_near_duplicate(a: "SearchHit", b: "SearchHit", threshold: float) -> bool:
+    """Same meaning AND the same numbers and names (D-047)."""
+    return (similarity(a.embedding, b.embedding) >= threshold
+            and key_terms(a.text) == key_terms(b.text))
+
+
+def group_near_duplicates(candidates: list["SearchHit"], k: int, threshold: float) -> list["SearchHit"]:
+    """Pick up to k results best first; a candidate that repeats an already
+    picked result is attached to it (`similar`) instead of taking a place."""
+    picked: list[SearchHit] = []
+    for hit in candidates:
+        original = next((p for p in picked if is_near_duplicate(p, hit, threshold)), None)
+        if original is not None:
+            original.similar.append(hit)
+        elif len(picked) < k:
+            picked.append(hit)
+    return picked
 
 
 class KnowledgeBase:
@@ -266,20 +316,28 @@ class KnowledgeBase:
         return found
 
     def search(
-        self, question: str, k: int = config.RETRIEVAL_TOP_K, where: dict | None = None
+        self,
+        question: str,
+        k: int = config.RETRIEVAL_TOP_K,
+        where: dict | None = None,
+        group_duplicates: bool = True,
     ) -> list[SearchHit]:
         """The `k` stored chunks and notes closest in meaning to `question`, best first.
 
         `where` is an optional ChromaDB filter on the labels, e.g.
-        {"type": "note"} or {"topic": "DeepSeek"}.
+        {"type": "note"} or {"topic": "DeepSeek"}. With `group_duplicates`,
+        results repeating a better one (same meaning, numbers and names) are
+        attached to it as `hit.similar`, so the k places hold different
+        information (D-047).
         """
         if self.collection.count() == 0:
             return []
+        wanted = k * config.RETRIEVAL_CANDIDATES_FACTOR if group_duplicates else k
         found = self.collection.query(
             query_embeddings=[self.embedder.embed([question])[0]],
-            n_results=k,
+            n_results=wanted,
             where=where,
-            include=["documents", "metadatas", "distances"],
+            include=["documents", "metadatas", "distances", "embeddings"],
         )
         hits = [
             SearchHit(
@@ -290,9 +348,13 @@ class KnowledgeBase:
                 title=str(meta.get("title", "")),
                 other_urls=url_list(str(meta.get("other_urls", ""))),
                 metadata=meta,
+                embedding=[float(x) for x in vector],
             )
-            for text, meta, distance in zip(found["documents"][0], found["metadatas"][0], found["distances"][0])
+            for text, meta, distance, vector in zip(
+                found["documents"][0], found["metadatas"][0], found["distances"][0], found["embeddings"][0])
         ]
+        if group_duplicates:
+            hits = group_near_duplicates(hits, k, config.NEAR_DUPLICATE_SIMILARITY)
         logger.debug("search %r: %d hit(s), best %.2f", question, len(hits), hits[0].score if hits else 0.0)
         return hits
 

@@ -30,6 +30,7 @@ def main() -> int:
     only = search.add_mutually_exclusive_group()
     only.add_argument("--notes", action="store_true", help="only notes")
     only.add_argument("--chunks", action="store_true", help="only chunks")
+    search.add_argument("--no-grouping", action="store_true", help="don't group near-duplicates (D-047)")
     args = parser.parse_args()
 
     from research_agent.knowledge.store import KnowledgeBase   # loads ChromaDB (slow)
@@ -43,13 +44,16 @@ def main() -> int:
     if args.command == "search":
         kb = KnowledgeBase()
         where = {"type": "note"} if args.notes else {"type": "chunk"} if args.chunks else None
-        hits = kb.search(args.question, k=args.k, where=where)
+        hits = kb.search(args.question, k=args.k, where=where, group_duplicates=not args.no_grouping)
         if not hits:
             print("Nothing found (is the knowledge base empty? see 'stats').")
         for number, hit in enumerate(hits, start=1):
             print(f"{number}. [{hit.score:.2f}] {hit.type}, {hit.metadata.get('reliability', '')} — {hit.title[:70]}")
             print(f"   {hit.text}")
             print(f"   {' | '.join(hit.urls)}")
+            for same in hit.similar:
+                print(f"   + same fact [{same.score:.2f}]: {same.text[:110]}")
+                print(f"     {' | '.join(same.urls)}")
         return 0
 
     files = sorted(config.RUNS_DIR.glob("*.json")) if args.all else [Path(f) for f in args.run_files]

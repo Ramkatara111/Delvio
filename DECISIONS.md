@@ -436,6 +436,15 @@ Records important choices: what was decided, what else was considered, and why. 
 - **Reasons:** Simplest version that works; the scores let Phase 5 decide when the knowledge base "doesn't know" — the live test shows a clear gap (answerable questions 0.6–0.9, an unrelated question 0.14–0.19), but one example is not enough to fix a threshold. Separate searches (A) can be added if notes keep winning over chunks.
 - **Consequences:** Results can be crowded by near-duplicates and can confuse similar names (C-019); both are separate PLAN tasks. Reliability is returned but not yet used for ranking.
 
+## D-047: Group near-duplicate search results; never across different names or numbers
+- **Date:** 2026-12-17
+- **Status:** Decided
+- **Context:** Several sources stating the same fact fill the top 8 of a search (5 near-duplicate pairs for the free-threaded Python question), pushing out other information. But similarity alone can't decide "same fact": DeepSeek V3 vs R1 notes scored 0.978 (D-045, C-019).
+- **Options considered:** (A) drop results above a similarity threshold to a better result; (B) maximal marginal relevance (MMR: trade relevance against similarity to picked results with a weight); (C) group: a result counts as a near-duplicate only if similarity ≥ threshold AND the same "key terms" (numbers and names with digits or capitals), and it is attached to the better result instead of dropped.
+- **Decision:** C. `search` fetches k × 3 candidates, picks best first, and attaches near-duplicates to `hit.similar`. Key terms: numbers normalised with their unit ("$5.60M" → "5.6m", "128,000" → "128000") and words with a digit or in capitals, lower-cased ("V3", "gpt-4o", "pep"). Threshold 0.90 (`NEAR_DUPLICATE_SIMILARITY`), factor 3 (`RETRIEVAL_CANDIDATES_FACTOR`). `group_duplicates=False` turns it off; the script shows grouped facts with "+ same fact".
+- **Reasons:** Nothing is lost — the grouped results stay attached, so an answer can say "confirmed by 3 sources". The key-terms rule protects exactly the cases measured as dangerous (V3/R1, $5.6M/$5.58M). Simpler to explain and test than MMR's weight.
+- **Consequences:** A near-duplicate can add a nuance ("GIL removed" vs "GIL disabled rather than completely removed" were grouped), so Phase 5 should give Gemini the attached texts too, not only the first. Names without digits or capitals ("Liang" vs "Kim") are not key terms. "128K" and "128,000" count as different numbers (not grouped — the safe side).
+
 ---
 
 ## Open questions (need the user's approval — NOT decided)
