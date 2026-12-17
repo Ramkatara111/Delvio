@@ -5,6 +5,7 @@ r"""The command-line interface of the research agent (Phase 6a, D-056).
     .\agent ask --chat                                        chat; follow-ups like "how much did it cost?"
     .\agent ask "Who founded DeepSeek?" --passages            what Gemini would see (no Gemini call)
     .\agent list                                              past research and reports (D-058)
+    .\agent serve                                             the web server for the React app (D-059)
     .\agent show 1                                            print the report of research no. 1
     .\agent show "deepseek v3" --write                        write a report for it first (~1 Gemini call per sub-question + 1)
 
@@ -50,6 +51,8 @@ def build_parser() -> argparse.ArgumentParser:
                           help=f"pages read per sub-question (default {config.RESEARCH_PAGES_PER_QUESTION})")
 
     commands.add_parser("list", help="list past research and their reports")
+    serve = commands.add_parser("serve", help="start the web server (for the React app)")
+    serve.add_argument("--port", type=int, default=config.API_PORT, help=f"default {config.API_PORT}")
     show = commands.add_parser("show", help="print the report of one past research")
     show.add_argument("choice", help="its number from 'list', or words from its topic")
     show.add_argument("--write", action="store_true",
@@ -87,9 +90,23 @@ def main(argv: list[str] | None = None, say: Say = print, ask_user: Callable[[st
     say(f"Log file: {log_file}\n")
     if args.command == "show":
         return show_command(args.choice, True, say)
+    if args.command == "serve":
+        return serve_command(args.port, say)
     if args.command == "research":
         return 0 if research_command(args.topic, args.questions, args.pages, open_knowledge_base(), say) else 1
     return ask_command(args, open_knowledge_base(), say, ask_user)
+
+
+# --- serve ----------------------------------------------------------------------------
+
+def serve_command(port: int, say: Say) -> int:
+    """Run the FastAPI server until Ctrl+C (only reachable from this computer)."""
+    import uvicorn
+    from research_agent.api.app import create_app
+
+    say(f"Web server: http://{config.API_HOST}:{port}  (API docs: http://{config.API_HOST}:{port}/docs)  Ctrl+C to stop")
+    uvicorn.run(create_app(), host=config.API_HOST, port=port, log_level="warning")
+    return 0
 
 
 # --- list / show ----------------------------------------------------------------------

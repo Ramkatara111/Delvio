@@ -1,0 +1,103 @@
+r"""The web server (FastAPI) the React app talks to (Phase 6b, D-059).
+
+Start it:   .\agent serve            (http://127.0.0.1:8000, docs at /docs)
+
+Endpoints so far:
+    GET  /api/health                  is the server up?
+    POST /api/research                start a research run (+ report) in the background -> the job
+    GET  /api/research                every job of this server session, newest first
+    GET  /api/research/{job_id}       one job: status, progress events (?since=N for new ones only), result
+
+Like the command line, this module only calls into the agent; the agent
+never imports it.
+"""
+from __future__ import annotations
+
+import logging
+import threading
+
+from fastapi import FastAPI, HTTPException, Query
+from pydantic import BaseModel, Field
+
+from research_agent import config
+from research_agent.api.jobs import JobBusyError, JobManager
+
+logger = logging.getLogger(__name__)
+
+
+class ResearchRequest(BaseModel):
+    """What the browser sends to start research."""
+
+    topic: str = Field(min_length=3, max_length=300, description="what to research")
+    questions: int = Field(default=config.PLAN_MAX_QUESTIONS, ge=1, le=config.PLAN_MAX_QUESTIONS)
+    pages: int = Field(default=config.RESEARCH_PAGES_PER_QUESTION, ge=1, le=config.RESEARCH_PAGES_PER_QUESTION)
+
+
+class SharedKnowledgeBase:
+    """Opens the knowledge base on first use and shares it between requests."""
+
+    def __init__(self) -> None:
+        self._kb = None
+        self._lock = threading.Lock()
+
+    def __call__(self):
+        with self._lock:
+            if self._kb is None:
+                from research_agent.knowledge.store import KnowledgeBase
+                self._kb = KnowledgeBase()
+            return self._kb
+
+
+def make_research_runner(knowledge_base):
+    """The real job runner: research + knowledge base + report (D-055), summed up as JSON."""
+
+    def run(topic: str, questions: int, pages: int, progress) -> dict:
+        from research_agent.agent.orchestrator import research_and_report
+        done = research_and_report(topic, questions=questions, pages=pages, progress=progress, kb=knowledge_base())
+        outcome, added = done.outcome, done.outcome.added
+        return {
+            "topic": outcome.result.topic,
+            "run_name": outcome.run_file.stem,
+            "sources": len(outcome.result.sources),
+            "notes_added": added.notes if added else 0,
+            "chunks_added": added.chunks if added else 0,
+            "report_name": done.report_file.stem if done.report_file else None,
+            "summary": [point.text for point in done.report.summary] if done.report else [],
+        }
+
+    return run
+
+
+def create_app(jobs: JobManager | None = None) -> FastAPI:
+    """Build the app. Tests pass a JobManager with a fake runner."""
+    knowledge_base = SharedKnowledgeBase()
+    jobs = jobs or JobManager(make_research_runner(knowledge_base))
+    app = FastAPI(title="AI Research Agent", version="0.1",
+                  description="Research topics on the web, then ask questions about them.")
+
+    @app.get("/api/health")
+    def health() -> dict:
+        return {"status": "ok"}
+
+    @app.post("/api/research", status_code=202)
+    def start_research(request: ResearchRequest) -> dict:
+        """Start research in the background; returns the job at once (202 Accepted)."""
+        topic = " ".join(request.topic.split())
+        try:
+            job = jobs.start(topic, request.questions, request.pages)
+        except JobBusyError as error:
+            raise HTTPException(status_code=409, detail=str(error)) from error
+        return job.to_dict()
+
+    @app.get("/api/research")
+    def list_jobs() -> list[dict]:
+        return [job.to_dict(since=len(job.events)) for job in jobs.all()]     # without the events
+
+    @app.get("/api/research/{job_id}")
+    def get_job(job_id: str, since: int = Query(default=0, ge=0)) -> dict:
+        job = jobs.get(job_id)
+        if job is None:
+            raise HTTPException(status_code=404, detail=f"no research job {job_id!r}")
+        return job.to_dict(since=since)
+
+    return app

@@ -1,0 +1,106 @@
+"""Background research jobs for the web server (Phase 6b, D-059).
+
+A research run takes minutes, far longer than a web request should wait.
+So `POST /api/research` only *starts* a job: the research runs in a
+background thread, and the browser asks for (later: is sent) its progress
+and result by the job's id.
+
+    manager = JobManager(runner)
+    job = manager.start("solar power", questions=5, pages=3)   # returns at once
+    manager.get(job.id).status                                 # "running" ... "done"
+
+Only one job runs at a time: every run spends the free Gemini/Tavily quota,
+and two at once would compete for it.
+"""
+from __future__ import annotations
+
+import logging
+import threading
+import uuid
+from collections.abc import Callable
+from dataclasses import dataclass, field
+from datetime import datetime, timezone
+
+from research_agent.progress import ProgressEvent, ProgressTracker
+
+logger = logging.getLogger(__name__)
+
+QUEUED, RUNNING, DONE, FAILED = "queued", "running", "done", "failed"
+STAGES = ["plan", "research", "store", "report"]
+
+# runner(topic, questions, pages, progress) -> result dict for the browser
+Runner = Callable[[str, int, int, Callable[[str], None]], dict]
+
+
+class JobBusyError(RuntimeError):
+    """Another research job is still running."""
+
+
+@dataclass
+class Job:
+    """One research run started from the web."""
+
+    id: str
+    topic: str
+    questions: int
+    pages: int
+    status: str = QUEUED
+    events: list[ProgressEvent] = field(default_factory=list)
+    result: dict | None = None
+    error: str = ""
+    started: str = field(default_factory=lambda: datetime.now(timezone.utc).isoformat(timespec="seconds"))
+    finished: str = ""
+
+    def to_dict(self, since: int = 0) -> dict:
+        """The job as JSON; `since` leaves out the first events the browser already has."""
+        return {
+            "id": self.id, "topic": self.topic, "questions": self.questions, "pages": self.pages,
+            "status": self.status, "error": self.error, "started": self.started, "finished": self.finished,
+            "event_count": len(self.events), "events": [e.to_dict() for e in self.events[since:]],
+            "result": self.result,
+        }
+
+
+class JobManager:
+    """Starts research jobs in background threads and keeps them in memory."""
+
+    def __init__(self, runner: Runner, run_in_thread: bool = True) -> None:
+        self.runner = runner
+        self.run_in_thread = run_in_thread       # tests run jobs directly, to finish before asserting
+        self.jobs: dict[str, Job] = {}
+        self._lock = threading.Lock()
+
+    def start(self, topic: str, questions: int, pages: int) -> Job:
+        """Start a job; raises JobBusyError if one is still running."""
+        with self._lock:
+            busy = [j for j in self.jobs.values() if j.status in (QUEUED, RUNNING)]
+            if busy:
+                raise JobBusyError(f"research on {busy[0].topic!r} is still running (job {busy[0].id})")
+            job = Job(id=uuid.uuid4().hex[:12], topic=topic, questions=questions, pages=pages)
+            self.jobs[job.id] = job
+        logger.info("job %s started: %r", job.id, topic)
+        if self.run_in_thread:
+            threading.Thread(target=self._run, args=(job,), daemon=True, name=f"job-{job.id}").start()
+        else:
+            self._run(job)
+        return job
+
+    def get(self, job_id: str) -> Job | None:
+        return self.jobs.get(job_id)
+
+    def all(self) -> list[Job]:
+        """Every job of this server session, newest first."""
+        return list(reversed(self.jobs.values()))
+
+    def _run(self, job: Job) -> None:
+        job.status = RUNNING
+        tracker = ProgressTracker(job.events.append, stages=STAGES)
+        try:
+            job.result = self.runner(job.topic, job.questions, job.pages, tracker)
+            job.status = DONE
+        except Exception as error:               # never let a failed job take the server down
+            logger.exception("job %s failed", job.id)
+            job.error = f"{type(error).__name__}: {error}"
+            job.status = FAILED
+        job.finished = datetime.now(timezone.utc).isoformat(timespec="seconds")
+        logger.info("job %s %s", job.id, job.status)

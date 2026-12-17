@@ -546,6 +546,15 @@ Records important choices: what was decided, what else was considered, and why. 
 - **Reasons:** Nothing can get out of step — the files *are* the record. Reading 8 run files takes well under a second; an index would only pay off with hundreds of runs.
 - **Consequences:** Numbers change when a new run is added (1 is always the newest) — the topic words are the stable way to pick one. A broken run file is skipped and logged. Renaming a run file by hand breaks its pairing with its reports.
 
+## D-059: Research from the web server runs as a background job
+- **Date:** 2026-12-18
+- **Status:** Decided
+- **Context:** Phase 6b: the React app must start research. A run takes 2–6 minutes; a web request should answer in seconds.
+- **Options considered:** (A) the request waits for the whole run (browser time-outs, nothing to show meanwhile); (B) a job queue library (Celery, RQ) with a separate worker and Redis (more installs and processes); (C) a small in-memory `JobManager`: the request starts the run in a background thread and returns the job at once; the browser asks for its status and progress by id.
+- **Decision:** C. `research_agent/api/jobs.py` + `api/app.py`: `POST /api/research` → 202 with the job; `GET /api/research/{id}?since=N` → status (queued/running/done/failed), progress events (the D-057 events, only the new ones with `since`) and a result summary (run name, sources, notes/chunks added, report name, summary sentences); `GET /api/research`; `GET /api/health`. **One job at a time** (409 Busy otherwise), because every run spends the free quota. A failing job is marked "failed" with its error; the server keeps running. The server listens on 127.0.0.1 only (this computer). `.\agent serve` starts it with uvicorn. New packages (project venv): fastapi 0.168.2, uvicorn 0.58.0, httpx 0.29.0 (for tests).
+- **Reasons:** Nothing extra to install or run; enough for one user on one laptop. The job's events are exactly what the next task streams to the browser.
+- **Consequences:** Jobs live in memory: restarting the server forgets them (the runs and reports themselves are saved files, listed by D-058). A run can't be cancelled yet. Not built for several users.
+
 ---
 
 ## Open questions (need the user's approval — NOT decided)

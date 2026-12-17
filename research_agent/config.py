@@ -147,6 +147,10 @@ QA_REWRITE_TEMPERATURE: float = 0.0   # rewriting, not creative writing
 # only from this similarity on. Measured: researched topics 0.68-0.83, near but not
 # researched ones (coffee, Tesla, OpenAI, flu vaccines, Python 3.15) 0.43-0.64.
 ROUTE_TOPIC_MIN_SIMILARITY: float = 0.65
+
+# --- Web server (Phase 6b, D-059) ---
+API_HOST: str = "127.0.0.1"   # only this computer can reach the server
+API_PORT: int = 8000
 # The model reads at most 256 tokens and silently ignores the rest. Chunks
 # are measured with the model's own tokenizer (C-017), not in words: real
 # pages average ~1.8 tokens per word. 256 - 2 special tokens - a small margin:

@@ -1,6 +1,6 @@
 # PLAN.md — AI Research Agent
 
-> **Status:** Phases 0–4 complete. Phase 5 built and tested offline (Gemini parts wait for the quota reset, 2026-12-18 ~13:30 IST). Phase 6a (command line) done: `.\agent research / ask / list / show`. Next: 6b FastAPI backend.
+> **Status:** Phases 0–4 complete. Phase 5 built and tested offline (Gemini parts wait for the quota reset, 2026-12-18 ~13:30 IST). Phase 6a (command line) done. Phase 6b (FastAPI) started: research jobs.
 > **Last updated:** 2026-12-17
 
 ## 1. What we are building
@@ -146,7 +146,7 @@ Legend: `[ ]` not started · `[~]` in progress · `[x]` done and tested
 - [x] List past topics and reports — `research_agent/agent/history.py` `list_research()` pairs each saved run with its reports by file name, newest first (D-058); `.\agent list`, `.\agent show <number | topic words>` prints the newest report, `--write` writes a new one (~1 Gemini call per sub-question + 1). Tested: 9 offline tests; live: lists the 8 saved runs, `show 3` / `show "python 3.14"` print the Python 3.14 report (`--write` waits for the quota reset)
 
 **6b. FastAPI backend (Python web server)**
-- [ ] Endpoint to start a research run
+- [x] Endpoint to start a research run — `research_agent/api/app.py` + `api/jobs.py` (D-059): `POST /api/research {topic, questions, pages}` starts research + report as a background job (202, returns the job at once; 409 while another job runs); `GET /api/research/{id}?since=N` gives status, progress events and result; `GET /api/research` lists jobs; `GET /api/health`. Run with `.\agent serve` (127.0.0.1:8000, docs at /docs). Tested: 7 offline tests with a fake runner; live: the server answers, a job starts and ends "failed" with the quota error while the server keeps running (a successful job waits for the quota reset)
 - [ ] Live progress updates from server to browser (e.g. streaming events)
 - [ ] Endpoint to ask a follow-up question
 - [ ] Endpoints to list topics and fetch saved reports

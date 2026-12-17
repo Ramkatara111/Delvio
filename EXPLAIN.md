@@ -1951,6 +1951,34 @@ The real list today:
 
 **Phase 6a (the command line) is complete:** `.\agent research`, `ask` (with `--chat`), `list` and `show`.
 
+#### Phase 6b — the web server (FastAPI)
+
+**What a web server is here.** The React app (Phase 6c) runs in the browser and can't call Python functions directly. So a small **web server** sits in between: the browser sends HTTP requests ("start research on X", "how is it going?"), and the server calls the same agent functions as the command line and answers with **JSON** (text-shaped data both sides understand). **FastAPI** is a Python library for writing such servers; **uvicorn** is the program that runs it. Each URL the browser can call is an **endpoint**.
+
+#### Task: Start a research run (done 2026-12-18)
+
+```powershell
+.\agent serve        # then open http://127.0.0.1:8000/docs in the browser
+```
+`/docs` is a page FastAPI makes by itself: every endpoint, with a "Try it out" button.
+
+| Endpoint | What it does |
+|---|---|
+| `GET /api/health` | `{"status": "ok"}` — is the server up? |
+| `POST /api/research` with `{"topic": "solar power", "questions": 5, "pages": 3}` | starts research + report, answers **at once** with the job |
+| `GET /api/research/{id}` | the job: `running` / `done` / `failed`, its progress events, its result |
+| `GET /api/research` | every job since the server started |
+
+**The problem: research takes minutes, a web request should take seconds.** So `POST /api/research` doesn't wait. It creates a **job** — like a ticket number at a bakery — starts the research in a **background thread** (a second line of work inside the same program), and answers right away with status `202 Accepted`. The browser then asks "how is ticket ea5bbd03 doing?" and gets the progress events from the previous task (stage 2 of 4, question 2 of 5…) and, when it's done, a summary: sources, notes added, report name, summary sentences. `?since=12` returns only the events after the first 12, so the browser doesn't download everything again.
+
+**Rules built in** (`research_agent/api/jobs.py`, decision D-059):
+- **One job at a time.** Every run spends the free quota; a second start gets `409 Conflict` ("research on 'solar power' is still running").
+- **A failed job never stops the server.** It's marked `failed` with the error text.
+- **Input is checked** by pydantic: a topic of 3–300 characters, at most 5 questions / 3 pages — anything else gets `422` with an explanation.
+- **Only this computer** can reach the server (it listens on `127.0.0.1`).
+
+**Checked.** 7 offline tests with FastAPI's `TestClient` (it calls the app without a real network) and a fake research runner: health, a job with its events and result, `since`, the job list, bad input refused, a failed job, one job at a time. **397 offline tests pass.** Live: the real server answered; a real job started and ended `failed` with "The free Gemini quota is used up… Try again later" — and the server kept running. A successful job waits for the quota reset.
+
 
 ### Phase 7 — Testing and evaluation
 _Not built yet._
