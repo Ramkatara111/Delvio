@@ -19,7 +19,7 @@ An AI research agent: give it a topic, it researches the web, writes a sourced r
 - `research_agent/llm.py` — `LLMClient.generate()`: the ONLY place that calls Gemini (retries, fallback, timeouts; D-020).
 - `scripts/` — small runnable learning/maintenance tools, run with `.\.venv\Scripts\python.exe -m scripts.<name>`.
 - Run commands from the project root.
-- Gemini models (D-018): main `gemini-3.8-flash` (can be slow / 503 when busy), fallback `gemini-2.5-flash`. 2.5-pro and 2.5-flash-lite are not available to this key.
+- Gemini models (D-022): main `gemini-2.5-flash` (~1 s), fallback `gemini-3.8-flash` (slow/overloaded on free tier). 2.5-pro and 2.5-flash-lite are not available to this key.
 
 ## About the user
 - The user is **learning Agentic AI and RAG** and knows **basic Python** (functions, classes, pip, virtual environments).

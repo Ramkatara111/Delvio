@@ -85,7 +85,7 @@ Legend: `[ ]` not started · `[~]` in progress · `[x]` done and tested
 
 ### Phase 1 — Core building blocks (tools)
 - [x] LLM client wrapper (one place to call the model, handle errors and retries; on 503 "high demand" retry, then fall back to `GEMINI_FALLBACK_MODEL` — see CHALLENGES C-004) — `research_agent/llm.py`
-- [ ] Decide main/fallback model order (main model is very slow on free tier — CHALLENGES C-005, waiting for the user)
+- [x] Decide main/fallback model order — swapped: main `gemini-2.5-flash`, fallback `gemini-3.8-flash` (D-022)
 - [ ] Web search tool: query → list of `{title, url, snippet}`
 - [ ] Page fetch tool: URL → clean readable text (strip menus, ads, scripts)
 - [ ] Handle failures: timeouts, blocked sites, PDFs, non-English pages

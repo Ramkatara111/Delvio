@@ -74,7 +74,7 @@ Copy this template, give it the next number, and fill it in:
   - `gemini-2.5-flash`: 0.7 s and 1.1 s OK
   The main model is overloaded for free-tier users, so each attempt waited up to our 120 s timeout before failing. 3 attempts × ~120 s ≈ the 363 s we saw. The retry/fallback logic worked correctly; the model order makes it slow.
 - **Solution so far:** `LLMResponse.failures` now records why each failed attempt failed, so slow calls can be diagnosed.
-- **Proposed fix (needs the user's OK, it changes D-018):** make `gemini-2.5-flash` the main model and `gemini-3.8-flash` the fallback; optionally lower the timeout.
-- **Verification:** pending decision.
+- **Fix (user approved, D-022):** swapped the models: main `gemini-2.5-flash`, fallback `gemini-3.8-flash`.
+- **Verification:** offline tests 29 passed; live test 1.9 s (was 197 s); Hello LLM answered in 0.9 s on the first attempt (was 363 s, 4 attempts).
 - **Lesson:** Measure real latency before choosing a model for an agent that makes dozens of calls; "newest" is not the same as "usable on the free tier".
-- **Status:** Open
+- **Status:** Fixed

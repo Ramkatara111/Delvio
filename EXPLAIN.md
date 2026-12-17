@@ -4,7 +4,7 @@ This file explains the whole project in simple language: what we are building, t
 
 It is updated after every completed task. Sections for phases that are not built yet say so; nothing here describes code that does not exist.
 
-> **Current status (2026-12-17):** Phase 0 (setup) complete. Phase 1 in progress: LLM client done; main/fallback model order waiting for a decision (C-005).
+> **Current status (2026-12-17):** Phase 0 (setup) complete. Phase 1 in progress: LLM client done and fast (main model `gemini-2.5-flash`). Next: web search tool.
 
 ---
 
@@ -459,7 +459,19 @@ A real example took **363 seconds** and 4 attempts before the *fallback* model a
 | `gemini-3.8-flash` (main) | 76.8 s; then 148.8 s → `504 DEADLINE_EXCEEDED` |
 | `gemini-2.5-flash` (fallback) | 0.7 s, 1.1 s |
 
-So the client **worked as designed** — it retried, fell back and got an answer — but the main model is overloaded on the free tier, and each failed try waited up to 120 s. We now record each failure in `answer.failures`, which is how we could explain the 363 s. Swapping the two models is proposed in `DECISIONS.md` (Q-A) and waits for your OK.
+So the client **worked as designed** — it retried, fell back and got an answer — but the main model is overloaded on the free tier, and each failed try waited up to 120 s. We now record each failure in `answer.failures`, which is how we could explain the 363 s.
+
+##### The fix: swap the models (D-022)
+You approved swapping them: **main `gemini-2.5-flash`, fallback `gemini-3.8-flash`**. Only two lines in `config.py` changed — this is the payoff of keeping settings in one place. Results after the swap:
+
+| Check | Before | After |
+|---|---|---|
+| Live test | 197 s | **1.9 s** |
+| Hello LLM example | 363 s, 4 attempts | **0.9 s, 1 attempt** |
+
+If Google ever retires 2.5-flash for new users, calls will get a 404 and the client skips straight to 3.8-flash — no code change needed.
+
+**Lesson:** for an agent that makes many calls, a fast reliable model beats the newest one. Always *measure* before choosing.
 
 `scripts/hello_llm.py` now uses `LLMClient`, so it shows retries, which model answered, tokens and time.
 

@@ -176,7 +176,7 @@ Records important choices: what was decided, what else was considered, and why. 
 
 ## D-018: Gemini model: `gemini-3.8-flash`, fallback `gemini-2.5-flash`
 - **Date:** 2026-12-17
-- **Status:** Decided
+- **Status:** Superseded by D-022 (models swapped)
 - **Context:** Our free key can see 29 models, but a real test showed only some work for new users (CHALLENGES C-004).
 - **Options considered:** `gemini-2.5-flash` (fast and reliable today, but older and likely to be retired for new users like 2.5-pro/flash-lite); `gemini-3.8-flash` (newest, recommended by Google, but slow/busy at times); "pro" models (not available to new free users).
 - **Decision:** Main `gemini-3.8-flash`, fallback `gemini-2.5-flash`. Both names live only in `research_agent/config.py`.
@@ -210,14 +210,18 @@ Records important choices: what was decided, what else was considered, and why. 
 - **Reasons:** Normal test runs stay fast, offline and free; live checks are still available on demand.
 - **Consequences:** Every test that touches the internet or an API key must carry the `live` mark.
 
+## D-022: Main model `gemini-2.5-flash`, fallback `gemini-3.8-flash` (replaces D-018)
+- **Date:** 2026-12-17
+- **Status:** Decided (user approved the swap)
+- **Context:** With D-018's order, the main model `gemini-3.8-flash` took 77 s or timed out (504) on the free tier, making one call take up to 363 s (CHALLENGES C-005).
+- **Options considered:** keep D-018 and lower the timeout; swap the models; drop 3.8-flash entirely.
+- **Decision:** Swap: main `gemini-2.5-flash`, fallback `gemini-3.8-flash`.
+- **Reasons:** Measured ~1 s per call vs 77+ s. An agent makes dozens of calls per run, so speed matters more than having the newest model.
+- **Consequences:** If Google retires 2.5-flash for new users (as it did 2.5-pro), calls get 404 and the client skips straight to 3.8-flash automatically. Re-check model speed if runs become slow.
+- **Verification:** after the swap, live test 1.9 s (was 197 s); Hello LLM 0.9 s, first attempt (was 363 s, 4 attempts).
+
 ---
 
 ## Open questions (need the user's approval — NOT decided)
-
-### Q-A: Swap the main and fallback Gemini models? (from CHALLENGES C-005)
-- **Now (D-018):** main `gemini-3.8-flash`, fallback `gemini-2.5-flash`.
-- **Measured:** 3.8-flash took 77 s / timed out at 149 s; 2.5-flash answered in ~1 s.
-- **Proposal:** main `gemini-2.5-flash`, fallback `gemini-3.8-flash`.
-- **Trade-off:** much faster and more reliable today; 2.5-flash is older and Google may retire it for new users later (the fallback then takes over automatically).
 
 React tooling and the specific embedding model will be raised in their phases.
