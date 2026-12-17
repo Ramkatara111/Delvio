@@ -4,7 +4,7 @@ This file explains the whole project in simple language: what we are building, t
 
 It is updated after every completed task. Sections for phases that are not built yet say so; nothing here describes code that does not exist.
 
-> **Current status (2026-12-17):** Phases 0–3 complete. Phase 4: chunks and notes are stored in ChromaDB and searched by meaning, with near-duplicates grouped (`scripts.knowledge search`). Next: testing retrieval quality on known questions.
+> **Current status (2026-12-17):** Phases 0–4 complete. The agent researches a topic, writes a checked report, and stores notes and page chunks in a searchable knowledge base (retrieval measured on 23 known questions). Next: Phase 5 — answering follow-up questions with RAG.
 
 ---
 
@@ -1630,6 +1630,55 @@ See it in the script (grouped facts are printed with "+ same fact"):
 ```
 
 **Tests.** 5 new: key terms (numbers with units, names), the same fact in other words grouped (the two founder notes of the test data), similar texts with different names or numbers not grouped, grouping frees places for other information, different meaning never grouped. **278 offline tests pass.**
+
+#### Task: Test retrieval quality on known questions (done 2026-12-17)
+
+**Why measure?** Until now we judged retrieval by looking at a few examples. To know whether a change really helps, we need **numbers**: a fixed set of questions with known answers, measured before and after.
+
+**The question set** — `research_agent/knowledge/eval_questions.json` (decision D-048):
+- **23 questions** over all 8 saved runs, worded like a person would ask ("Who started DeepSeek?"), not copied from the notes. Each has a **gold** answer: words a correct result must contain, e.g. `["v3", "5.576"]` or `["v3", "5.6m"]` for V3's training cost. Tricky ones (names and numbers: V3 vs R1, "16:8", "PEP 779") are marked.
+- **4 unanswerable questions** ("What is the capital of Australia?") — to see what the scores look like when the knowledge base *doesn't* know.
+
+**What is measured** (`evaluation.py`, `python -m scripts.eval_retrieval`, no quota):
+- **hit@k**: in how many questions is a correct result among the first k? hit@1 = "first result is right", hit@8 = "somewhere in what Phase 5 will read".
+- **MRR** (mean reciprocal rank): the average of 1/place — 1st = 1, 2nd = 0.5, 4th = 0.25, not found = 0. One number that rewards being near the top.
+- A grouped near-duplicate (`hit.similar`, previous task) counts too: it's attached to that result.
+
+**Results before any change:**
+| hit@1 | hit@3 | hit@8 | MRR |
+|---|---|---|---|
+| 61% | 74% | **96%** | 0.72 |
+- 22 of 23 answers are in the top 8 — Phase 5 will see them. The miss: "Which carmaker **leads** India's electric car market?" vs the note "Tata Motors held the **largest share**" — same meaning, too different in wording.
+- V3's training cost: only **5th** (C-019 confirmed with a number).
+- **"I don't know" is measurable:** unanswerable questions score at most **0.25**; every answerable one at least **0.58**. A wide gap — Phase 5 can put its cut-off between.
+
+**The experiment: a bonus for the question's names and numbers.** Embeddings barely notice "V3" vs "R1". So after the search, each result gets a bonus if it contains the question's **key terms** (from D-047: "V3", "16:8", "PEP", "2022"…):
+```
+score = similarity + 0.15 × (share of the question's key terms found in the result)
+```
+Tried with bonuses from 0.03 to 0.3; from 0.15 on:
+| | hit@1 | hit@3 | hit@8 | MRR |
+|---|---|---|---|---|
+| without bonus | 61% | 74% | 96% | 0.72 |
+| **bonus 0.15** | **65%** | **83%** | 96% | **0.76** |
+Better: V3 training cost 5th → **2nd**, COVID spike protein 4th → **1st**, 16:8 schedule 2nd → **1st**. Worse: "Which companies made the mRNA COVID vaccines?" 1st → 2nd — "COVID" (in capitals) counts as a key term, so another COVID note got the bonus too. Three clear gains against one small loss: adopted.
+
+**Two honest warnings.**
+- The bonus changes the *ranking score*, so each result now carries both: `hit.score` (for ordering) and `hit.similarity` (pure meaning, for Phase 5's "I don't know" cut-off).
+- 23 questions is a small set, written by the same agent that tuned the bonus — real questions may gain less. This is called **overfitting** (tuning to the test instead of the real thing); a new research topic would need new test questions.
+
+**Tests.** 7 new: gold matching (right number but wrong model doesn't count), grouped near-duplicates count, hit@k and MRR maths, the question file is well-formed, key terms match only as whole terms ("v3" not in "V30"), the bonus lifts a result containing the question's key term, and without key terms the score equals the similarity. **285 offline tests pass.**
+
+#### Phase 4 summary
+| Step | Where | Cost |
+|---|---|---|
+| Keep the full text of every page (up to 100,000 chars) | `page_store.py` | free |
+| Cut pages into sentence chunks of ≤ 250 model tokens, 50 overlap | `chunking.py` | free |
+| Embed chunks and notes (384 numbers each) | `embeddings.py` | free, local CPU |
+| Store them with labels in ChromaDB; exact copies once with all their URLs | `store.py` | free, `data/knowledge/` |
+| Search by meaning, group near-duplicates, bonus for names and numbers | `store.py` | ~20 ms per question |
+| Measure on 23 known questions | `evaluation.py` | free |
+The knowledge base holds the 940 notes of the 8 saved runs. Pages of new research runs are saved automatically, so their chunks can be added too (`python -m scripts.knowledge add <run>`).
 
 ### Phase 5 — Follow-up Q&A (answering with RAG)
 _Not built yet._

@@ -256,7 +256,7 @@ from research_agent.knowledge.store import SearchHit, group_near_duplicates, key
 def hit(text: str, vector: list[float], score: float = 0.9) -> SearchHit:
     n = math.sqrt(sum(x * x for x in vector))
     return SearchHit(text=text, score=score, type="note", url=f"https://{len(text)}.com", title="",
-                     other_urls=[], metadata={}, embedding=[x / n for x in vector])
+                     other_urls=[], metadata={}, embedding=[x / n for x in vector], similarity=score)
 
 
 def test_key_terms_are_numbers_and_names() -> None:
@@ -295,3 +295,34 @@ def test_grouping_frees_places_for_other_information() -> None:
 def test_different_meaning_is_never_grouped() -> None:
     hits = [hit("A was founded in 2023.", [1.0, 0.0, 0.0]), hit("B was founded in 2023.", [0.6, 0.8, 0.0])]
     assert len(group_near_duplicates(hits, k=2, threshold=0.9)) == 2      # similarity 0.6
+
+
+
+# --- Key-term bonus (D-048) -------------------------------------------------------------------
+
+from research_agent.knowledge.store import key_term_share  # noqa: E402
+
+
+def test_key_term_share_counts_whole_terms_only() -> None:
+    assert key_term_share({"v3"}, "Training DeepSeek-V3 cost $5.6M.") == 1.0
+    assert key_term_share({"v3"}, "DeepSeek R1 is based on V30 ideas.") == 0.0      # "v30" is not "v3"
+    assert key_term_share({"v3", "2022"}, "V3 came out later.") == 0.5
+    assert key_term_share(set(), "anything") == 0.0
+
+
+def test_bonus_moves_results_with_the_questions_names_up(word_kb) -> None:
+    # The fake embedder ignores years, so "Who founded DeepSeek by 2025?" is closest to the
+    # founder notes; only the bonus for the key term "2025" can lift the R1 note.
+    question = "Who founded DeepSeek by 2025?"
+    plain = word_kb.search(question, k=6, key_term_bonus=0.0, group_duplicates=False)
+    boosted = word_kb.search(question, k=6, key_term_bonus=1.0, group_duplicates=False)
+    r1 = "DeepSeek released R1 in January 2025."
+    assert [h.text for h in plain].index(r1) > 0
+    assert boosted[0].text == r1
+    assert boosted[0].score == pytest.approx(boosted[0].similarity + 1.0)    # score includes the bonus
+    assert all(h.score == pytest.approx(h.similarity) for h in plain)
+
+
+def test_without_key_terms_score_equals_similarity(word_kb) -> None:
+    for h in word_kb.search("who founded it", k=3, key_term_bonus=0.15):
+        assert h.score == pytest.approx(h.similarity)

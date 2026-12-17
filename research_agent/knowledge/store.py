@@ -140,7 +140,7 @@ class SearchHit:
     """One stored chunk or note found for a question."""
 
     text: str
-    score: float            # cosine similarity with the question: 1 = same meaning, ~0 = unrelated
+    score: float            # ranking score: similarity + key-term bonus (D-048)
     type: str               # "note" or "chunk"
     url: str
     title: str
@@ -150,6 +150,9 @@ class SearchHit:
     # grouped here instead of taking a place in the top k (D-047).
     similar: list["SearchHit"] = field(default_factory=list)
     embedding: list[float] = field(default_factory=list, repr=False)
+    # Pure cosine similarity with the question (1 = same meaning, ~0 unrelated),
+    # without the bonus: use this to decide "the knowledge base doesn't know".
+    similarity: float = 0.0
 
     @property
     def urls(self) -> list[str]:
@@ -182,6 +185,16 @@ def key_terms(text: str) -> set[str]:
         elif any(c.isdigit() for c in word) or (len(word) >= 2 and word.isupper()):
             terms.add(word.lower())
     return terms
+
+
+def key_term_share(question_terms: set[str], text: str) -> float:
+    """Share (0..1) of the question's key terms that appear in `text`, e.g.
+    "v3" in "DeepSeek-V3 cost ..." (a term counts if no letter or digit touches it)."""
+    if not question_terms:
+        return 0.0
+    low = text.lower()
+    found = sum(bool(re.search(rf"(?<![a-z0-9]){re.escape(term)}(?![a-z0-9])", low)) for term in question_terms)
+    return found / len(question_terms)
 
 
 def is_near_duplicate(a: "SearchHit", b: "SearchHit", threshold: float) -> bool:
@@ -321,6 +334,7 @@ class KnowledgeBase:
         k: int = config.RETRIEVAL_TOP_K,
         where: dict | None = None,
         group_duplicates: bool = True,
+        key_term_bonus: float | None = None,
     ) -> list[SearchHit]:
         """The `k` stored chunks and notes closest in meaning to `question`, best first.
 
@@ -328,11 +342,13 @@ class KnowledgeBase:
         {"type": "note"} or {"topic": "DeepSeek"}. With `group_duplicates`,
         results repeating a better one (same meaning, numbers and names) are
         attached to it as `hit.similar`, so the k places hold different
-        information (D-047).
+        information (D-047). `key_term_bonus` (default from config) raises the
+        score of results containing the question's names and numbers (D-048).
         """
+        bonus = config.KEY_TERM_BONUS if key_term_bonus is None else key_term_bonus
         if self.collection.count() == 0:
             return []
-        wanted = k * config.RETRIEVAL_CANDIDATES_FACTOR if group_duplicates else k
+        wanted = k * config.RETRIEVAL_CANDIDATES_FACTOR if (group_duplicates or bonus) else k
         found = self.collection.query(
             query_embeddings=[self.embedder.embed([question])[0]],
             n_results=wanted,
@@ -343,6 +359,7 @@ class KnowledgeBase:
             SearchHit(
                 text=text,
                 score=1.0 - distance,      # ChromaDB's cosine distance = 1 - similarity
+                similarity=1.0 - distance,
                 type=str(meta.get("type", "")),
                 url=str(meta.get("url", "")),
                 title=str(meta.get("title", "")),
@@ -353,8 +370,15 @@ class KnowledgeBase:
             for text, meta, distance, vector in zip(
                 found["documents"][0], found["metadatas"][0], found["distances"][0], found["embeddings"][0])
         ]
+        if bonus:
+            terms = key_terms(question)
+            for hit in hits:
+                hit.score += bonus * key_term_share(terms, hit.text)
+            hits.sort(key=lambda h: h.score, reverse=True)
         if group_duplicates:
             hits = group_near_duplicates(hits, k, config.NEAR_DUPLICATE_SIMILARITY)
+        else:
+            hits = hits[:k]
         logger.debug("search %r: %d hit(s), best %.2f", question, len(hits), hits[0].score if hits else 0.0)
         return hits
 

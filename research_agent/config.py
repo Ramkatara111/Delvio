@@ -119,6 +119,10 @@ RETRIEVAL_TOP_K: int = 8   # chunks/notes returned for one question (D-046)
 # at least this) AND the same numbers and names like "V3". Candidates fetched: k * factor.
 NEAR_DUPLICATE_SIMILARITY: float = 0.90
 RETRIEVAL_CANDIDATES_FACTOR: int = 3
+# Bonus added to a result's score for containing the question's key terms
+# (names and numbers like "V3", "16:8"), times the share it contains (D-048).
+# Chosen on 23 known questions: MRR 0.72 -> 0.76, hit@3 74% -> 83%.
+KEY_TERM_BONUS: float = 0.15
 # The model reads at most 256 tokens and silently ignores the rest. Chunks
 # are measured with the model's own tokenizer (C-017), not in words: real
 # pages average ~1.8 tokens per word. 256 - 2 special tokens - a small margin:

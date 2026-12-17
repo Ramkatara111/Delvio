@@ -445,6 +445,15 @@ Records important choices: what was decided, what else was considered, and why. 
 - **Reasons:** Nothing is lost — the grouped results stay attached, so an answer can say "confirmed by 3 sources". The key-terms rule protects exactly the cases measured as dangerous (V3/R1, $5.6M/$5.58M). Simpler to explain and test than MMR's weight.
 - **Consequences:** A near-duplicate can add a nuance ("GIL removed" vs "GIL disabled rather than completely removed" were grouped), so Phase 5 should give Gemini the attached texts too, not only the first. Names without digits or capitals ("Liang" vs "Kim") are not key terms. "128K" and "128,000" count as different numbers (not grouped — the safe side).
 
+## D-048: Measure retrieval on known questions; add a small bonus for the question's names and numbers
+- **Date:** 2026-12-17
+- **Status:** Decided
+- **Context:** Last Phase 4 task. Retrieval had only been judged on a few examples, and C-019 (V3 vs R1) was open.
+- **Options considered:** (A) keep judging by eye; (B) a fixed question set with known answers, measured with hit@k and MRR; and for C-019: (1) nothing, (2) a full keyword search engine (BM25) combined with the embeddings, (3) a small score bonus for results containing the question's key terms (the `key_terms` of D-047).
+- **Decision:** B with (3). `research_agent/knowledge/eval_questions.json`: 23 answerable questions over all 8 saved runs (gold = words a correct result must contain, alternatives allowed; worded like a user, not copied from the notes; tricky name/number questions marked) and 4 unanswerable ones. `evaluation.py` + `python -m scripts.eval_retrieval` report place per question, hit@1/3/8, MRR and the best similarity for unanswerable questions. Bonus: `score = similarity + KEY_TERM_BONUS (0.15) × share of the question's key terms found in the text`; `SearchHit.similarity` keeps the pure similarity for an "I don't know" cut-off.
+- **Reasons:** Numbers make changes comparable (no more "looks better"). The bonus is a few lines and targets exactly the measured weakness. Tried 0.03–0.3: from 0.15 on MRR 0.72 → 0.76 and hit@3 74% → 83% (V3 cost 5 → 2, COVID spike protein 4 → 1, 16:8 2 → 1); one question got worse by one place (companies of the COVID vaccines 1 → 2, because "COVID" in capitals counts as a key term). BM25 is more machinery than 23 questions can justify.
+- **Consequences:** The question set is small and written by the same agent that tuned the bonus, so the gain may be smaller on real questions. It only fits the 8 runs saved on 2026-12-17; new runs need new questions. Capitalised common words (COVID, EV) get the bonus too. The eval needs the real knowledge base (not an offline test).
+
 ---
 
 ## Open questions (need the user's approval — NOT decided)
