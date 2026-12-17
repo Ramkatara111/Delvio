@@ -229,7 +229,8 @@ Copy this template, give it the next number, and fill it in:
 - **Date:** 2026-12-18
 - **Symptom:** In the React report view, the Python 3.14 report shows "available through an **annotate** attribute". The report file says `__annotate__`.
 - **Cause:** In Markdown, `__text__` means bold. The report writer (`render_markdown`, D-038) puts facts into Markdown as they are, without escaping Markdown's special characters (`_`, `*`, `` ` ``). This affects every Markdown viewer (VS Code's preview too), not only the React app. Found while testing the report view.
-- **Solution:** Not fixed yet. Planned: escape Markdown characters in fact text when writing the report (in Python), with a test. Reports already saved keep the problem until written again.
-- **Verification:** —
-- **Status:** Open
+- **Solution:** `escape_markdown()` in `report/writer.py` puts a backslash before Markdown's special characters (`\ ` * _ [ ] < > ~`) in every text that came from the web or the AI: topic, summary, questions, key points, contradictions and their reasons, open questions, source titles. The agent's own formatting (headings, `[[n]](#source-n)` citations, the `<a id>` anchors, the italic notes) is left as Markdown. Ordinary punctuation (`-`, `.`, `$`, `%`) is not escaped, so the file stays readable. It also means a `<script>` in a fact is shown as text even in Markdown viewers without a sanitizer.
+- **Verification:** 3 Python tests (escaping, every report part, source titles); a Vitest test renders the real Python 3.14 sentence, escaped by `escape_markdown()`, and the page shows `__annotate__` exactly, with no bold, and `<script>` as text. 424 Python and 11 frontend tests pass. Reports already saved keep the old text until written again (`.\agent show 3 --write`, after the Gemini quota reset).
+- **Lesson:** Text going into a format (Markdown, HTML, SQL…) must be escaped for that format, just like text from a web request must be checked before it becomes a file path.
+- **Status:** Fixed (new reports)
 

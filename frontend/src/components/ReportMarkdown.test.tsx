@@ -44,3 +44,15 @@ describe('jumpTarget', () => {
     expect(jumpTarget(undefined)).toBeNull()
   })
 })
+
+describe('escaped report text (C-021)', () => {
+  it('shows code names and HTML-like text exactly as written', () => {
+    // The real sentence from the Python 3.14 report, escaped by the Python writer's escape_markdown().
+    const out = html(
+      String.raw`- Python 3.14 defers the evaluation of type annotations using PEP 649, storing them in annotate functions available through an \_\_annotate\_\_ attribute. \<script\>x\</script\> 2 \* 3`,
+    )
+    expect(out).toContain('through an __annotate__ attribute.')
+    expect(out).not.toContain('<strong>')
+    expect(out).toContain('&lt;script&gt;x&lt;/script&gt; 2 * 3')
+  })
+})

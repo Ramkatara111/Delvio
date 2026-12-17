@@ -268,12 +268,29 @@ def check_note(point: KeyPoint) -> str:
     return f" *(check: {', '.join(point.unverified)} not found in the cited sources)*"
 
 
+# Characters that mean something in Markdown inside a line: \ escapes, * and _ make
+# italic/bold ("__init__" would become bold "init"), ` code, [ ] links, < > HTML (a web
+# page's "<script>" must stay text), ~ strikethrough. A backslash before any of them
+# shows it as a plain character (C-021).
+MARKDOWN_SPECIAL = "\\`*_[]<>~"
+
+
+def escape_markdown(text: str) -> str:
+    """Text from the web or the AI, made safe to put into Markdown: shown exactly as written."""
+    return "".join("\\" + char if char in MARKDOWN_SPECIAL else char for char in text)
+
+
 def render_markdown(report: Report) -> str:
-    """The report as a Markdown document."""
+    """The report as a Markdown document.
+
+    Every text that came from the web or the AI goes through escape_markdown();
+    only the agent's own formatting (headings, citations, notes) is Markdown.
+    """
+    md = escape_markdown
     numbers = report_numbering(report)
     date = report.researched_at[:10]
     lines = [
-        f"# {report.topic}",
+        f"# {md(report.topic)}",
         "",
         f"*Research report · researched {date} · {len(numbers)} sources · "
         "written by an AI research agent from web sources: check important facts "
@@ -288,12 +305,12 @@ def render_markdown(report: Report) -> str:
     ]
     if report.summary:
         lines.append(" ".join(
-            f"{p.text} {cite_links(p.source_ids, numbers)}{check_note(p)}" for p in report.summary))
+            f"{md(p.text)} {cite_links(p.source_ids, numbers)}{check_note(p)}" for p in report.summary))
     else:
         lines.append("*No summary could be written for this report.*")
 
     for number, section in enumerate(report.sections, start=1):
-        lines += ["", f"## {number}. {section.question}", ""]
+        lines += ["", f"## {number}. {md(section.question)}", ""]
         if not section.key_points:
             if synthesis_failed(section):
                 lines.append("*This section could not be written: the AI model was unavailable.*")
@@ -301,18 +318,18 @@ def render_markdown(report: Report) -> str:
                 lines.append("*The research found no usable sources for this question.*")
         for point in section.key_points:
             uncertain = f" {UNCERTAIN}" if point.weak else ""
-            lines.append(f"- {point.text} {cite_links(point.source_ids, numbers)}{uncertain}{check_note(point)}")
+            lines.append(f"- {md(point.text)} {cite_links(point.source_ids, numbers)}{uncertain}{check_note(point)}")
         for contradiction in section.contradictions:
-            lines += ["", f"> ⚠️ **Sources disagree: {contradiction.subject}**"]
+            lines += ["", f"> ⚠️ **Sources disagree: {md(contradiction.subject)}**"]
             for claim in contradiction.claims:
                 uncertain = f" {UNCERTAIN}" if claim.weak else ""
-                lines.append(f"> - {claim.text} {cite_links(claim.source_ids, numbers)}{uncertain}{check_note(claim)}")
+                lines.append(f"> - {md(claim.text)} {cite_links(claim.source_ids, numbers)}{uncertain}{check_note(claim)}")
             if contradiction.explanation:
-                lines.append(f">\n> Reason given in the sources: {contradiction.explanation}")
+                lines.append(f">\n> Reason given in the sources: {md(contradiction.explanation)}")
 
     if report.open_questions:
         lines += ["", "## Open questions", ""]
-        lines += [f"- {question}" for question in report.open_questions]
+        lines += [f"- {md(question)}" for question in report.open_questions]
 
     lines += ["", "## Sources", ""]
     by_id = {source.id: source for source in report.sources}
@@ -335,8 +352,8 @@ def shorten(text: str, max_chars: int) -> str:
 def source_line(source: Source) -> str:
     """One entry of the source list: the title (a link to the page), website, type, reliability, dates."""
     title = shorten(" ".join(source.title.split()), REPORT_TITLE_MAX_CHARS) or source.url
-    # Square brackets in a title would break the [title](url) link syntax.
-    title = title.replace("[", "\\[").replace("]", "\\]")
+    # Brackets would break the [title](url) link; _ * < … would format it (C-021).
+    title = escape_markdown(title)
     website = urlparse(source.url).netloc.split("@")[-1].removeprefix("www.")
     if source.source_type == source.reliability == "unknown":
         details = ["not rated"]   # runs saved before sources were rated (D-031)

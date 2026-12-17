@@ -2218,6 +2218,22 @@ markdown ──react-markdown──▶ tree ──rehype-raw──▶ tree with 
 
 **Found while testing (C-021, open):** the Python 3.14 report says "an **annotate** attribute" in bold, where the file says `__annotate__`. In Markdown, `__text__` means bold, and the report writer doesn't escape such characters in facts. VS Code's preview shows it the same way. I added a small task to PLAN.md to fix it in the Python writer.
 
+#### Fix: code names shown in bold (C-021, done 2026-12-18)
+
+**The problem:** the report view showed "an **annotate** attribute" where the fact says `__annotate__`. In Markdown, `__text__` means **bold**, so Python's double-underscore names (`__init__`, `__annotate__`) lost their underscores and turned bold. Any Markdown viewer, VS Code's preview included, shows it the same way, so the fix belongs in the Python report writer, not the React app.
+
+**The fix: escaping.** A backslash before a special character tells Markdown "this is just a character": `\_\_annotate\_\_` shows as `__annotate__`. The new function `escape_markdown()` in [writer.py](research_agent/report/writer.py) does this for `\ ` * _ [ ] < > ~`, and the report writer now runs **every text that came from the web or the AI** through it: topic, summary, questions, facts, contradictions, open questions and source titles. The agent's own formatting (headings, `[n]` citation links, the source anchors) stays real Markdown.
+
+```
+fact:      available through an __annotate__ attribute.
+in file:   available through an \_\_annotate\_\_ attribute.
+on screen: available through an __annotate__ attribute.
+```
+
+**The general rule, worth remembering:** whenever text goes into a format with special characters (Markdown, HTML, SQL, file paths), escape or check it for that format. It's the same idea as `safe_file()` for file names and rehype-sanitize for HTML.
+
+**Checked:** 3 Python tests and 1 frontend test that renders the real Python 3.14 sentence, escaped by the Python code, and finds `__annotate__` exactly, with no bold. Reports already saved change only when they're written again; `.\agent show 3 --write` will do that after the Gemini quota resets.
+
 
 ### Phase 7 — Testing and evaluation
 _Not built yet._

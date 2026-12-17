@@ -11,6 +11,7 @@ from research_agent.report.writer import (
     OVERVIEW_SYSTEM_INSTRUCTION,
     Report,
     build_overview_prompt,
+    escape_markdown,
     render_markdown,
     report_numbering,
     shorten,
@@ -258,3 +259,34 @@ def test_contradiction_versions_and_summary_are_checked_too() -> None:
     assert report.summary[0].unverified == ["9.9"]
     claims = report.sections[1].contradictions[0].claims
     assert [c.unverified for c in claims] == [[], ["294"]]   # source 1 never says $294K
+
+
+# --- Escaping web and AI text (C-021) -----------------------------------------------------
+
+def test_escape_markdown_shows_special_characters_as_written() -> None:
+    assert escape_markdown("an __annotate__ attribute") == r"an \_\_annotate\_\_ attribute"
+    assert escape_markdown("2 * 3 < 7 [x] `t` ~x~ a\\b") == r"2 \* 3 \< 7 \[x\] \`t\` \~x\~ a\\b"
+    # Ordinary punctuation stays readable in the file.
+    assert escape_markdown("High-Flyer's $5.6M (2025): 97.3%!") == "High-Flyer's $5.6M (2025): 97.3%!"
+
+
+def test_report_text_is_escaped_but_its_own_formatting_is_not() -> None:
+    q1 = points(("Functions get an __annotate__ attribute.", [1]), ("<script>x</script> is text.", [2]))
+    q2 = points(("R1 is *fast*.", [1]), contradictions=[contradiction("cost_estimate", ("$5.6M", [4]), ("$294K", [1]))])
+    report, *_ = build(q1, q2, overview(("Uses __init__.py files.", [1]), open_questions=["Is `x` real?"]))
+    md = render_markdown(report)
+    assert r"- Functions get an \_\_annotate\_\_ attribute. [[1]](#source-" in md
+    assert r"\<script\>x\</script\> is text." in md
+    assert r"R1 is \*fast\*." in md
+    assert r"Uses \_\_init\_\_.py files." in md
+    assert r"**Sources disagree: cost\_estimate**" in md
+    assert r"- Is \`x\` real?" in md
+    assert '<a id="source-1"></a>' in md     # the agent's own HTML anchor is kept
+
+
+def test_source_titles_are_escaped() -> None:
+    from research_agent.agent.researcher import Source
+    source = Source(id=1, url="https://a.com/x", title="The __init__ file [guide] <b>", fetched_at="",
+                    kind="html", published_date="", questions=[], notes_count=1)
+    line = source_line(source)
+    assert line.startswith(r"[The \_\_init\_\_ file \[guide\] \<b\>](<https://a.com/x>)")
