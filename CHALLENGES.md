@@ -31,3 +31,23 @@ Copy this template, give it the next number, and fill it in:
 - **Verification:** Re-ran the test: `RESULT: PASS`, exit code 0.
 - **Lesson:** In our real tests (Phase 4 and 7), do not rely on deleting a ChromaDB folder inside the same Python process on Windows. Use pytest temp folders with tolerant cleanup, or reset the data through ChromaDB itself (e.g. delete the collection) instead of deleting files.
 - **Status:** Fixed (for the check script); lesson to apply in later phases.
+
+## C-002: `load_dotenv()` crashed when the script was piped into Python
+- **Date:** 2026-12-17
+- **Phase / task:** Phase 0 — check the API keys load
+- **Symptom:** `AssertionError` inside `dotenv/main.py` (`find_dotenv` → `assert frame.f_back is not None`) before the key check even ran.
+- **Cause:** With no argument, `load_dotenv()` searches for `.env` starting from the folder of the script that called it. The check script was piped into Python through standard input, so there was no script file to start from.
+- **Solution:** Pass the path explicitly: `load_dotenv(".env")`.
+- **Verification:** Re-ran the check: the Gemini key was accepted (29 models listed).
+- **Lesson:** Project code will always give `load_dotenv` an explicit path (built from the project root), so it works however the program is started.
+- **Status:** Fixed
+
+## C-003: Gemini key did not match the expected `AIza` prefix (false alarm)
+- **Date:** 2026-12-17
+- **Phase / task:** Phase 0 — check the API keys load
+- **Symptom:** Our format check reported the Gemini key "does not start with 'AIza'" (53 characters).
+- **Cause:** Our check assumed the older Google key format. Newer Gemini keys use a different format.
+- **Solution:** Instead of trusting the prefix, asked Google directly by listing models with the key.
+- **Verification:** Key accepted; 29 models available.
+- **Lesson:** Validate API keys with a real (free) API call, not by guessing their format.
+- **Status:** Fixed (no change needed to the key)

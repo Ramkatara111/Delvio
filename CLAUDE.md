@@ -66,7 +66,10 @@ An AI research agent: give it a topic, it researches the web, writes a sourced r
 
 ## Secrets and safety
 - API keys live in `.env`, which is in `.gitignore`. Keep a `.env.example` with empty values.
-- Never print, log or commit API keys.
+- Never print, log or commit API keys. When showing an error from an API, replace the key with `***`.
+- Load keys with an explicit path, e.g. `load_dotenv(PROJECT_ROOT / ".env")` (see CHALLENGES C-002).
+- Keys present (2026-12-17): `GEMINI_API_KEY`, `TAVILY_API_KEY` — both verified working. `GROQ_API_KEY` empty for now.
+- Validating the Tavily key costs 1 search credit; prefer free checks (e.g. Gemini model list) where possible.
 - The user creates accounts and API keys themselves; Claude guides step by step but never handles passwords.
 - Respect websites: reasonable timeouts, no aggressive scraping, identify with a generic user agent.
 

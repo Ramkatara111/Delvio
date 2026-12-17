@@ -4,7 +4,7 @@ This file explains the whole project in simple language: what we are building, t
 
 It is updated after every completed task. Sections for phases that are not built yet say so; nothing here describes code that does not exist.
 
-> **Current status (2026-12-17):** Planning done, tech stack chosen, local git set up, Python 3.14 compatibility confirmed, folder structure created, virtual environment and tests set up. No application logic written yet.
+> **Current status (2026-12-17):** Planning done, tech stack chosen, local git set up, Python 3.14 compatibility confirmed, folder structure created, virtual environment and tests set up, API keys working. No application logic written yet.
 
 ---
 
@@ -290,7 +290,32 @@ Run the tests yourself:
 
 **Result:** `14 passed, 1 warning in 56.85s`. The run is slow mostly because importing PyTorch takes time. The warning comes from inside ChromaDB (it uses a Python function scheduled for removal in Python 3.16); it does not affect us on 3.14.
 
-- _Remaining Phase 0 setup (`.env` for API keys, first LLM call) not built yet._
+#### Task: API keys and the `.env` file (done 2026-12-17)
+
+**Two files:**
+- **`.env`** — holds your real keys. Git ignores it (checked: it never shows up in `git status`). Never share it or paste its contents anywhere.
+- **`.env.example`** — the same list of names with empty values. It *is* in git, so anyone setting up the project knows which keys they need.
+
+```
+GEMINI_API_KEY=...   main LLM (Google AI Studio)
+TAVILY_API_KEY=...   web search (Tavily)
+GROQ_API_KEY=        backup LLM, optional, empty for now
+```
+
+**Why a `.env` file instead of writing keys in the code?** Code gets committed and shared; secrets must not. Keeping keys in a separate ignored file means the code can be published safely. The library `python-dotenv` reads `.env` and puts each line into the program's *environment variables*, where the code reads them with `os.environ["GEMINI_API_KEY"]`.
+
+**How we checked the keys without ever showing them:**
+1. **Format check:** each key is present, has no spaces or quotes. Only the length was printed.
+2. **Gemini — real check, free:** asked Google to *list its models* using the key. Listing does not generate text, so it uses no quota. Result: accepted, 29 models available (including `gemini-2.5-flash`, `gemini-2.5-pro` and newer `gemini-3.x` models).
+3. **Tavily — real check, 1 credit:** searched "DeepSeek AI company" with 2 results. Result: accepted, returned Wikipedia and a company profile page.
+
+**Problems we hit (see `CHALLENGES.md`):**
+- **C-002:** `load_dotenv()` crashed because the check script was piped into Python, so there was no script file to search from. Fix: tell it exactly where the file is, `load_dotenv(".env")`.
+- **C-003:** the format check warned that the Gemini key did not start with `AIza`. That was the old Google format; newer keys look different. The real API call proved the key works. Lesson: test a key by using it, not by guessing its shape.
+
+**Good habit we followed:** if an API error message happened to contain the key, our check replaced it with `***` before printing.
+
+- _Remaining Phase 0 setup ("Hello LLM" — the first real LLM call) not built yet._
 
 ### Phase 1 — Core tools (LLM client, search, page fetcher)
 _Not built yet._
