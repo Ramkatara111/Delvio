@@ -265,6 +265,15 @@ Records important choices: what was decided, what else was considered, and why. 
 - **Reasons:** Most reliable: the model is constrained to valid JSON; pydantic gives clear errors if anything is off; the same class documents the data shape in code.
 - **Consequences:** `pydantic` is now pinned. Later steps that need data back (notes, source ratings, report sections) will use the same pattern. Invalid replies raise a clear error (`PlanError` for the planner).
 
+## D-028: Research loop design — fixed recipe first, failures never stop the run
+- **Date:** 2026-12-17
+- **Status:** Decided
+- **Context:** Need to turn a plan into sourced notes. Many things fail on the open web (blocked sites, 404s, other languages, JavaScript-only pages, LLM errors).
+- **Options considered:** (A) fixed recipe: for each sub-question search → read top pages → take notes; (B) a fully LLM-driven loop where the model picks every next action (tool calling) from the start.
+- **Decision:** A for now (`Researcher` in `research_agent/agent/researcher.py`): go down the search results best-first until `RESEARCH_PAGES_PER_QUESTION` (3) pages gave notes. Notes are taken per page with structured output (`relevant` + `notes`), temperature 0, "use only the source text". Every failure is recorded in `QuestionFindings.skipped` and the loop continues. Pages are cached per run (downloaded once even if found for two questions) and failed URLs are not retried. A `progress` callback reports each step.
+- **Reasons:** Easier to understand, test and debug; predictable cost (≈1 search per question, 1 LLM call per page). Letting the agent decide when it knows enough is the next Phase 2 task, built on top of this.
+- **Consequences:** Notes are faithful to each source — including its mistakes — so checking sources against each other is needed later (Phase 3). First real run: 15 sources, ~80 notes, 100 s, 5 Tavily credits, 16 Gemini calls, no rate-limit errors.
+
 ---
 
 ## Open questions (need the user's approval — NOT decided)

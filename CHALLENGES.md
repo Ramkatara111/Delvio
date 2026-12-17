@@ -88,3 +88,13 @@ Copy this template, give it the next number, and fill it in:
 - **Verification:** `test_chinese_page_is_not_mistaken_for_an_empty_page` passes; live, zh.wikipedia.org/wiki/DeepSeek is reported as "language 'zh', skipped".
 - **Lesson:** "Words = text split on spaces" is an English-centric assumption. Character counts are a safer measure across languages.
 - **Status:** Fixed
+
+## C-007: Some pages have no text until JavaScript runs (e.g. Kaggle)
+- **Date:** 2026-12-17
+- **Phase / task:** Phase 2 — first full research run
+- **Symptom:** `No readable text found (0 words): https://www.kaggle.com/discussions/general/561786`
+- **Cause:** Some sites send an almost empty HTML page and fill in the content with JavaScript in the browser. Our fetcher downloads the HTML but does not run JavaScript, so there is no text to extract.
+- **Solution:** None needed for now: the research loop records the failure and moves on to the next search result, so the question still got 3 pages. Running a headless browser would fix it but is slow and heavy.
+- **Verification:** The run finished with 3 useful pages for that sub-question.
+- **Lesson:** Design the loop to tolerate failing pages; there are always more results.
+- **Status:** Accepted limitation

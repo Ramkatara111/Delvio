@@ -1,6 +1,6 @@
 # PLAN.md — AI Research Agent
 
-> **Status:** Phases 0 and 1 complete. Phase 2 in progress (planner done).
+> **Status:** Phases 0 and 1 complete. Phase 2 in progress (planner and research loop done).
 > **Last updated:** 2026-12-17
 
 ## 1. What we are building
@@ -95,7 +95,7 @@ Legend: `[ ]` not started · `[~]` in progress · `[x]` done and tested
 
 ### Phase 2 — The research agent (agentic loop)
 - [x] Planner: topic → list of sub-questions (e.g. history, technology, products, controversies, latest news) — `research_agent/agent/planner.py`, structured JSON output (D-027)
-- [ ] Agent loop: for each sub-question, search → choose best results → fetch → take notes
+- [x] Agent loop: for each sub-question, search → choose best results → fetch → take notes — `research_agent/agent/researcher.py`, `scripts/research.py` (first full run: 15 sources, 100 s)
 - [ ] Let the agent decide when it has enough information (with a max step / cost limit)
 - [ ] Track every source used (URL, title, date fetched)
 - [ ] Judge source quality: prefer primary/official sources and established outlets over SEO blogs (a live search for "DeepSeek R1 training cost" returned only small blogs in the top 3)
@@ -104,7 +104,7 @@ Legend: `[ ]` not started · `[~]` in progress · `[x]` done and tested
 
 ### Phase 3 — Analysis and report generation
 - [ ] Combine notes per sub-question
-- [ ] Detect contradictions between sources and flag them
+- [ ] Detect contradictions between sources and flag them (first run had real ones: one profile site lists a second DeepSeek co-founder no other source mentions; one article says R1 cost $5.6M to train while others give that figure for V3)
 - [ ] Generate a structured Markdown report: summary, sections, key facts, open questions, sources
 - [ ] Inline citations like `[1]` linking to the source list
 - [ ] Save reports to `reports/`

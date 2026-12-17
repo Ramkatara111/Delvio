@@ -66,6 +66,12 @@ FETCH_USER_AGENT: str = "Mozilla/5.0 (compatible; ResearchAgent/0.1; learning pr
 PLAN_MAX_QUESTIONS: int = 5      # sub-questions per topic (D-012)
 PLAN_TEMPERATURE: float = 0.3    # low: we want sensible, focused questions
 
+# --- Research loop (Phase 2) -----------------------------------------------------
+# 5 sub-questions x 3 pages = about 15 pages per topic (D-012).
+RESEARCH_PAGES_PER_QUESTION: int = 3
+NOTES_MAX_PER_PAGE: int = 8      # most useful facts to keep from one page
+NOTES_TEMPERATURE: float = 0.0   # note-taking must stick to the text: no creativity
+
 
 class MissingAPIKeyError(RuntimeError):
     """Raised when a required API key is not set in .env."""

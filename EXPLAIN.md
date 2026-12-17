@@ -4,7 +4,7 @@ This file explains the whole project in simple language: what we are building, t
 
 It is updated after every completed task. Sections for phases that are not built yet say so; nothing here describes code that does not exist.
 
-> **Current status (2026-12-17):** Phases 0 and 1 complete. Phase 2 in progress: planner done (topic → sub-questions). Next: the agent loop.
+> **Current status (2026-12-17):** Phases 0 and 1 complete. Phase 2 in progress: planner and research loop done — the agent can research a topic end to end and take sourced notes.
 
 ---
 
@@ -731,6 +731,102 @@ class _LLMPlan(BaseModel):
 
 ##### Tests (`tests/test_planner.py`)
 A `FakeLLM` returns scripted JSON, so 10 tests run offline in about a second: plan built from JSON; the request includes the schema, the rules, the topic, the limit and today's date; extra questions cut to 5; duplicates/blanks removed; empty search query falls back; empty topic rejected *before* calling the LLM; three kinds of bad replies (not JSON, wrong shape, missing field) give `PlanError`; an empty list gives `PlanError`. Two new LLM-client tests check that `response_schema` switches on JSON mode. Live test: passed in 4.9 s. **94 offline tests pass.**
+
+#### Task: The research loop — `research_agent/agent/researcher.py` (done 2026-12-17)
+
+**What it does.** This connects everything built so far. For each sub-question from the planner:
+```
+search (Tavily)  →  read the best pages (fetcher)  →  take notes (Gemini)
+```
+…keeping the page's URL with every note, so the report can cite it later.
+
+```python
+from research_agent.agent.planner import make_plan
+from research_agent.agent.researcher import Researcher
+
+result = Researcher(progress=print).research(make_plan("DeepSeek"))
+for f in result.findings:
+    print(f.sub_question.question)
+    for page in f.pages:
+        print("  ", page.url, page.notes)
+```
+
+Or from PowerShell, with the new script:
+```powershell
+.\.venv\Scripts\python.exe -m scripts.research "Tell me everything about DeepSeek"
+.\.venv\Scripts\python.exe -m scripts.research "DeepSeek" --questions 2 --pages 2   # small, cheap test run
+```
+
+##### How one sub-question is researched (`research_question`)
+1. **Search** with the sub-question's `search_query` → up to 5 results, best first.
+2. **Go down the results** until 3 pages (`RESEARCH_PAGES_PER_QUESTION`) gave useful notes:
+   - **fetch** the page; if it fails (blocked, 404, Chinese, empty) → note *why* in `skipped`, try the next result;
+   - **take notes** with Gemini; if the page isn't relevant → `skipped`, try the next.
+3. Return a `QuestionFindings`: the sub-question, the pages with notes, and the skipped list.
+
+**Key design rule: one failure never stops the run.** On the open web *something always fails*. A failed search skips only that sub-question; a failed page or LLM call skips only that page. In the real run below, 5 pages failed and the agent still got 3 good pages for every question.
+
+**Two small efficiency tricks:**
+- **Page cache:** if two sub-questions find the same URL, it is downloaded once; notes are taken separately for each question.
+- **Failed-URL memory:** a blocked page is not retried for a later question.
+
+##### Taking notes (`_take_notes`)
+For each page, Gemini gets the question plus the page text, and returns structured JSON (same technique as the planner):
+```json
+{"relevant": true, "notes": ["DeepSeek was founded in July 2023 by Liang Wenfeng, who also serves as the company's CEO.", "..."]}
+```
+The **rules** in `NOTES_SYSTEM_INSTRUCTION` matter a lot:
+- **use ONLY the source text** — no outside knowledge. This is what makes every note traceable to a URL, and it is the core idea behind citations and RAG;
+- each note is a **self-contained sentence** ("DeepSeek was founded…", not "It was founded…") — important later, because notes get mixed together and stored in the knowledge base on their own;
+- keep **specifics** (names, numbers, dates);
+- mark **claims and estimates** ("reportedly", "according to…");
+- if nothing helps → `"relevant": false`.
+
+**Temperature 0** (`NOTES_TEMPERATURE`): note-taking should copy facts, not be creative.
+
+##### Data shapes
+| Class | Holds |
+|---|---|
+| `PageNotes` | url, title, kind (html/pdf), published_date, notes |
+| `QuestionFindings` | the sub-question, its `pages`, and `skipped` reasons |
+| `ResearchResult` | topic, all findings, and `source_urls` (every source, no repeats) |
+
+`@dataclass` with `field(default_factory=list)` gives each object its *own* empty list (a plain `= []` default would be shared between objects — a classic Python trap).
+
+**`progress` callback.** `Researcher(progress=print)` calls the function you give it with a short message at each step. The script passes `print`; later the CLI and the React app will pass their own function to show live progress. The agent itself doesn't care *how* progress is shown — same idea as "the agent never depends on the UI".
+
+##### Tests (`tests/test_researcher.py`)
+All three tools are fakes: `FakeSearch`, `FakeFetcher`, and a `FakeLLM` that decides by URL (`useless` → not relevant, `llm-error` → LLMError, `bad-json` → broken JSON). 11 tests: notes keep their source, stops after enough pages, failed page → next result, irrelevant page skipped, LLM failure and bad JSON recorded but not fatal, search failure skips only that question, page found twice is downloaded once, broken page not retried, the notes request contains question/source/rules/temperature 0, and progress messages. **105 offline tests pass.**
+
+##### The first real run: "Tell me everything about DeepSeek"
+**15 sources, about 80 notes, 100 seconds**; 5 Tavily credits and 16 Gemini calls, no rate-limit errors. Pages skipped along the way, each handled correctly:
+
+| Skipped | Why |
+|---|---|
+| kaggle.com discussion | 0 words — content only appears after JavaScript runs (C-007) |
+| cloud.baidu.com article | Chinese, skipped |
+| chat-deep.ai (twice) | HTTP 404 |
+| ranksecure.ca | HTTP 403, blocks automated access |
+
+A sample of the notes (each with its source URL in the output):
+```
+## What is DeepSeek and who founded the company?
+   Source: https://en.wikipedia.org/wiki/DeepSeek
+   - DeepSeek was founded in July 2023 by Liang Wenfeng, who also serves as the company's CEO.
+   - DeepSeek was originally spun off from High-Flyer, a Chinese hedge fund that owns and funds the company.
+
+## What are the main criticisms, controversies, or limitations facing DeepSeek?
+   Source: https://www.securityinfowatch.com/...
+   - Researchers at Cisco and the University of Pennsylvania found that DeepSeek-R1 failed 100% of 50 standard jailbreak tests.
+```
+
+##### What the run teaches us — notes are faithful, *sources* can be wrong
+The notes copy each source accurately — including the source's mistakes:
+- A company-profile site says DeepSeek was "founded by Liang Wenfeng **and Kim Benzie**". No other source mentions a second founder.
+- One article says **R1** was trained for $5.6 million; two others give ~$5.6M as the cost of **V3**, and the search in Phase 1 found ~$294K reported for R1.
+- An educational blog describes DeepSeek in generic terms ("Reinforcement Learning with Human Feedback", "tokenizer similar to BPE") that more technical sources (Sebastian Raschka's architecture gallery) describe much more precisely.
+
+That is *exactly* why the next steps exist: judge source quality (Phase 2) and **detect contradictions between sources** (Phase 3) before writing the report. A researcher who repeats every source uncritically isn't a good researcher — and neither is an agent.
 
 ### Phase 3 — Analysis and report writing
 _Not built yet._
