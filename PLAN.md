@@ -1,6 +1,6 @@
 # PLAN.md — AI Research Agent
 
-> **Status:** Phases 0–4 complete. Phase 5: Q&A with checked citations, "I don't know", "research it now?" and chat memory built and tested offline; the Gemini parts wait for the quota reset (2026-12-18 ~13:30 IST).
+> **Status:** Phases 0–4 complete. Phase 5: all five tasks built and tested offline (Q&A, "I don't know", "research it now?", chat memory, orchestrator); their Gemini parts wait for the quota reset (2026-12-18 ~13:30 IST) before they can be ticked.
 > **Last updated:** 2026-12-17
 
 ## 1. What we are building
@@ -137,7 +137,7 @@ Legend: `[ ]` not started · `[~]` in progress · `[x]` done and tested
 - [~] Say "I don't know from the saved research" when the knowledge base has no answer — (D-052) passages below similarity 0.40 are left out; none left → "I don't know" with no Gemini call (checked live: 6/6 off-topic questions, 23/23 known answers kept). Related-but-unanswered questions ("CEO of OpenAI", "Python 3.15": scores 0.46–0.72, like answerable ones) rely on Gemini returning no sentences — tested offline only; **live check pending the quota reset**
 - [~] Option: if the knowledge base lacks the answer, offer to run new research — `scripts.ask` offers a small run (3 sub-questions × 2 pages) when the answer is "I don't know" (`--research` / `--no-research`); `research_topic()` (agent/pipeline.py) plans, researches, saves the run and pages, adds it to the knowledge base, then the question is answered again (D-053). `scripts.research` now also adds each run to the knowledge base (`--no-kb` to skip). Tested offline; live: the offer and a clean stop at planning when the quota is out (no Tavily credit spent). **A real research-then-answer run waits for the quota reset**
 - [~] Conversation memory (remember earlier questions in the same chat) — `qa/conversation.py`, `scripts.ask --chat` (D-054): each follow-up is rewritten into a standalone question by 1 Gemini call that sees the last 3 turns, then answered as usual; if the rewrite fails, the previous question is carried along (free). Measured on 14 follow-ups (`follow_ups` in eval_questions.json): follow-up alone hit@8 93%, MRR 0.63; + previous question 100%, 0.67; perfect rewrite 100%, 0.73. Tested offline (7 tests) and the chat + fallback live; **real Gemini rewrites wait for the quota reset**
-- [ ] Orchestrator: decide automatically whether input is a new topic or a follow-up
+- [~] Orchestrator: decide automatically whether input is a new topic or a follow-up — `agent/orchestrator.py` `decide(text)` (D-055): free rules — research wording → research; question wording → answer; a bare topic → answer if the saved research covers it (similarity ≥ 0.65), else research. The research path (`research_and_report`) researches, stores and writes + saves the report; `scripts.ask` routes every input (research always asks first). 36 labelled inputs as tests (a specification, written with the rules); on the real knowledge base the 6 researched topics score 0.68–0.83 → answer, 10 others 0.22–0.64 → research. **A real research + report run through it waits for the quota reset**
 
 ### Phase 6 — User interface
 **6a. Command line**

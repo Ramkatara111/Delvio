@@ -53,7 +53,7 @@ def test_an_empty_rewrite_also_falls_back() -> None:
     llm = FakeLLM(reply(("A fact.", [1])), rewrite("   "), reply(("Another fact.", [1])))
     chat = Conversation(kb=FakeKB(HITS), llm=llm)
     chat.ask("Who founded DeepSeek?")
-    assert chat.ask("Where?").question == "Where? (follow-up to: Who founded DeepSeek?)"
+    assert chat.ask("And where?").question == "And where? (follow-up to: Who founded DeepSeek?)"
 
 
 def test_the_rewriter_sees_only_the_last_turns() -> None:
@@ -85,3 +85,27 @@ def test_replace_last_answer_keeps_what_was_asked() -> None:
     better = answer_question(first.question, kb=FakeKB(HITS), llm=llm)
     chat.replace_last_answer(better)
     assert chat.turns[-1].answer is better and better.asked == "Who funds DeepSeek?"
+
+
+def test_a_failed_rewrite_of_a_new_subject_keeps_the_question_as_it_is() -> None:
+    llm = FakeLLM(reply(("A fact.", [1])), LLMError("Gemini is busy"), reply(("Another fact.", [1])))
+    chat = Conversation(kb=FakeKB(HITS), llm=llm)
+    chat.ask("What is quantum computing?")
+    answer = chat.ask("Who founded DeepSeek?")                      # nothing points back
+    assert answer.question == "Who founded DeepSeek?"
+    assert answer.problems[0] == "rewriting the follow-up failed: Gemini is busy"
+
+
+def test_rewrite_can_be_skipped_for_a_new_subject() -> None:
+    llm = FakeLLM(reply(("A fact.", [1])), reply(("Another fact.", [1])))
+    chat = Conversation(kb=FakeKB(HITS), llm=llm)
+    chat.ask("What is quantum computing?")
+    chat.ask("DeepSeek", rewrite=False)
+    assert len(llm.calls) == 2 and all(c["system"] != REWRITE_SYSTEM_INSTRUCTION for c in llm.calls)
+
+
+def test_refers_back() -> None:
+    from research_agent.qa.conversation import refers_back
+    assert refers_back("How much did it cost?") and refers_back("and the R1 model") and refers_back("What about V3")
+    assert not refers_back("Who founded DeepSeek?") and not refers_back("DeepSeek")
+    assert not refers_back("Is Italy's ban still in place?")        # "it" only as a whole word

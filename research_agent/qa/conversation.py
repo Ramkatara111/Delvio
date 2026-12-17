@@ -17,6 +17,7 @@ instead (free; measured: hit@8 93% -> 100% on 14 follow-ups).
 from __future__ import annotations
 
 import logging
+import re
 from dataclasses import dataclass
 
 from pydantic import BaseModel, ValidationError
@@ -35,6 +36,20 @@ class Turn:
     asked: str          # what the user typed
     question: str       # the standalone question that was answered
     answer: Answer
+
+
+# Words that point back to earlier questions; only then does the free fallback
+# attach the previous question ("DeepSeek" alone is a new subject, not a follow-up).
+_REFERS_BACK = re.compile(
+    r"\b(?:it|its|it's|they|them|their|theirs|this|that|these|those|there|he|she|his|her|the same|"
+    r"the first|the second|the last|the other)\b|^(?:and|also|but|so|then|what about|how about)\b",
+    re.IGNORECASE,
+)
+
+
+def refers_back(question: str) -> bool:
+    """True if the question seems to point at something said earlier."""
+    return bool(_REFERS_BACK.search(question))
 
 
 class _LLMRewrite(BaseModel):
@@ -79,14 +94,18 @@ class Conversation:
         self.history_turns = history_turns
         self.turns: list[Turn] = []
 
-    def ask(self, question: str) -> Answer:
-        """Answer `question` in the context of the earlier turns."""
+    def ask(self, question: str, rewrite: bool = True) -> Answer:
+        """Answer `question` in the context of the earlier turns.
+
+        `rewrite=False` skips the rewrite, e.g. for a bare topic that the
+        orchestrator already knows is a new subject (D-055).
+        """
         asked = " ".join(question.split())
         if self.kb is None:
             from research_agent.knowledge.store import KnowledgeBase   # loads ChromaDB (slow)
             self.kb = KnowledgeBase()
         self.llm = self.llm or LLMClient()
-        standalone, problem = self.standalone(asked)
+        standalone, problem = self.standalone(asked) if rewrite else (asked, "")
         answer = answer_question(standalone, kb=self.kb, llm=self.llm, where=self.where)
         answer.asked = asked
         if problem:
@@ -120,6 +139,9 @@ class Conversation:
         if rewritten:
             logger.info("follow-up %r rewritten as %r", question, rewritten)
             return rewritten, ""
+        if not refers_back(question):
+            logger.warning("%s; %r doesn't refer back, so it is used as it is", problem, question)
+            return question, problem
         # Free fallback: carry the previous question along (search and Gemini both see it).
         fallback = f"{question} (follow-up to: {recent[-1].question})"
         logger.warning("%s; using %r", problem, fallback)

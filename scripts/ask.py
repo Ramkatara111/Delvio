@@ -4,6 +4,12 @@ r"""Ask a follow-up question; the answer comes from the saved research (Phase 5,
     .\.venv\Scripts\python.exe -m scripts.ask "Who founded DeepSeek?" --topic "Tell me everything about DeepSeek"
     .\.venv\Scripts\python.exe -m scripts.ask "Who founded DeepSeek?" --passages   (no Gemini call)
     .\.venv\Scripts\python.exe -m scripts.ask --chat     (follow-up questions, D-054)
+    .\.venv\Scripts\python.exe -m scripts.ask "Tell me everything about solar power"   (a new topic, D-055)
+
+Each input first goes through the orchestrator (D-055): a new topic ("research
+X", "tell me everything about X", or a bare topic the saved research doesn't
+cover) is offered as a full research run plus report (~5-12 Tavily searches,
+~36 Gemini calls); a question is answered from the saved research.
 
 Costs 1 Gemini call per question (+1 to rewrite each follow-up in --chat; none with --passages). No web searches -
 unless the saved research has no answer and you accept the offer to research
@@ -76,11 +82,25 @@ def main() -> int:
 
 
 def ask_once(chat, question: str, args: argparse.Namespace) -> bool:
-    """Answer one question of the chat (and offer research if needed); True if answered."""
+    """Route one input: research a new topic, or answer a question (offering research
+    if the saved research can't). True if something was answered or researched."""
+    from research_agent.agent.orchestrator import RESEARCH, decide
     from research_agent.qa.answer import FAILED, format_answer, should_offer_research
 
+    route = decide(question, kb=chat.kb)
+    offered = False
+    if route.action == RESEARCH:
+        offered = True
+        print(f"This looks like a new research topic: {route.reason}.")
+        cost = (f"{config.PLAN_MAX_QUESTIONS} sub-questions, {config.RESEARCH_PAGES_PER_QUESTION} pages each, "
+                f"then a report: about {config.PLAN_MAX_QUESTIONS}-{config.RESEARCH_MAX_SEARCHES} Tavily searches "
+                f"and 25-45 Gemini calls, 3-6 minutes")
+        if not args.no_research and wants_research(args, cost, "Research it and write a report?"):
+            return research_new_topic(question, chat.kb)
+        print("Answering from the saved research instead.\n")
+
     start = time.time()
-    answer = chat.ask(question)
+    answer = chat.ask(question, rewrite=not route.bare_topic)
     print(format_answer(answer))
     if not answer.passages:
         gemini = "no Gemini call"
@@ -89,26 +109,52 @@ def ask_once(chat, question: str, args: argparse.Namespace) -> bool:
     else:
         gemini = f"{len(answer.passages)} passages shown to {answer.model}"
     print(f"\n({gemini}, {time.time() - start:.1f}s)")
-    if should_offer_research(answer) and not args.no_research and wants_research(args):
+    if should_offer_research(answer) and not offered and not args.no_research and wants_research(args, small_research_cost()):
         # Research the understood (standalone) question, then answer it again.
         answer = research_and_answer_again(answer.question, chat.kb)
         chat.replace_last_answer(answer)
     return answer.answered
 
 
-def wants_research(args: argparse.Namespace) -> bool:
-    """Offer new web research; True if the user accepts (or gave --research)."""
-    cost = (f"{config.QA_RESEARCH_QUESTIONS} sub-questions, {config.QA_RESEARCH_PAGES} pages each: "
+def small_research_cost() -> str:
+    return (f"{config.QA_RESEARCH_QUESTIONS} sub-questions, {config.QA_RESEARCH_PAGES} pages each: "
             f"about {config.QA_RESEARCH_QUESTIONS}-{config.QA_RESEARCH_QUESTIONS * 3} Tavily searches "
             f"and {config.QA_RESEARCH_QUESTIONS * 5}-{config.QA_RESEARCH_QUESTIONS * 10} Gemini calls, 1-3 minutes")
+
+
+def wants_research(args: argparse.Namespace, cost: str, prompt: str = "Research it on the web now?") -> bool:
+    """Offer web research (it spends quota); True if the user accepts (or gave --research)."""
     if args.research:
         print(f"\nResearching it on the web now ({cost}).")
         return True
     if not sys.stdin.isatty():         # no one to ask (e.g. run from another program)
         print(f"\nTip: add --research to research it on the web ({cost}).")
         return False
-    reply = input(f"\nResearch it on the web now? ({cost}) [y/N] ")
+    reply = input(f"\n{prompt} ({cost}) [y/N] ")
     return reply.strip().lower() in ("y", "yes")
+
+
+def research_new_topic(topic: str, kb) -> bool:
+    """The orchestrator's research path: full research, knowledge base, report."""
+    from research_agent.agent.orchestrator import research_and_report
+    from research_agent.agent.planner import PlanError
+    from research_agent.llm import LLMError
+
+    start = time.time()
+    try:
+        done = research_and_report(topic, progress=print, kb=kb)
+    except (PlanError, LLMError) as error:
+        print(f"Research failed: {error}")
+        return False
+    added = done.outcome.added
+    print(f"\nResearched in {time.time() - start:.0f}s: {len(done.outcome.result.sources)} sources; "
+          f"{added.notes if added else 0} notes and {added.chunks if added else 0} chunks added to the knowledge base.")
+    if done.report is not None:
+        for point in done.report.summary:
+            print(f"- {point.text}")
+        print(f"\nReport saved: {done.report_file}")
+    print("Ask follow-up questions about it now.")
+    return True
 
 
 def research_and_answer_again(question: str, kb):

@@ -1840,6 +1840,39 @@ Empty line or `exit` ends the chat. The memory lasts as long as the chat; it isn
 
 **What was checked.** 7 offline tests with a fake Gemini: no rewrite for the first question; the rewrite call sees earlier questions and answers; search and answer use the rewritten question; a failed or empty rewrite falls back; only the last turns are shown; "research it now?" replaces the last answer. **320 offline tests pass.** Live tonight: a chat with an off-topic follow-up ran end to end — the rewrite failed (quota), the fallback was used and shown. Real Gemini rewrites wait for the quota reset.
 
+#### Task: The orchestrator — research or answer? (built 2026-12-18 — live run pending)
+
+**The idea.** You shouldn't have to pick a command. Type anything; the agent decides:
+- *"Tell me everything about solar power"* → a **new topic**: research it, store it, write a report.
+- *"Who founded DeepSeek?"* → a **question**: answer it from the saved research.
+
+**How it decides** (`decide()` in `research_agent/agent/orchestrator.py`, decision D-055) — free rules, no Gemini call, checked in order:
+1. **Research wording** at the start — "research …", "investigate …", "tell me everything about …", "write a report on …" → research.
+2. **Question wording** — ends with "?", or starts with who/what/how/which/is/does…, "and …", "explain …", "tell me about …" → answer. (If the saved research can't answer, the "research it now?" offer still comes.)
+3. **A bare topic** — "CRISPR", "electric cars in India" → answer if the saved research **covers** it, otherwise research it.
+
+Every decision explains itself: `This looks like a new research topic: a topic the saved research doesn't cover (similarity 0.37).`
+
+**Measured: "covers" needs a higher bar than "is related".** For rule 3 I first reused Q&A's cut-off (0.40). On the real knowledge base:
+| Bare topic | Similarity | With 0.40 | With 0.65 |
+|---|---|---|---|
+| the 6 researched topics (DeepSeek, intermittent fasting, …) | 0.68 – 0.83 | answer ✅ | answer ✅ |
+| coffee, Tesla, CRISPR, OpenAI, flu vaccines, Python 3.15 | 0.43 – 0.64 | answer ❌ | research ✅ |
+| quantum computing, solar power in Germany, history of chess | 0.22 – 0.37 | research ✅ | research ✅ |
+"Coffee" is *related* to the fasting research (0.43), but not *covered* by it. So bare topics use their own cut-off, **0.65**. The same lesson as "I don't know": embeddings measure closeness of topic, not "has the answer".
+
+**Mistakes are cheap.** Research always asks first (it spends quota) — say no, and the agent answers from the saved research instead. A wrong "answer" ends in "I don't know" and the research offer.
+
+**The research path** — `research_and_report(topic)`: the pipeline from the previous task (plan → research → save → knowledge base), then the Phase 3 report is written and saved under the same name as the run. In the chat it prints the report's summary and where the report is; follow-up questions can then use the new research right away.
+
+**Two fixes found by running it.** (1) After you declined a full research, the small "research it now?" was offered too — now one offer per input. (2) With Gemini unavailable, the free rewrite fallback attached the previous question to *everything*: "DeepSeek" became "DeepSeek (follow-up to: quantum computing)". Now bare topics are treated as new subjects (no rewrite), and the fallback only attaches the previous question when the input refers back ("it", "they", "and …").
+
+**Try it:**
+```powershell
+.\.venv\Scripts\python.exe -m scripts.ask --chat
+```
+**Tests:** 36 labelled inputs (a specification — written together with the rules, so not an independent measurement), plus routing reasons, research words inside a question, bare-topic marking, the report path, the fallback rules. **365 offline tests pass.** A real research + report through the orchestrator waits for the quota reset.
+
 
 ### Phase 6 — Interface (CLI, FastAPI, React)
 _Not built yet._

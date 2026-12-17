@@ -510,6 +510,15 @@ Records important choices: what was decided, what else was considered, and why. 
 - **Reasons:** The answering step stays exactly as checked before (one standalone question + passages); the user sees how the question was understood, so a bad rewrite is visible. 1 extra Gemini call per follow-up is small next to the 500/day. C would grow the prompt every turn and let earlier answers leak into new ones without passages.
 - **Consequences:** The memory lives only as long as the chat (in the program's memory, not saved). Whether Gemini's rewrites are as good as the "perfect rewrite" is not measured yet (needs quota; the 14 pairs can measure it).
 
+## D-055: A rule-based orchestrator: research or answer?
+- **Date:** 2026-12-18
+- **Status:** Decided
+- **Context:** Phase 5, last task: decide automatically whether an input is a new topic (research it and write a report) or a question (answer from the saved research).
+- **Options considered:** (A) a Gemini call that classifies every input (flexible, but 1 call per input and can't be checked offline); (B) free rules plus the knowledge base's similarity; (C) always answer first and only offer research on "I don't know" (already exists, D-053 — but "Tell me everything about X" deserves a full research and report, not a 3×2 run).
+- **Decision:** B, with C still behind it. `decide(text)` in `research_agent/agent/orchestrator.py`: (1) research wording at the start ("research …", "investigate …", "tell me everything about …", "write a report on …") → research; (2) question wording ("…?", who/what/how…, "and …", "explain …", "tell me about …") → answer; (3) a bare topic → answer if the saved research covers it, else research. For (3) a **separate cut-off, `ROUTE_TOPIC_MIN_SIMILARITY = 0.65`**: measured on the real knowledge base, the 6 researched topics score 0.68–0.83, while near-but-not-researched topics (coffee 0.43, Tesla 0.44, CRISPR 0.48, OpenAI 0.56, flu vaccines 0.62, Python 3.15 0.64) would have passed Q&A's 0.40. The research path `research_and_report()` = `research_topic()` (D-053) + `write_report` + `save_report` (same name as the run). `scripts.ask` routes every input; research always asks first (default No; declining answers from the saved research instead). Bare topics skip the follow-up rewrite (new subject), and the free rewrite fallback now only attaches the previous question when the input refers back ("it", "they", "and …").
+- **Reasons:** Free and instant, explains itself ("asks for research ('tell me everything')"), testable offline. Mistakes are cheap to recover from: a wrong "research" is a question you decline; a wrong "answer" ends in "I don't know" + the research offer.
+- **Consequences:** Rules only know the phrasings they list; the 36 labelled inputs were written together with the rules, so they specify the behaviour rather than measure it. 0.65 was set on 16 topics — another embedding model or many more topics means measuring again. "Large language models" (0.66) counts as covered (the DeepSeek research is about LLMs).
+
 ---
 
 ## Open questions (need the user's approval — NOT decided)
