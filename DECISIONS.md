@@ -165,6 +165,15 @@ Records important choices: what was decided, what else was considered, and why. 
 - **Reasons:** One folder per pipeline stage is easy to navigate and explain. Root-level package runs with `python -m research_agent` without an install step, which is simpler for learning. Loose files would get messy as the project grows.
 - **Consequences:** Commands are run from the project root. `api/` depends on the agent, never the reverse.
 
+## D-017: venv + pinned requirements.txt for dependencies
+- **Date:** 2026-12-17
+- **Status:** Decided
+- **Context:** Need an isolated environment and a repeatable list of libraries.
+- **Options considered:** built-in `venv` + `pip` + `requirements.txt`; Poetry; uv; conda.
+- **Decision:** `venv` in `.venv/` with a `requirements.txt` that pins exact tested versions (`==`). Add libraries only in the phase that needs them.
+- **Reasons:** Built into Python, no extra tools to install or learn, and the most common setup in tutorials. Pinning keeps behaviour identical across machines.
+- **Consequences:** Upgrading a library is a deliberate edit to `requirements.txt` followed by re-running the tests.
+
 ---
 
 ## Open questions (need the user's approval — NOT decided)

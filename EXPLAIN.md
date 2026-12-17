@@ -4,7 +4,7 @@ This file explains the whole project in simple language: what we are building, t
 
 It is updated after every completed task. Sections for phases that are not built yet say so; nothing here describes code that does not exist.
 
-> **Current status (2026-12-17):** Planning done, tech stack chosen, local git set up, Python 3.14 compatibility confirmed, folder structure created. No application logic written yet.
+> **Current status (2026-12-17):** Planning done, tech stack chosen, local git set up, Python 3.14 compatibility confirmed, folder structure created, virtual environment and tests set up. No application logic written yet.
 
 ---
 
@@ -240,7 +240,57 @@ ai-agent/
 
 **How we tested it:** imported all 8 packages with Python 3.14 and printed each one's description. All printed `OK`.
 
-- _Remaining Phase 0 setup (virtual environment, API keys, first LLM call) not built yet._
+#### Task: Virtual environment, dependency file and first tests (done 2026-12-17)
+
+**What is a virtual environment?** A private folder of Python libraries for *one* project. Without it, every project on your laptop would share one big pile of libraries, and upgrading one library for project A could break project B. Ours is the `.venv/` folder (git-ignored, because it can be rebuilt from `requirements.txt`).
+
+To use it, call its own Python:
+```powershell
+.\.venv\Scripts\python.exe some_script.py
+```
+or "activate" it once per terminal, after which `python` means the project's Python:
+```powershell
+.\.venv\Scripts\Activate.ps1
+```
+
+**`requirements.txt` — the shopping list.** It lists every library the project needs, so anyone (or any new laptop) can rebuild the environment with one command:
+```powershell
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+```
+
+| Library | Used for | Phase |
+|---|---|---|
+| `google-genai` 3.11.1 | Talking to Gemini (the LLM) | 0–1 |
+| `tavily-python` 0.8.5 | Web search | 1 |
+| `torch` 2.16.0+cpu | Maths engine behind embeddings (CPU build) | 4 |
+| `sentence-transformers` 6.3.0 | Turning text into embeddings | 4 |
+| `chromadb` 1.5.9 | The knowledge base | 4 |
+| `python-dotenv` 1.2.4 | Reading API keys from `.env` | 0 |
+| `pytest` 9.2.0 | Running automated tests | all |
+
+Two details:
+- **`==` pins exact versions.** Libraries change; pinning the versions we tested means the code behaves the same tomorrow and on Ram's laptop.
+- **`--extra-index-url ...pytorch.org/whl/cpu`** tells pip where to find the small CPU-only PyTorch (D-015).
+
+Libraries for later phases (FastAPI, a page-cleaning library, Groq) are added when we build those phases.
+
+**`pytest.ini` — test settings.** Tells pytest to look for tests in `tests/` and to put the project root on the import path, so tests can `import research_agent`.
+
+**`tests/test_setup.py` — our first tests.** A *smoke test* is a quick "does it even switch on?" check. It verifies:
+- all 7 project packages import and have a description,
+- all 6 libraries are installed,
+- PyTorch is the CPU build.
+
+`@pytest.mark.parametrize` runs the same test function once per item in a list, so 3 test functions become 14 test cases.
+
+Run the tests yourself:
+```powershell
+.\.venv\Scripts\python.exe -m pytest -v
+```
+
+**Result:** `14 passed, 1 warning in 56.85s`. The run is slow mostly because importing PyTorch takes time. The warning comes from inside ChromaDB (it uses a Python function scheduled for removal in Python 3.16); it does not affect us on 3.14.
+
+- _Remaining Phase 0 setup (`.env` for API keys, first LLM call) not built yet._
 
 ### Phase 1 — Core tools (LLM client, search, page fetcher)
 _Not built yet._

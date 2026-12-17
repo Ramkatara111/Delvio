@@ -1,0 +1,27 @@
+# requirements.txt — the Python libraries this project needs.
+# Install them into the virtual environment with:
+#     .\.venv\Scripts\python.exe -m pip install -r requirements.txt
+#
+# Versions are pinned (==) to the ones we tested, so the project behaves the
+# same on any machine. Libraries for later phases are added when needed.
+
+# PyTorch is also published as a large GPU build. This extra address lets pip
+# find the small CPU-only build (decision D-015).
+--extra-index-url https://download.pytorch.org/whl/cpu
+
+# --- LLM (Phase 0/1) ---
+google-genai==3.11.1    # official Google Gemini SDK (main LLM, D-004)
+
+# --- Web search (Phase 1) ---
+tavily-python==0.8.5    # Tavily search API client (D-005)
+
+# --- Knowledge base / RAG (Phase 4) ---
+torch==2.16.0+cpu       # maths engine used by sentence-transformers (CPU build)
+sentence-transformers==6.3.0 # local embedding model (D-006)
+chromadb==1.5.9         # local vector database (D-007)
+
+# --- Configuration ---
+python-dotenv==1.2.4    # loads API keys from the .env file
+
+# --- Testing ---
+pytest==9.2.0           # runs the automated tests in tests/

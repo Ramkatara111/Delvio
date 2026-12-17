@@ -77,7 +77,7 @@ Legend: `[ ]` not started · `[~]` in progress · `[x]` done and tested
 - [x] Initialise local git repository and `.gitignore` (no GitHub until the project is final)
 - [x] Confirm Python 3.14 works with ChromaDB and sentence-transformers (fallback: Python 3.12, see D-011) — works, fallback not needed
 - [x] Create project folder structure
-- [ ] Set up virtual environment / package manager and dependency file
+- [x] Set up virtual environment / package manager and dependency file
 - [ ] Set up `.env` for API keys (never committed) and a `.env.example`
 - [ ] "Hello LLM" script: send one prompt to the LLM and print the reply
 

@@ -71,6 +71,8 @@ An AI research agent: give it a topic, it researches the web, writes a sourced r
 - Respect websites: reasonable timeouts, no aggressive scraping, identify with a generic user agent.
 
 ## Testing
+- Run with `.\.venv\Scripts\python.exe -m pytest` from the project root (config in `pytest.ini`).
+- Always use the project venv (`.venv`, Python 3.14). Dependencies are pinned in `requirements.txt`; add new ones there with the tested version.
 - Unit tests for pure logic (chunking, parsing, citation formatting).
 - Tests that call paid/limited APIs or the internet are marked so they can be skipped.
 - Report actual test output; never claim a test passed without running it.
