@@ -62,6 +62,11 @@ FETCH_LANGUAGE_SAMPLE_CHARS: int = 3_000  # how much text to look at to detect t
 FETCH_USER_AGENT: str = "Mozilla/5.0 (compatible; ResearchAgent/0.1; learning project)"
 
 
+# --- Research planning (Phase 2) ------------------------------------------------
+PLAN_MAX_QUESTIONS: int = 5      # sub-questions per topic (D-012)
+PLAN_TEMPERATURE: float = 0.3    # low: we want sensible, focused questions
+
+
 class MissingAPIKeyError(RuntimeError):
     """Raised when a required API key is not set in .env."""
 

@@ -94,6 +94,7 @@ class LLMClient:
         prompt: str,
         system: str | None = None,
         temperature: float | None = None,
+        response_schema: type | None = None,
     ) -> LLMResponse:
         """Send `prompt` to the LLM and return its answer.
 
@@ -103,6 +104,10 @@ class LLMClient:
                 model, e.g. "You are a careful research assistant."
             temperature: optional randomness, 0 = focused/repeatable,
                 higher = more creative. None uses the model's default.
+            response_schema: optional pydantic model class. If given, the
+                model must reply with JSON in exactly that shape
+                ("structured output"); parse it with
+                `MyModel.model_validate_json(answer.text)`.
 
         Raises:
             LLMError: if every model failed, or the error cannot be fixed by
@@ -111,6 +116,8 @@ class LLMClient:
         generation_config = types.GenerateContentConfig(
             system_instruction=system,
             temperature=temperature,
+            response_mime_type="application/json" if response_schema else None,
+            response_schema=response_schema,
         )
         start = time.time()
         attempts = 0

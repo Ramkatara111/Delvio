@@ -256,6 +256,15 @@ Records important choices: what was decided, what else was considered, and why. 
 - **Reasons:** Simple, free, offline, fast; keeps the knowledge base consistent with the English embedding model.
 - **Consequences:** Some primary sources in other languages are missed. Adding Hindi or translation later means changing one setting plus the embedding model choice.
 
+## D-027: Structured JSON output (pydantic schemas) for LLM steps that return data
+- **Date:** 2026-12-17
+- **Status:** Decided
+- **Context:** The planner must return a list of sub-questions the code can loop over, not free text.
+- **Options considered:** (A) ask for free text and split lines ourselves; (B) ask for JSON in the prompt and `json.loads` it; (C) Gemini's structured output: pass a pydantic model as `response_schema`, Gemini must reply with JSON of exactly that shape, pydantic validates it.
+- **Decision:** C. `LLMClient.generate(..., response_schema=Model)` sets `response_mime_type="application/json"` and `response_schema`; callers parse with `Model.model_validate_json(answer.text)` and still clean the result (trim, de-duplicate, cap the count).
+- **Reasons:** Most reliable: the model is constrained to valid JSON; pydantic gives clear errors if anything is off; the same class documents the data shape in code.
+- **Consequences:** `pydantic` is now pinned. Later steps that need data back (notes, source ratings, report sections) will use the same pattern. Invalid replies raise a clear error (`PlanError` for the planner).
+
 ---
 
 ## Open questions (need the user's approval — NOT decided)

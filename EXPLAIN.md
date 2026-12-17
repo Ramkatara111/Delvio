@@ -4,7 +4,7 @@ This file explains the whole project in simple language: what we are building, t
 
 It is updated after every completed task. Sections for phases that are not built yet say so; nothing here describes code that does not exist.
 
-> **Current status (2026-12-17):** **Phases 0 and 1 complete** — setup, LLM client, web search and page fetcher (HTML, PDF, English-only). Next: Phase 2, the research agent loop.
+> **Current status (2026-12-17):** Phases 0 and 1 complete. Phase 2 in progress: planner done (topic → sub-questions). Next: the agent loop.
 
 ---
 
@@ -666,7 +666,71 @@ We look at only the first 3,000 characters — plenty to decide, and fast. A few
 Next, Phase 2 connects them: the **agent loop** that plans sub-questions, searches, reads and takes notes.
 
 ### Phase 2 — The research agent loop
-_Not built yet._
+
+#### Task: The planner — `research_agent/agent/planner.py` (done 2026-12-17)
+
+**Why plan first?** "Tell me everything about DeepSeek" is too broad to type into a search engine — you'd get a random mix of pages. A good human researcher first writes down the questions to answer, then researches each one. The planner makes the LLM do that first step. This is a classic agent pattern called **plan-and-execute**: think about the steps, then do them.
+
+```python
+from research_agent.agent.planner import make_plan
+
+plan = make_plan("Tell me everything about DeepSeek")
+for sq in plan.sub_questions:
+    print(sq.question, "->", sq.search_query)
+```
+
+**The real output (4.2 s):**
+```
+1. What is DeepSeek and who founded the company?
+   search: DeepSeek company background and founder
+2. How do DeepSeek models work and what are their technical innovations?
+   search: DeepSeek model architecture technical innovations
+3. What are the key milestones and recent developments in DeepSeek's AI releases?
+   search: DeepSeek recent model releases and updates
+4. What is the economic and market impact of DeepSeek on the global AI industry?
+   search: DeepSeek economic impact AI industry market
+5. What criticisms, security concerns, or controversies surround DeepSeek?
+   search: DeepSeek criticisms controversies security concerns
+```
+For a **narrow** question, "How much did it cost to train DeepSeek-R1?", it made 4 questions that all stay on cost — official figure, hardware/GPU hours, independent verification, and the role of the earlier V3 model. That is the rule "if the user asks a narrow question, stay on it" working.
+
+Each sub-question has two parts: the **question** (what we want to know — used later when taking notes and writing the report) and the **search_query** (short keywords that work well in a search engine).
+
+##### New idea: structured output (D-027)
+LLMs normally reply with free text. Code can't loop over free text reliably ("Sure! Here are five questions: 1) ..."). So we give Gemini a **schema** — a description of the exact JSON shape we want — and Gemini *must* answer in that shape:
+```json
+{"sub_questions": [
+  {"question": "What is DeepSeek and who founded it?", "search_query": "DeepSeek company founder"},
+  ...
+]}
+```
+
+We describe the shape with **pydantic**, a popular library for describing and checking data:
+```python
+class SubQuestion(BaseModel):
+    question: str
+    search_query: str
+
+class _LLMPlan(BaseModel):
+    sub_questions: list[SubQuestion]
+```
+- `LLMClient.generate(..., response_schema=_LLMPlan)` — new option in the LLM client: asks Gemini for JSON in exactly this shape.
+- `_LLMPlan.model_validate_json(answer.text)` — pydantic reads the JSON and checks it: every item must have both fields, as text. If not, we raise a clear `PlanError` instead of crashing later with a confusing error.
+- `Field(description=...)` text is sent to Gemini as part of the schema, so it also guides the model.
+
+##### The prompt: system instruction + message
+- The **system instruction** (`SYSTEM_INSTRUCTION`) holds the standing rules: each sub-question covers a different aspect; cover background, how it works, recent developments, impact, and criticisms/controversies; stay narrow for narrow questions; short search queries; English.
+- The **message** (`build_prompt`) holds this request: today's date, the topic, and "at most 5 sub-questions".
+
+**Why today's date?** An LLM only knows the world up to its training cut-off and does not know what day it is. Without the date, "recent developments" might mean two years ago.
+
+**Temperature 0.3** (`PLAN_TEMPERATURE`) — low randomness: we want sensible, focused questions, not creative ones.
+
+##### Never fully trust the LLM — clean its answer
+`_clean()` tidies the list even though the LLM usually follows the rules: trims extra spaces, removes blank and duplicate questions (ignoring case and spacing), uses the question as the search query if the query is empty, and keeps at most 5. Code that depends on an LLM should always check what came back.
+
+##### Tests (`tests/test_planner.py`)
+A `FakeLLM` returns scripted JSON, so 10 tests run offline in about a second: plan built from JSON; the request includes the schema, the rules, the topic, the limit and today's date; extra questions cut to 5; duplicates/blanks removed; empty search query falls back; empty topic rejected *before* calling the LLM; three kinds of bad replies (not JSON, wrong shape, missing field) give `PlanError`; an empty list gives `PlanError`. Two new LLM-client tests check that `response_schema` switches on JSON mode. Live test: passed in 4.9 s. **94 offline tests pass.**
 
 ### Phase 3 — Analysis and report writing
 _Not built yet._

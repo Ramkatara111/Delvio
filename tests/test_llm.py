@@ -32,15 +32,17 @@ def api_error(code: int, status: str) -> errors.APIError:
 
 class FakeGemini:
     """Pretends to be `genai.Client`. Returns/raises scripted results in order
-    and remembers which model each call asked for."""
+    and remembers which model and settings each call used."""
 
     def __init__(self, script: list) -> None:
         self.script = list(script)
         self.models_called: list[str] = []
+        self.configs: list = []
         self.models = self  # so `client.models.generate_content(...)` works
 
     def generate_content(self, model: str, contents: str, config: object) -> object:
         self.models_called.append(model)
+        self.configs.append(config)
         result = self.script.pop(0)
         if isinstance(result, Exception):
             raise result
@@ -132,6 +134,30 @@ def test_all_models_fail_gives_clear_error() -> None:
     assert "main-model try 3" in str(error.value)
     assert "fallback-model try 3" in str(error.value)
     assert len(fake.models_called) == 6
+
+
+def test_plain_text_by_default() -> None:
+    llm, fake, _ = make_client([ok()])
+    llm.generate("hi", system="Be brief.", temperature=0.2)
+    config = fake.configs[0]
+    assert config.system_instruction == "Be brief."
+    assert config.temperature == 0.2
+    assert config.response_mime_type is None
+    assert config.response_schema is None
+
+
+def test_response_schema_asks_for_json() -> None:
+    from pydantic import BaseModel
+
+    class Answer(BaseModel):
+        city: str
+
+    llm, fake, _ = make_client([ok('{"city": "Paris"}')])
+    answer = llm.generate("Capital of France?", response_schema=Answer)
+    config = fake.configs[0]
+    assert config.response_mime_type == "application/json"
+    assert config.response_schema is Answer
+    assert Answer.model_validate_json(answer.text).city == "Paris"
 
 
 @pytest.mark.live

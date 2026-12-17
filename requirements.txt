@@ -12,6 +12,7 @@
 # --- LLM (Phase 0/1) ---
 google-genai==3.11.1    # official Google Gemini SDK (main LLM, D-004)
 httpx2==2.18.1          # network library under google-genai; llm.py catches its errors
+pydantic==2.14.4        # describes the JSON shape we want back from the LLM (D-027)
 
 # --- Web search and page reading (Phase 1) ---
 tavily-python==0.8.5    # Tavily search API client (D-005)

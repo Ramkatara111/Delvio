@@ -1,6 +1,6 @@
 # PLAN.md — AI Research Agent
 
-> **Status:** Phases 0 and 1 complete. Next: Phase 2 — the research agent loop.
+> **Status:** Phases 0 and 1 complete. Phase 2 in progress (planner done).
 > **Last updated:** 2026-12-17
 
 ## 1. What we are building
@@ -94,7 +94,7 @@ Legend: `[ ]` not started · `[~]` in progress · `[x]` done and tested
 **Phase 1 complete (2026-12-17).**
 
 ### Phase 2 — The research agent (agentic loop)
-- [ ] Planner: topic → list of sub-questions (e.g. history, technology, products, controversies, latest news)
+- [x] Planner: topic → list of sub-questions (e.g. history, technology, products, controversies, latest news) — `research_agent/agent/planner.py`, structured JSON output (D-027)
 - [ ] Agent loop: for each sub-question, search → choose best results → fetch → take notes
 - [ ] Let the agent decide when it has enough information (with a max step / cost limit)
 - [ ] Track every source used (URL, title, date fetched)

@@ -32,6 +32,7 @@ THIRD_PARTY_LIBRARIES = [
     "httpx2",
     "pypdf",
     "py3langid",
+    "pydantic",
 ]
 
 
