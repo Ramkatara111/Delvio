@@ -151,10 +151,10 @@ Copy this template, give it the next number, and fill it in:
 
 ## C-013: The fallback model is out of quota when the main model is busy
 - **Date:** 2026-12-17
-- **Phase / task:** Phase 2 — test on 3 sample topics (found in the logs)
+- **Phase / task:** Phase 2 — found while testing on 3 topics; fixed in the next task
 - **Symptom:** 6 pages lost across the 3 runs with `notes failed ...: All models failed`. The logs show gemini-2.5-flash failing with `503 UNAVAILABLE` (12, 13 and 33 failed tries in the three runs) and then gemini-3.8-flash failing with `429 RESOURCE_EXHAUSTED` (and once 503/504).
-- **Cause:** Busy spells of the free main model last longer than our retry waits (2 s, then 4 s). The fallback model (D-022) has a much smaller free quota, which earlier runs had already used up, so it cannot take over.
-- **Solution:** Not fixed yet. Added a Phase 2 task: make LLM calls survive busy periods (for example longer waits, or a second pass over the main model after the fallback fails).
-- **Verification:** —
-- **Lesson:** A fallback only helps if it is actually available; free-tier quotas differ per model. The logs (D-032) made the cause visible in a minute.
-- **Status:** Open
+- **Cause:** Two things. (1) The free main model's busy spells were longer than our retry waits (2 s, then 4 s) — but short: after 5 of the 6 lost calls, the next call succeeded within 1–8 s (measured from the log timestamps). (2) The fallback's 429 said: "Generate content requests per day limit exceeded on Free Tier ... limit: 20, model: gemini-3.8-flash ... Please retry in 18h37m" — a **daily** limit of 20 requests, already used up. Every lost call wasted 3 tries plus waits on it.
+- **Solution (D-034):** In `LLMClient`: read the retry delay from a 429 (`RetryInfo` in the error details); if it is longer than 60 s, mark the model as out of quota until then and skip it at once, in this and later calls; if it is short, wait as told and retry. If every model failed with temporary errors, wait 20 s (`LLM_COOLDOWN_SECONDS`) and go through the models once more (`LLM_PASSES = 2`). If every model is out of quota, raise `LLMQuotaError` (a kind of `LLMError`); the researcher then stops calling the LLM *and* stops searching for the rest of the run, keeping what it found. The research script now also handles an LLM error during planning (it used to crash with a traceback).
+- **Verification:** 10 new offline tests with a fake busy Gemini and a fake clock (rescued on the second pass; still a clear error if busy on both passes; daily quota → fallback tried once and skipped in later calls; short rate limit → wait as told; all models out → `LLMQuotaError` with no further requests; model used again after its quota resets; the researcher stops searching once the quota is gone). Live: a call to the exhausted gemini-3.8-flash now fails after 0.6 s with "skipping it for 18h 34m", a second call sends no request at all, and the live LLM and planner tests pass. The second-pass rescue could not be forced live (Gemini is not busy on demand).
+- **Lesson:** Read the full error, not only its code: "429" can mean "wait a few seconds" or "come back tomorrow", and the two need opposite handling. And measure before choosing waits — the logs showed busy spells are short.
+- **Status:** Fixed

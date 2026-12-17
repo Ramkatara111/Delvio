@@ -13,7 +13,7 @@ import httpx2
 import pytest
 from google.genai import errors
 
-from research_agent.llm import LLMClient, LLMError
+from research_agent.llm import LLMClient, LLMError, LLMQuotaError, describe_duration, retry_delay_seconds
 
 
 # --- Helpers to build a fake Gemini ------------------------------------------
@@ -49,16 +49,44 @@ class FakeGemini:
         return result
 
 
-def make_client(script: list) -> tuple[LLMClient, FakeGemini, list[float]]:
-    """Build an LLMClient wired to a FakeGemini and a fake sleep."""
+def quota_error(retry_seconds: float | None) -> errors.APIError:
+    """A fake 429 like Gemini's: RetryInfo says how long to wait."""
+    details = [{"@type": "type.googleapis.com/google.rpc.QuotaFailure", "violations": []}]
+    if retry_seconds is not None:
+        details.append({"@type": "type.googleapis.com/google.rpc.RetryInfo", "retryDelay": f"{retry_seconds}s"})
+    return errors.ClientError(429, {"error": {"code": 429, "message": "quota", "status": "RESOURCE_EXHAUSTED",
+                                              "details": details}})
+
+
+class FakeClock:
+    """A clock we move by hand, to test 'skip until the quota resets'."""
+
+    def __init__(self) -> None:
+        self.now = 1_000_000.0
+
+    def __call__(self) -> float:
+        return self.now
+
+
+def make_client(script: list, passes: int = 1, clock: FakeClock | None = None
+                ) -> tuple[LLMClient, FakeGemini, list[float]]:
+    """Build an LLMClient wired to a FakeGemini and a fake sleep.
+
+    passes=1 (one round over the models) keeps the older tests simple;
+    the cool-down tests pass 2, like the real setting.
+    """
     fake = FakeGemini(script)
     sleeps: list[float] = []  # records each wait instead of really waiting
     llm = LLMClient(
         models=["main-model", "fallback-model"],
         attempts_per_model=3,
         retry_base_delay=2.0,
+        passes=passes,
+        cooldown_seconds=20.0,
+        max_rate_limit_wait=60.0,
         client=fake,
         sleep=sleeps.append,
+        clock=clock or FakeClock(),
     )
     return llm, fake, sleeps
 
@@ -134,6 +162,86 @@ def test_all_models_fail_gives_clear_error() -> None:
     assert "main-model try 3" in str(error.value)
     assert "fallback-model try 3" in str(error.value)
     assert len(fake.models_called) == 6
+
+
+# --- Busy periods and quotas (C-013) ---------------------------------------------
+
+def test_second_pass_after_cooldown_rescues_a_busy_call() -> None:
+    busy = api_error(503, "UNAVAILABLE")
+    llm, fake, sleeps = make_client([busy] * 6 + [ok("finally")], passes=2)
+    answer = llm.generate("hi")
+    assert answer.text == "finally"
+    assert answer.model == "main-model"      # pass 2 starts with the main model again
+    assert answer.attempts == 7
+    assert 20.0 in sleeps                    # the cool-down before pass 2
+
+
+def test_busy_on_every_pass_still_gives_clear_error() -> None:
+    llm, fake, sleeps = make_client([api_error(503, "UNAVAILABLE")] * 12, passes=2)
+    with pytest.raises(LLMError, match="All models failed"):
+        llm.generate("hi")
+    assert len(fake.models_called) == 12
+    assert sleeps.count(20.0) == 1
+
+
+def test_daily_quota_used_up_skips_model_at_once_and_in_later_calls() -> None:
+    # Real case: gemini-3.8-flash said "retry in 18h37m" (67031 s).
+    busy = api_error(503, "UNAVAILABLE")
+    llm, fake, sleeps = make_client([busy, busy, busy, quota_error(67031), ok("second pass")], passes=2)
+    assert llm.generate("hi").text == "second pass"
+    # fallback tried ONCE (not 3 times), then pass 2 used only the main model
+    assert fake.models_called == ["main-model"] * 3 + ["fallback-model"] + ["main-model"]
+    fake.script = [ok("next call")]
+    fake.models_called.clear()
+    llm.generate("again")
+    assert fake.models_called == ["main-model"]
+
+
+def test_short_rate_limit_waits_as_told_then_retries() -> None:
+    llm, fake, sleeps = make_client([quota_error(30), ok()])
+    assert llm.generate("hi").text == "hello"
+    assert sleeps == [30.0]
+    assert fake.models_called == ["main-model", "main-model"]
+
+
+def test_rate_limit_without_retry_info_uses_normal_backoff() -> None:
+    llm, fake, sleeps = make_client([quota_error(None), ok()])
+    llm.generate("hi")
+    assert sleeps == [2.0]
+
+
+def test_every_model_out_of_quota_raises_quota_error_without_more_calls() -> None:
+    llm, fake, _ = make_client([quota_error(67031), quota_error(3600)], passes=2)
+    with pytest.raises(LLMQuotaError, match="used up for every model") as error:
+        llm.generate("hi")
+    assert "main-model in 18h 37m" in str(error.value)
+    assert isinstance(error.value, LLMError)            # old `except LLMError` still works
+    fake.models_called.clear()
+    with pytest.raises(LLMQuotaError):
+        llm.generate("again")
+    assert fake.models_called == []                     # no wasted calls
+
+
+def test_model_is_used_again_once_its_quota_resets() -> None:
+    clock = FakeClock()
+    llm, fake, _ = make_client([quota_error(3600), ok("from fallback")], clock=clock)
+    assert llm.generate("hi").model == "fallback-model"
+    clock.now += 3601                                   # an hour later
+    fake.script = [ok("main is back")]
+    assert llm.generate("hi").model == "main-model"
+
+
+def test_retry_delay_is_read_from_error_details() -> None:
+    assert retry_delay_seconds(quota_error(67031)) == 67031.0
+    assert retry_delay_seconds(quota_error(37.5)) == 37.5
+    assert retry_delay_seconds(quota_error(None)) is None
+    assert retry_delay_seconds(api_error(503, "UNAVAILABLE")) is None
+
+
+def test_describe_duration() -> None:
+    assert describe_duration(67031) == "18h 37m"
+    assert describe_duration(125) == "2m 5s"
+    assert describe_duration(45) == "45s"
 
 
 def test_plain_text_by_default() -> None:

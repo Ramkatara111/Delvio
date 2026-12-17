@@ -16,7 +16,7 @@ An AI research agent: give it a topic, it researches the web, writes a sourced r
 - `research_agent/` — the Python package: `tools/` (P1), `agent/` (P2), `report/` (P3), `knowledge/` (P4), `qa/` (P5), `api/` (P6).
 - `tests/` — pytest tests. `reports/` — saved reports. `data/` — runtime data, git-ignored. `frontend/` — React app (P6).
 - `research_agent/config.py` — all settings (paths, model names) and `get_api_key()`. Import settings from here.
-- `research_agent/llm.py` — `LLMClient.generate()`: the ONLY place that calls Gemini (retries, fallback, timeouts; D-020).
+- `research_agent/llm.py` — `LLMClient.generate()`: the ONLY place that calls Gemini (retries, fallback, timeouts; D-020; cool-down second pass and out-of-quota tracking, `LLMQuotaError`; D-034).
 - `research_agent/tools/search.py` — `WebSearch.search(query)` → `list[SearchResult]` via Tavily (D-023). Each real search costs 1 free credit; keep live tests minimal.
 - `research_agent/agent/planner.py` — `make_plan(topic)` → `ResearchPlan(topic, sub_questions=[SubQuestion(question, search_query)])` via structured JSON output (D-027). Pass `today=` and a fake `llm=` in tests.
 - `research_agent/agent/researcher.py` — `Researcher(progress=print).research(plan)` → `ResearchResult` (findings per sub-question: pages with notes, queries, `skipped` reasons, `stop_reason`; D-028). After each search round the LLM reflects ("enough?") and may search again (max 3 rounds, min 2 sources, run budget in config; D-029). Each page is rated while taking notes (`source_type`, `reliability` high/medium/low; D-031); low pages don't count towards the minimum. Ratings are LLM judgements — hints, not facts. Never let one failure stop a run.
@@ -27,7 +27,7 @@ An AI research agent: give it a topic, it researches the web, writes a sourced r
 - `research_agent/tools/fetch.py` — `PageFetcher.fetch(url)` → `Page` with `kind` "html" (trafilatura, D-024) or "pdf" (pypdf, D-025) and `language`; non-English pages raise `FetchError` (D-026), and so do bot-check pages ("Client Challenge", "Just a moment..."; D-033). Raises `FetchError`; callers should skip failed pages, not crash. Page dates from trafilatura are not always reliable. Compare pages by `page_address(url)` (no `#fragment`, C-012).
 - `scripts/` — small runnable learning/maintenance tools, run with `.\.venv\Scripts\python.exe -m scripts.<name>`.
 - Run commands from the project root.
-- Gemini models (D-022): main `gemini-2.5-flash` (~1 s), fallback `gemini-3.8-flash` (slow/overloaded on free tier). 2.5-pro and 2.5-flash-lite are not available to this key.
+- Gemini models (D-022): main `gemini-2.5-flash` (~1 s), fallback `gemini-3.8-flash` (slow/overloaded on free tier; only 20 free requests per day, C-013). 2.5-pro and 2.5-flash-lite are not available to this key.
 
 ## About the user
 - The user is **learning Agentic AI and RAG** and knows **basic Python** (functions, classes, pip, virtual environments).

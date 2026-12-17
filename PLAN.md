@@ -1,6 +1,6 @@
 # PLAN.md — AI Research Agent
 
-> **Status:** Phases 0 and 1 complete. Phase 2 nearly complete: all planned tasks done and tested on 3 topics; one reliability task found by the test remains (C-013).
+> **Status:** Phases 0, 1 and 2 complete. Next: Phase 3 (analysis and report writing).
 > **Last updated:** 2026-12-17
 
 ## 1. What we are building
@@ -102,7 +102,9 @@ Legend: `[ ]` not started · `[~]` in progress · `[x]` done and tested
 - [x] Logging so you can see each step the agent takes — `research_agent/logging_setup.py`: one detailed log file per run in `logs/` (every LLM call with tokens/time/retries, every search with URLs, every fetch, every decision with its reasoning, a run summary with token totals); API keys hidden by a filter (D-032)
 - [x] Skip bot-check pages ("Client Challenge", "Just a moment...") in the fetcher instead of spending an LLM call on them (C-011, found by reading a log) — `is_bot_check_page()` in `fetch.py`: known titles, or robot-check phrases on pages under 300 words (D-033)
 - [x] Test on 3 sample topics — mRNA vaccines, intermittent fasting, Python 3.14 (2026-12-17): all completed within budget; found and fixed duplicate sources from `#fragment` URLs (C-012); results in EXPLAIN.md
-- [ ] Make LLM calls survive busy periods: when gemini-2.5-flash is overloaded (503) the fallback gemini-3.8-flash is usually out of free quota (429), so pages are lost (6 of ~95 in the 3-topic test, C-013) — e.g. longer waits, or a second pass over the main model
+- [x] Make LLM calls survive busy periods (C-013): a cool-down (20 s) and a second pass when every model is busy; a model whose daily free quota is used up (429 with a long retry delay) is skipped until it resets; when every model is out of quota the run stops cleanly (`LLMQuotaError`) without wasting searches (D-034)
+
+**Phase 2 complete (2026-12-17).**
 
 ### Phase 3 — Analysis and report generation
 - [ ] Combine notes per sub-question

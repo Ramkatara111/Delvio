@@ -511,3 +511,27 @@ def test_same_page_with_different_fragments_is_one_source() -> None:
     assert fetcher.fetched == [page, "https://b.com"]       # downloaded once
     assert result.source_urls == [page, "https://b.com"]    # one source, not three
     assert result.findings[1].pages[0].url == page          # reused for q2, no fragment
+
+
+
+def test_quota_used_up_stops_llm_and_searches_for_the_rest_of_the_run() -> None:
+    from research_agent.llm import LLMQuotaError
+
+    class QuotaLLM(FakeLLM):
+        def generate(self, prompt: str, **kwargs: object) -> LLMResponse:
+            if "https://b.com" in prompt:
+                raise LLMQuotaError("The free Gemini quota is used up for every model.")
+            return super().generate(prompt, **kwargs)
+
+    search = FakeSearch({"q1": ["https://a.com", "https://b.com", "https://c.com"], "q2": ["https://d.com"]})
+    fetcher = FakeFetcher()
+    messages: list[str] = []
+    researcher = Researcher(llm=QuotaLLM(), search=search, fetcher=fetcher, pages_per_question=3,
+                            max_rounds=1, progress=messages.append)
+    result = researcher.research(plan("q1", "q2"))
+    first, second = result.findings
+    assert [p.url for p in first.pages] == ["https://a.com"]        # notes found so far are kept
+    assert "https://c.com" not in fetcher.fetched                    # nothing more downloaded
+    assert search.queries == ["q1"]                                  # no search wasted on q2
+    assert second.stop_reason == "Gemini free quota used up"
+    assert any(m.startswith("   stopped: The free Gemini quota") for m in messages)

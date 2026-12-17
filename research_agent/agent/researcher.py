@@ -27,7 +27,7 @@ from pydantic import BaseModel, ValidationError
 
 from research_agent import config
 from research_agent.agent.planner import ResearchPlan, SubQuestion
-from research_agent.llm import LLMClient, LLMError
+from research_agent.llm import LLMClient, LLMError, LLMQuotaError
 from research_agent.tools.fetch import FetchError, Page, PageFetcher, now_utc_iso, page_address
 from research_agent.tools.search import SearchError, WebSearch
 
@@ -153,6 +153,7 @@ class Budget:
         self.max_llm_calls = max_llm_calls
         self.searches = 0
         self.llm_calls = 0
+        self.llm_stopped = ""    # set when the LLM can't be used any more (C-013)
         self.prompt_tokens = 0   # tokens sent to the LLM (free tiers limit these too)
         self.reply_tokens = 0    # tokens the LLM wrote back
 
@@ -172,7 +173,15 @@ class Budget:
         return self.searches < self.max_searches
 
     def can_call_llm(self) -> bool:
-        return self.llm_calls < self.max_llm_calls
+        return not self.llm_stopped and self.llm_calls < self.max_llm_calls
+
+    def stop_llm(self, reason: str) -> None:
+        """No more LLM calls in this run (e.g. the free quota is used up)."""
+        self.llm_stopped = reason
+
+    def llm_stop_reason(self) -> str:
+        """Why `can_call_llm()` is False."""
+        return self.llm_stopped or "LLM budget used up"
 
 
 # --- LLM instructions ----------------------------------------------------------------
@@ -410,6 +419,10 @@ class Researcher:
             if not self.budget.can_search():
                 findings.stop_reason = "search budget used up"
                 break
+            if not self.budget.can_call_llm():
+                # Searching costs a credit; without the LLM the results can't be read.
+                findings.stop_reason = self.budget.llm_stop_reason()
+                break
             if round_number > 1:
                 self._progress(f"   follow-up search {round_number - 1}: '{query}'")
             self._search_and_read(query, findings)
@@ -418,7 +431,7 @@ class Researcher:
                 findings.stop_reason = f"reached {self.max_rounds} search rounds"
                 break
             if not self.budget.can_call_llm():
-                findings.stop_reason = "LLM budget used up"
+                findings.stop_reason = self.budget.llm_stop_reason()
                 break
 
             decision = self._reflect(findings)
@@ -447,7 +460,7 @@ class Researcher:
             self._progress(f"   decided: missing {decision.missing.strip()[:100]}")
             query = next_query
 
-        if findings.stop_reason.endswith("budget used up"):
+        if findings.stop_reason.endswith("used up"):
             self._progress(f"   stopped: {findings.stop_reason}")
         return findings
 
@@ -474,7 +487,7 @@ class Researcher:
             if url in used_urls:
                 continue  # already have notes from this page for this question
             if not self.budget.can_call_llm():
-                findings.skipped.append("LLM budget used up before reading more pages")
+                findings.skipped.append(f"{self.budget.llm_stop_reason()} before reading more pages")
                 return
             page = self._get_page(url, findings)
             if page is None or page.final_url in used_urls:
@@ -519,6 +532,9 @@ class Researcher:
             )
             self.budget.add_tokens(answer.prompt_tokens, answer.reply_tokens)
             llm_notes = _LLMNotes.model_validate_json(answer.text)
+        except LLMQuotaError as error:
+            self._stop_llm(error, findings)
+            return None
         except (LLMError, ValidationError) as error:
             findings.skipped.append(f"notes failed for {page.final_url}: {error}")
             self._progress(f"   notes failed: {type(error).__name__}")
@@ -546,6 +562,16 @@ class Researcher:
             reliability_reason=" ".join(llm_notes.reliability_reason.split()),
         )
 
+    def _stop_llm(self, error: LLMQuotaError, findings: QuestionFindings) -> None:
+        """The free quota is used up: stop calling the LLM for the rest of the run.
+
+        Without this, every remaining page would be downloaded and then fail
+        (C-013). The run ends early but keeps everything found so far.
+        """
+        self.budget.stop_llm("Gemini free quota used up")
+        findings.skipped.append(f"stopped: {error}")
+        self._progress(f"   stopped: {error}")
+
     # --- Reflection: does the agent know enough? -------------------------------------
 
     def _reflect(self, findings: QuestionFindings) -> _LLMReflection | None:
@@ -560,6 +586,9 @@ class Researcher:
             )
             self.budget.add_tokens(answer.prompt_tokens, answer.reply_tokens)
             decision = _LLMReflection.model_validate_json(answer.text)
+        except LLMQuotaError as error:
+            self._stop_llm(error, findings)
+            return None
         except (LLMError, ValidationError) as error:
             findings.skipped.append(f"reflection failed: {error}")
             self._progress(f"   reflection failed: {type(error).__name__}")

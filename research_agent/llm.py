@@ -6,13 +6,17 @@ gives us one place to handle the messy parts of using a free cloud API:
 
 * Busy or rate-limited model  -> wait and retry, waiting longer each time.
 * Model keeps failing / gone  -> switch to the fallback model.
+* All models busy             -> cool down, then one more pass (C-013).
+* Daily free quota used up    -> skip that model until the quota resets;
+                                 if every model is out: LLMQuotaError.
 * Bad API key or bad request  -> stop at once with a clear error
                                  (retrying would never fix these).
 * Call hangs                  -> timeout, then treat it like "busy".
 
-See CHALLENGES.md C-004 for why this is needed.
+See CHALLENGES.md C-004, C-005 and C-013 for why this is needed.
 """
 import logging
+import re
 import time
 from dataclasses import dataclass
 from typing import Any, Callable
@@ -43,6 +47,14 @@ class LLMError(RuntimeError):
     """Raised when no model could produce an answer."""
 
 
+class LLMQuotaError(LLMError):
+    """Raised when every model's free quota is used up (e.g. for the day).
+
+    A subclass of LLMError, so code that handles LLMError still works; code
+    that wants to stop early (the researcher) can catch this one specially.
+    """
+
+
 @dataclass
 class LLMResponse:
     """The answer from the LLM plus useful facts about the call."""
@@ -71,19 +83,30 @@ class LLMClient:
         attempts_per_model: int = config.LLM_ATTEMPTS_PER_MODEL,
         retry_base_delay: float = config.LLM_RETRY_BASE_DELAY,
         timeout_seconds: float = config.LLM_TIMEOUT_SECONDS,
+        passes: int = config.LLM_PASSES,
+        cooldown_seconds: float = config.LLM_COOLDOWN_SECONDS,
+        max_rate_limit_wait: float = config.LLM_MAX_RATE_LIMIT_WAIT_SECONDS,
         client: Any = None,
         sleep: Callable[[float], None] = time.sleep,
+        clock: Callable[[], float] = time.time,
     ) -> None:
         """Create the client.
 
-        `client` and `sleep` exist so tests can pass in a fake Gemini and a
-        fake sleep (no real network calls, no real waiting). Normal code
-        leaves them out.
+        `client`, `sleep` and `clock` exist so tests can pass in a fake
+        Gemini, a fake sleep and a fake clock (no real network calls, no
+        real waiting). Normal code leaves them out.
         """
         self.models = models or [config.GEMINI_MODEL, config.GEMINI_FALLBACK_MODEL]
         self.attempts_per_model = attempts_per_model
         self.retry_base_delay = retry_base_delay
+        self.passes = passes
+        self.cooldown_seconds = cooldown_seconds
+        self.max_rate_limit_wait = max_rate_limit_wait
         self._sleep = sleep
+        self._clock = clock
+        # Models whose quota is used up, with the time (clock()) it resets.
+        # Kept for the life of this client, so later calls skip them at once.
+        self._out_of_quota_until: dict[str, float] = {}
         if client is None:
             client = genai.Client(
                 api_key=config.get_api_key("GEMINI_API_KEY"),
@@ -127,46 +150,98 @@ class LLMClient:
         failures: list[str] = []  # short notes on each failure, for the error message
         purpose = response_schema.__name__ if response_schema else "text"
 
-        for model in self.models:
-            for attempt in range(1, self.attempts_per_model + 1):
-                attempts += 1
-                try:
-                    response = self._client.models.generate_content(
-                        model=model, contents=prompt, config=generation_config
-                    )
-                except errors.APIError as error:
-                    failures.append(f"{model} try {attempt}: {error.code} {error.status}")
-                    logger.warning("LLM %s try %d failed: %s %s", model, attempt, error.code, error.status)
-                    if error.code in SKIP_MODEL_STATUS_CODES:
-                        break  # this model is unavailable: go to the next model
-                    if error.code not in RETRYABLE_STATUS_CODES:
-                        raise LLMError(
-                            f"Gemini refused the request ({error.code} {error.status}): "
-                            f"{error.message}. Retrying will not help; check the API key "
-                            "and the request."
-                        ) from error
-                except httpx2.TransportError as error:
-                    # Network problems, including our timeout. Usually temporary.
-                    failures.append(f"{model} try {attempt}: network {type(error).__name__}")
-                    logger.warning("LLM %s try %d failed: network %s", model, attempt, type(error).__name__)
-                else:
-                    answer = self._to_response(response, model, start, attempts, failures)
-                    logger.debug(
-                        "LLM call (%s) ok: model=%s tokens in=%s out=%s time=%.1fs attempts=%d",
-                        purpose, model, answer.prompt_tokens, answer.reply_tokens,
-                        answer.seconds, answer.attempts,
-                    )
-                    return answer
+        for pass_number in range(1, self.passes + 1):
+            models = self._available_models()
+            if not models:
+                raise self._quota_error(purpose)
+            if pass_number > 1:
+                # Every model failed with temporary errors: the free tier is
+                # busy. Busy spells are usually short (C-013), so cool down
+                # and go through the models once more.
+                logger.warning(
+                    "LLM call (%s): all models busy, waiting %.0fs before pass %d",
+                    purpose, self.cooldown_seconds, pass_number,
+                )
+                self._sleep(self.cooldown_seconds)
 
-                # Wait before retrying the same model, longer each time
-                # ("exponential backoff"): 2 s, 4 s, 8 s ...
-                if attempt < self.attempts_per_model:
-                    self._sleep(self.retry_base_delay * 2 ** (attempt - 1))
+            for model in models:
+                for attempt in range(1, self.attempts_per_model + 1):
+                    attempts += 1
+                    try:
+                        response = self._client.models.generate_content(
+                            model=model, contents=prompt, config=generation_config
+                        )
+                    except errors.APIError as error:
+                        failures.append(f"{model} try {attempt}: {error.code} {error.status}")
+                        logger.warning("LLM %s try %d failed: %s %s", model, attempt, error.code, error.status)
+                        if error.code in SKIP_MODEL_STATUS_CODES:
+                            break  # this model is unavailable: go to the next model
+                        if error.code not in RETRYABLE_STATUS_CODES:
+                            raise LLMError(
+                                f"Gemini refused the request ({error.code} {error.status}): "
+                                f"{error.message}. Retrying will not help; check the API key "
+                                "and the request."
+                            ) from error
+                        if error.code == 429:
+                            wait = retry_delay_seconds(error)
+                            if wait is not None and wait > self.max_rate_limit_wait:
+                                # e.g. "retry in 18h": the daily free quota is used
+                                # up. Skip this model now and in later calls.
+                                self._mark_out_of_quota(model, wait)
+                                break
+                            if wait is not None and attempt < self.attempts_per_model:
+                                # A short limit (per minute): wait as told, then retry.
+                                self._sleep(wait)
+                                continue
+                    except httpx2.TransportError as error:
+                        # Network problems, including our timeout. Usually temporary.
+                        failures.append(f"{model} try {attempt}: network {type(error).__name__}")
+                        logger.warning("LLM %s try %d failed: network %s", model, attempt, type(error).__name__)
+                    else:
+                        answer = self._to_response(response, model, start, attempts, failures)
+                        logger.debug(
+                            "LLM call (%s) ok: model=%s tokens in=%s out=%s time=%.1fs attempts=%d",
+                            purpose, model, answer.prompt_tokens, answer.reply_tokens,
+                            answer.seconds, answer.attempts,
+                        )
+                        return answer
 
+                    # Wait before retrying the same model, longer each time
+                    # ("exponential backoff"): 2 s, 4 s, 8 s ...
+                    if attempt < self.attempts_per_model:
+                        self._sleep(self.retry_base_delay * 2 ** (attempt - 1))
+
+        if not self._available_models():
+            raise self._quota_error(purpose)
         logger.error("LLM call (%s) failed on every model: %s", purpose, "; ".join(failures))
         raise LLMError(
             "All models failed. Attempts: " + "; ".join(failures)
             + ". The free tier may be busy or rate-limited; try again in a minute."
+        )
+
+    # --- Quota bookkeeping ---------------------------------------------------------
+
+    def _available_models(self) -> list[str]:
+        """The models whose quota is not known to be used up right now."""
+        now = self._clock()
+        return [m for m in self.models if self._out_of_quota_until.get(m, 0.0) <= now]
+
+    def _mark_out_of_quota(self, model: str, wait_seconds: float) -> None:
+        self._out_of_quota_until[model] = self._clock() + wait_seconds
+        logger.warning(
+            "LLM %s: free quota used up, skipping it for %s", model, describe_duration(wait_seconds)
+        )
+
+    def _quota_error(self, purpose: str) -> LLMQuotaError:
+        now = self._clock()
+        resets = ", ".join(
+            f"{model} in {describe_duration(until - now)}"
+            for model, until in self._out_of_quota_until.items()
+        )
+        logger.error("LLM call (%s): every model is out of free quota (%s)", purpose, resets)
+        return LLMQuotaError(
+            f"The free Gemini quota is used up for every model (resets: {resets}). "
+            "Try again later."
         )
 
     @staticmethod
@@ -184,3 +259,29 @@ class LLMClient:
             attempts=attempts,
             failures=failures,
         )
+
+
+def retry_delay_seconds(error: errors.APIError) -> float | None:
+    """How long a 429 error tells us to wait, in seconds (None if it doesn't say).
+
+    Gemini puts it in the error details as RetryInfo, e.g. {"retryDelay": "67031s"}.
+    """
+    details = error.details if isinstance(error.details, dict) else {}
+    for item in details.get("error", {}).get("details", []) or []:
+        if isinstance(item, dict) and "RetryInfo" in str(item.get("@type", "")):
+            match = re.fullmatch(r"\s*([0-9.]+)s\s*", str(item.get("retryDelay", "")))
+            if match:
+                return float(match.group(1))
+    return None
+
+
+def describe_duration(seconds: float) -> str:
+    """e.g. 67031 -> '18h 37m', 45 -> '45s'."""
+    seconds = max(0, int(seconds))
+    hours, rest = divmod(seconds, 3600)
+    minutes, secs = divmod(rest, 60)
+    if hours:
+        return f"{hours}h {minutes}m"
+    if minutes:
+        return f"{minutes}m {secs}s"
+    return f"{secs}s"

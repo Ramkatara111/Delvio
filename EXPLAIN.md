@@ -4,7 +4,7 @@ This file explains the whole project in simple language: what we are building, t
 
 It is updated after every completed task. Sections for phases that are not built yet say so; nothing here describes code that does not exist.
 
-> **Current status (2026-12-17):** Phases 0 and 1 complete. Phase 2 nearly complete: every planned task is built and tested on 3 topics; one reliability task found by the test remains (Gemini busy periods, C-013).
+> **Current status (2026-12-17):** Phases 0, 1 and 2 complete. The agent researches a topic end to end with rated, numbered sources, saved runs and logs. Next: Phase 3 — analysing the notes and writing the report.
 
 ---
 
@@ -1116,6 +1116,49 @@ Live (downloads only, no quota): the real Scribd link is now skipped as `Bot-che
 
 ##### Tests
 3 new offline tests for C-012 (fragments removed; the exact Python-docs case counts as one source and is downloaded once). **163 offline tests pass.**
+
+#### Task: Survive busy periods and used-up quotas (done 2026-12-17)
+
+**The problem (C-013).** In the 3-topic test, 6 pages were lost: the main model (`gemini-2.5-flash`) said **503 — busy**, the fallback (`gemini-3.8-flash`) said **429 — RESOURCE_EXHAUSTED**, and after 6 failed tries in about 12 seconds the client gave up.
+
+**First, measure.** Two questions before changing anything:
+1. *How long are the busy spells?* The log timestamps answer it: after 5 of the 6 lost calls, the **next** Gemini call succeeded within **1–8 seconds**. We were simply giving up a little too early.
+2. *What does the fallback's 429 really say?* Reading the full error (not just the code):
+   ```
+   Quota exceeded ... Generate content requests per day limit exceeded on Free Tier ...
+   limit: 20, model: gemini-3.8-flash ... Please retry in 18h37m11s
+   ```
+   A **daily** limit of 20 requests, already used up. Retrying it during a run is pointless — yet every lost call spent 3 tries and two waits on it.
+
+**Lesson: "429" can mean "wait a few seconds" or "come back tomorrow".** The two need opposite handling, so the code must read the error's details.
+
+##### The fix, in `LLMClient.generate()`
+1. **Read the retry delay from a 429.** Gemini includes it as `RetryInfo` (e.g. `"retryDelay": "67031s"`); `retry_delay_seconds()` reads it.
+   - **Short (≤ 60 s):** a per-minute limit — wait exactly that long, then retry.
+   - **Long (> 60 s):** the quota is used up — **mark the model "out of quota" until then** and skip it immediately, in this call *and all later calls* of this client. `describe_duration()` turns 67031 s into "18h 37m" for the log.
+2. **Cool-down and a second pass.** If *every* model failed with temporary errors (503, 504, network), wait **20 s** (`LLM_COOLDOWN_SECONDS`) and go through the models once more (`LLM_PASSES = 2`) — instead of losing the page.
+3. **Stop cleanly when everything is out of quota.** A new error type, `LLMQuotaError`, is a *subclass* of `LLMError` — so every `except LLMError` in the project still catches it, while the researcher can catch it specially. When it does, it stops calling the LLM **and stops searching** for the rest of the run (a search costs a Tavily credit, and without the LLM its pages can't be read). Everything found so far is kept; the remaining questions get `stop_reason = "Gemini free quota used up"`.
+
+The research script also handles an LLM failure during **planning** now — it used to crash with a long traceback.
+
+**Subclass, in one sentence:** `class LLMQuotaError(LLMError)` means "an `LLMQuotaError` *is an* `LLMError`, just a more specific kind" — like "a sparrow is a bird".
+
+##### Tests (with a fake busy Gemini and a fake clock)
+10 new tests: a call rescued on the second pass after the 20 s cool-down; still a clear error when busy on both passes; a daily-quota 429 → the fallback is tried **once** and skipped in later calls; a short rate limit → wait as told; a 429 without retry info → normal backoff; all models out → `LLMQuotaError` with **no further requests**; a model is used again once its quota resets (the fake clock moves an hour ahead); reading retry delays; formatting durations; and the researcher stopping searches once the quota is gone. Older tests keep `passes=1` so they still test exactly what they tested before. **173 offline tests pass.**
+
+##### Live check
+The fallback really was out of quota, which made a perfect live test:
+```
+LLM gemini-3.8-flash try 1 failed: 429 RESOURCE_EXHAUSTED
+LLM gemini-3.8-flash: free quota used up, skipping it for 18h 34m
+LLMQuotaError after 0.6s: The free Gemini quota is used up for every model (resets: gemini-3.8-flash in 18h 34m). Try again later.
+second call: LLMQuotaError after 0.00s (no request sent)
+```
+— before, that was 3 tries and ~6 s of waiting, every time. The live LLM and planner tests pass. The second-pass rescue can't be forced live (Gemini isn't busy on demand), so it is verified by the offline tests.
+
+**Something to know about the free tier:** each model has its own **daily request limit** (the fallback: 20 per day). A full research run makes about 30–35 Gemini calls. The main model's daily limit isn't known yet; you can see your limits and usage at aistudio.google.com/rate-limit.
+
+**Phase 2 is complete.** The agent plans, researches, rates its sources, decides when it knows enough, keeps a numbered and dated source list, saves every run, logs every step, and handles the free tiers' bad moments.
 
 ### Phase 3 — Analysis and report writing
 _Not built yet._

@@ -319,6 +319,15 @@ Records important choices: what was decided, what else was considered, and why. 
 - **Reasons:** Free and instant, easy to read and extend. A would throw away good short pages (Sebastian Raschka's 155-word architecture page is a strong source). D would try to get around a site's wish to block bots — not appropriate (CLAUDE.md: respect websites), and heavy.
 - **Consequences:** Rules only catch the bot-check pages we know; new ones may slip through, and the LLM still marks them "not relevant" (the old behaviour, just slower). A very short page that genuinely discusses CAPTCHAs would be skipped — an accepted trade-off.
 
+## D-034: Smarter retries — cool-down pass, and skip models whose quota is used up
+- **Date:** 2026-12-17
+- **Status:** Decided (extends D-020)
+- **Context:** In the 3-topic test, 6 of about 95 pages were lost when gemini-2.5-flash was busy (503) and the fallback gemini-3.8-flash was out of its 20-requests-per-day free quota (429) (C-013). Logs showed the busy spells were short.
+- **Options considered:** (A) just longer waits between tries; (B) a cool-down and a second pass over the models when all of them are busy; (C) read the retry delay in a 429 and skip models whose daily quota is used up; (D) retry failed pages later, at the researcher level.
+- **Decision:** B + C in `LLMClient`, plus a clean stop: `LLM_PASSES = 2`, `LLM_COOLDOWN_SECONDS = 20`, `LLM_MAX_RATE_LIMIT_WAIT_SECONDS = 60` (a 429 asking for a longer wait marks the model out of quota until then; a shorter one is waited out). When every model is out of quota: `LLMQuotaError(LLMError)`, and the researcher stops LLM calls and searches for the rest of the run.
+- **Reasons:** Matches the measurements (short busy spells, a daily — not per-minute — fallback limit). Keeps all retry logic in one place (D-020), so every LLM step benefits. A alone would also keep waiting on a model that is out for 18 hours; D is more complex and B already covers it.
+- **Consequences:** A call that fails on both passes now takes about 20 s longer before giving up. Each `LLMClient` remembers exhausted models only for its own lifetime (the planner and researcher each create one; the cost is one wasted try). The free tier has **per-model daily request limits** (gemini-3.8-flash: 20/day); the main model's limit is not known yet — it can be checked at aistudio.google.com/rate-limit.
+
 ---
 
 ## Open questions (need the user's approval — NOT decided)

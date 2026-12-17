@@ -36,6 +36,14 @@ GEMINI_FALLBACK_MODEL: str = "gemini-3.8-flash"
 LLM_ATTEMPTS_PER_MODEL: int = 3     # tries per model before moving on
 LLM_RETRY_BASE_DELAY: float = 2.0   # seconds; doubles each retry: 2, 4, 8...
 LLM_TIMEOUT_SECONDS: float = 120.0  # give up on a single call after this long
+# Busy periods (C-013): if every model failed with temporary errors, wait
+# and go through the models once more. Logs showed the next call usually
+# worked within 1-8 s of a lost one.
+LLM_PASSES: int = 2
+LLM_COOLDOWN_SECONDS: float = 20.0
+# A 429 says how long to wait. Up to this long we wait and retry; longer
+# (e.g. "retry in 18h" = daily free quota used up) we skip that model until then.
+LLM_MAX_RATE_LIMIT_WAIT_SECONDS: float = 60.0
 
 
 # --- Web search (Tavily) -------------------------------------------------------

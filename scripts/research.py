@@ -19,6 +19,7 @@ from research_agent.agent.planner import PlanError, make_plan
 from research_agent.agent.researcher import ResearchResult, Researcher
 from research_agent.agent.run_store import RunFileError, load_run, save_run
 from research_agent.config import RESEARCH_PAGES_PER_QUESTION, PLAN_MAX_QUESTIONS
+from research_agent.llm import LLMError
 from research_agent.logging_setup import setup_logging
 
 
@@ -75,8 +76,11 @@ def main() -> int:
     print(f"Planning: {args.topic}")
     try:
         plan = make_plan(args.topic, max_questions=args.questions)
-    except PlanError as error:
+    except (PlanError, LLMError) as error:
+        # LLMError: Gemini could not answer at all (busy, quota used up, bad key).
+        logging.getLogger("research_agent").error("planning failed: %s", error)
         print(f"Planning failed: {error}")
+        print(f"Log file: {log_file}")
         return 1
 
     researcher = Researcher(pages_per_question=args.pages, progress=print)
