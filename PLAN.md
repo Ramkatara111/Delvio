@@ -1,6 +1,6 @@
 # PLAN.md — AI Research Agent
 
-> **Status:** Phases 0–4 complete. The knowledge base stores and retrieves notes and chunks (940 notes from 8 runs; retrieval measured on 23 known questions). Next: Phase 5 (answering follow-up questions with RAG).
+> **Status:** Phases 0–4 complete. The knowledge base holds 940 notes + 2,318 chunks from 8 runs; retrieval measured on 23 known questions (hit@8 96%, MRR 0.80). Next: Phase 5 (answering follow-up questions with RAG).
 > **Last updated:** 2026-12-17
 
 ## 1. What we are building
@@ -120,7 +120,7 @@ Legend: `[ ]` not started · `[~]` in progress · `[x]` done and tested
 
 ### Phase 4 — Knowledge base (the "R" in RAG)
 - [x] Decide whether the knowledge base stores the full page text — **option C: both full-text chunks and notes**, each labelled with its type and source (user's choice, D-041). Research runs now keep up to 100,000 characters per page (note-taking still reads the first 20,000) and save each page's full text in `data/pages/`
-- [ ] Older runs (8 saved before D-041) have notes only: re-download their pages to add full text? (ask the user first)
+- [x] Older runs (8 saved before D-041) have notes only: re-download their pages to add full text? — the user said yes. `python -m scripts.knowledge fetch-pages --all` (D-049): 135 of 136 pages saved in 6 min (1 robot-check page skipped); the knowledge base now holds 940 notes + 2,318 chunks (33 MB). Retrieval: hit@1 65% → 74%, MRR 0.76 → 0.80, hit@8 96% (unchanged). New open problem: long general chunks can crowd out a short specific note (C-020)
 - [x] Chunk fetched pages into pieces with overlap — `knowledge/chunking.py`: whole sentences, at most 250 tokens counted with the embedding model's own tokenizer, 50 tokens overlap (D-042). Counting words first was badly wrong: 74% of chunks were over the model's 256-token window (C-017). On 4 real pages: 377 chunks, all ≤ 252 tokens
 - [x] Create embeddings for each chunk — `knowledge/embeddings.py`: `Embedder.embed(texts)` with the local all-MiniLM-L6-v2 (384 numbers, normalised, batches of 32, warns about texts over the 256-token window; D-043). On the CPU: 377 real chunks in ~11 s, 941 notes in ~4 s. First look at meaning: notes matched 5 test questions better than raw chunks (0.77–0.87 vs 0.58–0.76)
 - [x] Store chunks and notes + embeddings + metadata (type chunk/note, URL, title, topic, date, reliability) in a vector DB — `knowledge/store.py`: `KnowledgeBase.add_run(run)` into ChromaDB in `data/knowledge/` (cosine distance, our own embeddings; ids from content, so adding a run twice stores nothing twice; a page's chunks are replaced as a whole; D-044). `python -m scripts.knowledge add --all | stats`. Live: all 941 notes of the 8 saved runs stored (9 MB); a test with 5 re-downloaded pages added 46 chunks
@@ -129,7 +129,7 @@ Legend: `[ ]` not started · `[~]` in progress · `[x]` done and tested
 - [x] Retrieval function: question → top-k most relevant chunks — `KnowledgeBase.search(question, k=8, where=None)` → `SearchHit`s (text, score, type, url, other_urls, labels), best first (D-046); `python -m scripts.knowledge search "…" [--notes|--chunks]`. Live on 940 notes: ~20 ms per question; answerable questions score 0.6–0.9, an unrelated one ("capital of Australia") 0.14–0.19. Found: the V3 training cost ranks #7–8 below R1 notes (C-019), and near-duplicates crowd the top 8 (5 pairs for one question)
 - [x] Test retrieval quality on known questions — 23 questions with known answers + 4 unanswerable ones (`knowledge/eval_questions.json`), `python -m scripts.eval_retrieval` (D-048). Before: hit@1 61%, hit@3 74%, hit@8 96%, MRR 0.72. With a bonus for the question's names and numbers (0.15): hit@1 65%, hit@3 83%, hit@8 96%, MRR 0.76 (3 questions better, 1 one place worse). Unanswerable questions score ≤ 0.25, answerable ones ≥ 0.58
 
-**Phase 4 complete (2026-12-17)** — except the optional question above about re-downloading the pages of the 8 older runs (needs the user's OK).
+**Phase 4 complete (2026-12-17).**
 
 ### Phase 5 — Follow-up Q&A (the "AG" in RAG)
 - [ ] Q&A: question → retrieve chunks → LLM answers using only those chunks, with citations

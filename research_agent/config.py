@@ -90,6 +90,8 @@ NOTES_MAX_PER_PAGE: int = 8      # most useful facts to keep from one page
 # Note-taking reads only the start of a page, to keep Gemini tokens (and the
 # free quota) as before; the full text is kept for the knowledge base (D-041).
 NOTES_MAX_CHARS: int = 20_000
+# Pause between downloads when fetching pages of older runs again (D-049).
+REFETCH_WAIT_SECONDS: float = 1.0
 NOTES_TEMPERATURE: float = 0.0   # note-taking must stick to the text: no creativity
 
 # The agent decides when a sub-question is answered (D-029). After each

@@ -454,6 +454,15 @@ Records important choices: what was decided, what else was considered, and why. 
 - **Reasons:** Numbers make changes comparable (no more "looks better"). The bonus is a few lines and targets exactly the measured weakness. Tried 0.03–0.3: from 0.15 on MRR 0.72 → 0.76 and hit@3 74% → 83% (V3 cost 5 → 2, COVID spike protein 4 → 1, 16:8 2 → 1); one question got worse by one place (companies of the COVID vaccines 1 → 2, because "COVID" in capitals counts as a key term). BM25 is more machinery than 23 questions can justify.
 - **Consequences:** The question set is small and written by the same agent that tuned the bonus, so the gain may be smaller on real questions. It only fits the 8 runs saved on 2026-12-17; new runs need new questions. Capitalised common words (COVID, EV) get the bonus too. The eval needs the real knowledge base (not an offline test).
 
+## D-049: Download the pages of older runs again to add their chunks
+- **Date:** 2026-12-17
+- **Status:** Decided (the user chose to re-download first)
+- **Context:** The 8 runs saved before D-041 had notes but no page text, so the knowledge base had no chunks from them.
+- **Options considered:** (A) leave them notes-only; (B) download their pages again now; (C) redo the research runs (costs Tavily credits and ~30 Gemini calls each).
+- **Decision:** B. `fetch_missing_pages(urls)` in `page_store.py` (command `python -m scripts.knowledge fetch-pages --all`) downloads every source URL of the runs whose text isn't saved, one at a time with a 1 s pause (`REFETCH_WAIT_SECONDS`), skips and reports failures, and files each page under the address the run knows (`save_page(..., url=)`), even if it now redirects elsewhere. Then `add --all` adds the chunks.
+- **Reasons:** Free (no Gemini, no Tavily), 6 minutes for 136 pages. Chunks give follow-up questions the pages' own words — measured: hit@1 65% → 74%, MRR 0.76 → 0.80.
+- **Consequences:** A page today may differ from the one the notes were taken from; the chunk's `fetched_at` shows when its text was downloaded (2026-12-17 ~23:05), the note's when it was read. 1 page (a robot-check page now) has notes only. In the question set, "What protects the mRNA inside the vaccine?" now also accepts "lnp": that answer ("The LNPs protect the mRNA…") only appeared after adding chunks, and the gold change was made after seeing it — stated here openly.
+
 ---
 
 ## Open questions (need the user's approval — NOT decided)

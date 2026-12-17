@@ -216,3 +216,12 @@ Copy this template, give it the next number, and fill it in:
 - **Lesson:** Meaning-based search is weak exactly where names or numbers make the difference; test retrieval with such questions on purpose.
 - **Status:** Improved (not solved: 2nd place)
 
+## C-020: Long general chunks crowd out a short, specific note
+- **Date:** 2026-12-17
+- **Symptom:** After adding 2,318 chunks of the 8 older runs, "Which companies made the mRNA COVID vaccines?" no longer found its answer in the top 8 (it was 1st with notes only). The top 8 were all chunks: history and introduction paragraphs and reference lists of academic pages ("Hum. Vaccines I…", "Available online: https://www.ema…"), scoring 0.78–0.82. The answer, a short note "Moderna and Pfizer-BioNTech created vaccines…", scored only 0.58.
+- **Cause:** A chunk about mRNA vaccines in general (or a list of mRNA-vaccine paper titles) shares many words and the whole topic with the question; a one-line note naming the companies shares fewer. Embeddings reward topical closeness, not "contains the answer". A rough check found 32 of 2,318 chunks that look like reference lists (19 of them from the fasting run).
+- **Solution:** Not fixed yet. Ideas to measure with `scripts.eval_retrieval`: skip reference-list chunks when chunking, or keep a few places in the top 8 for notes.
+- **Verification:** —
+- **Lesson:** More data isn't automatically better retrieval: measure after adding it (overall it helped here — MRR 0.76 → 0.80 — but one question was lost).
+- **Status:** Open
+

@@ -9,7 +9,7 @@
     {"question": "Was a DeepSeek database left open on the internet?", "gold": [["wiz"], ["clickhouse"]]},
     {"question": "How much market value did Nvidia lose because of DeepSeek?", "gold": [["nvidia", "593"], ["nvidia", "592"], ["nvidia", "600 billion"]]},
     {"question": "Which European country blocked the DeepSeek app?", "gold": [["italy"]]},
-    {"question": "What protects the mRNA inside the vaccine?", "gold": [["lipid nanoparticle"]]},
+    {"question": "What protects the mRNA inside the vaccine?", "gold": [["lipid nanoparticle"], ["lnp"]], "note": "\"lnp\" added after the notes+chunks run showed \"The LNPs protect the mRNA\" (D-049)"},
     {"question": "Which protein do COVID mRNA vaccines make the body produce?", "gold": [["spike protein"]]},
     {"question": "Which companies made the mRNA COVID vaccines?", "gold": [["pfizer"], ["moderna"]]},
     {"question": "What is the 16:8 fasting schedule?", "gold": [["16:8"]], "tricky": "a number as a name"},

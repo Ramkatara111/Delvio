@@ -3,6 +3,7 @@ r"""Add research runs to the knowledge base, or show what it holds (D-044).
     .\.venv\Scripts\python.exe -m scripts.knowledge add data\runs\<file>.json [more files]
     .\.venv\Scripts\python.exe -m scripts.knowledge add --all
     .\.venv\Scripts\python.exe -m scripts.knowledge stats
+    .\.venv\Scripts\python.exe -m scripts.knowledge fetch-pages --all     (download pages runs lack; no quota)
     .\.venv\Scripts\python.exe -m scripts.knowledge search "Who founded DeepSeek?" [-k 8] [--notes | --chunks]
 
 Runs locally (embedding model + ChromaDB in data/knowledge/): no API quota.
@@ -24,6 +25,9 @@ def main() -> int:
     add.add_argument("run_files", nargs="*", help="run files (data/runs/*.json)")
     add.add_argument("--all", action="store_true", help="add every run in data/runs/")
     commands.add_parser("stats", help="show how many notes and chunks are stored")
+    fetch = commands.add_parser("fetch-pages", help="download the pages of saved runs that have no saved text")
+    fetch.add_argument("run_files", nargs="*", help="run files (data/runs/*.json)")
+    fetch.add_argument("--all", action="store_true", help="every run in data/runs/")
     search = commands.add_parser("search", help="find the stored chunks and notes closest to a question")
     search.add_argument("question")
     search.add_argument("-k", type=int, default=config.RETRIEVAL_TOP_K, help="how many results")
@@ -32,6 +36,9 @@ def main() -> int:
     only.add_argument("--chunks", action="store_true", help="only chunks")
     search.add_argument("--no-grouping", action="store_true", help="don't group near-duplicates (D-047)")
     args = parser.parse_args()
+
+    if args.command == "fetch-pages":
+        return fetch_pages(args)
 
     from research_agent.knowledge.store import KnowledgeBase   # loads ChromaDB (slow)
 
@@ -75,6 +82,32 @@ def main() -> int:
               f"{len(added.pages_without_text)} page(s) without saved text; {added.copies} exact "
               f"copies stored once ({time.time() - start:.1f}s)")
     print(f"Stored now: {kb.counts()}  (total {kb.count()})")
+    return 0
+
+
+def fetch_pages(args: argparse.Namespace) -> int:
+    """Download the missing page texts of saved runs (D-049)."""
+    from research_agent.agent.page_store import fetch_missing_pages
+
+    files = sorted(config.RUNS_DIR.glob("*.json")) if args.all else [Path(f) for f in args.run_files]
+    if not files:
+        print("No run files given (use --all or list files).")
+        return 1
+    log_file = setup_logging("fetch-pages")
+    print(f"Log file: {log_file}")
+    urls: list[str] = []
+    for path in files:
+        try:
+            urls += [url for url in load_run(path).source_urls if url not in urls]
+        except RunFileError as error:
+            print(f"! skipped {path.name}: {error}")
+    start = time.time()
+    summary = fetch_missing_pages(urls, progress=print)
+    print(f"\n{len(summary.saved)} page(s) saved, {len(summary.already)} already saved, "
+          f"{len(summary.failed)} failed ({time.time() - start:.0f}s)")
+    for url, reason in summary.failed.items():
+        print(f"  failed: {url}\n          {reason}")
+    print("Next: python -m scripts.knowledge add --all  (adds their chunks)")
     return 0
 
 

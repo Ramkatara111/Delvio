@@ -4,7 +4,7 @@ This file explains the whole project in simple language: what we are building, t
 
 It is updated after every completed task. Sections for phases that are not built yet say so; nothing here describes code that does not exist.
 
-> **Current status (2026-12-17):** Phases 0–4 complete. The agent researches a topic, writes a checked report, and stores notes and page chunks in a searchable knowledge base (retrieval measured on 23 known questions). Next: Phase 5 — answering follow-up questions with RAG.
+> **Current status (2026-12-17):** Phases 0–4 complete. The agent researches a topic, writes a checked report, and stores notes and page chunks (940 + 2,318) in a searchable knowledge base (hit@8 96%, MRR 0.80 on 23 known questions). Next: Phase 5 — answering follow-up questions with RAG.
 
 ---
 
@@ -1669,6 +1669,31 @@ Better: V3 training cost 5th → **2nd**, COVID spike protein 4th → **1st**, 1
 
 **Tests.** 7 new: gold matching (right number but wrong model doesn't count), grouped near-duplicates count, hit@k and MRR maths, the question file is well-formed, key terms match only as whole terms ("v3" not in "V30"), the bonus lifts a result containing the question's key term, and without key terms the score equals the similarity. **285 offline tests pass.**
 
+#### Task: Re-download the pages of the 8 older runs (done 2026-12-17)
+
+**Why.** The 8 runs saved before we kept page text had only notes in the knowledge base — no chunks. Downloading their pages again is free (no Gemini, no Tavily).
+
+**The code** — `fetch_missing_pages(urls)` in `research_agent/agent/page_store.py` (decision D-049), run with:
+```powershell
+.\.venv\Scripts\python.exe -m scripts.knowledge fetch-pages --all
+.\.venv\Scripts\python.exe -m scripts.knowledge add --all        # then add their chunks
+```
+- It skips pages whose text is already saved, downloads the rest **one at a time with a 1-second pause** (polite to websites), and records failures instead of stopping.
+- A page may have **moved** since the run (a redirect to a new address). It's still filed under the address the run knows, so the knowledge base can find it from the run's source list.
+- Honest caveat: a page today may differ from the one the notes were taken from. Each chunk's `fetched_at` says when its text was downloaded.
+
+**Live.** 135 of 136 pages saved in 6 minutes (2.5 MB); 1 skipped — a pmc.ncbi.nlm.nih.gov article now shows a robot check ("Checking your browser"). Adding the runs again gave **2,318 chunks** next to the 940 notes (knowledge base: 33 MB). The Python run reported "277 exact copies": that old run had the same python.org page under 3 addresses differing only after `#` (saved before the fragment fix, C-012), so every chunk came 3 times — and the exact-copy rule (D-045) stored each once. ✅
+
+**Did the chunks help? Measured** (`scripts.eval_retrieval`, the 23 known questions):
+| | hit@1 | hit@3 | hit@8 | MRR |
+|---|---|---|---|---|
+| notes only | 65% | 83% | 96% | 0.76 |
+| **notes + chunks** | **74%** | 83% | 96% | **0.80** |
+- **Gained:** "Which carmaker leads India's electric car market?" — missed before — is now **1st**: a chunk said it in words the notes didn't use. Two more questions moved to 1st.
+- **Lost (C-020, open):** "Which companies made the mRNA COVID vaccines?" fell out of the top 8: long chunks about mRNA vaccines in general (history paragraphs, reference lists full of paper titles) look more "on topic" than the short note naming Moderna and Pfizer-BioNTech. More data isn't automatically better — which is why we measure.
+- **A correction to the test, stated openly:** "What protects the mRNA inside the vaccine?" was first counted as missed, but result #8 said "The **LNPs** protect the mRNA…" — LNP is the abbreviation of lipid nanoparticle, so my gold answer was too strict. I added "lnp" as an accepted answer *after* seeing this result.
+- Unanswerable questions still score at most 0.25 (answerable at least 0.60): the "I don't know" gap holds.
+
 #### Phase 4 summary
 | Step | Where | Cost |
 |---|---|---|
@@ -1678,7 +1703,7 @@ Better: V3 training cost 5th → **2nd**, COVID spike protein 4th → **1st**, 1
 | Store them with labels in ChromaDB; exact copies once with all their URLs | `store.py` | free, `data/knowledge/` |
 | Search by meaning, group near-duplicates, bonus for names and numbers | `store.py` | ~20 ms per question |
 | Measure on 23 known questions | `evaluation.py` | free |
-The knowledge base holds the 940 notes of the 8 saved runs. Pages of new research runs are saved automatically, so their chunks can be added too (`python -m scripts.knowledge add <run>`).
+The knowledge base holds 940 notes + 2,318 chunks from the 8 saved runs (retrieval: hit@8 96%, MRR 0.80). Pages of new research runs are saved automatically, so their chunks can be added too (`python -m scripts.knowledge add <run>`).
 
 ### Phase 5 — Follow-up Q&A (answering with RAG)
 _Not built yet._
