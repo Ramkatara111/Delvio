@@ -519,6 +519,15 @@ Records important choices: what was decided, what else was considered, and why. 
 - **Reasons:** Free and instant, explains itself ("asks for research ('tell me everything')"), testable offline. Mistakes are cheap to recover from: a wrong "research" is a question you decline; a wrong "answer" ends in "I don't know" + the research offer.
 - **Consequences:** Rules only know the phrasings they list; the 36 labelled inputs were written together with the rules, so they specify the behaviour rather than measure it. 0.65 was set on 16 topics — another embedding model or many more topics means measuring again. "Large language models" (0.66) counts as covered (the DeepSeek research is about LLMs).
 
+## D-056: One command-line entry point inside the package
+- **Date:** 2026-12-18
+- **Status:** Decided
+- **Context:** Phase 6a: a proper command line instead of several learning scripts.
+- **Options considered:** (A) keep the scripts in `scripts/`; (B) `research_agent/cli.py` with subcommands, run as `python -m research_agent …` (via `research_agent/__main__.py`) and a tiny `agent.cmd` shortcut in the project root; (C) package the project (`pyproject.toml`, `pip install -e .`) to get a real `agent` command anywhere.
+- **Decision:** B. `.\agent research "topic"` = research + knowledge base + report (`research_and_report`, D-055); `.\agent ask "question"` (and `--chat`, `--passages`, `--topic`, `--research` / `--no-research`) routes every input as before (D-053–D-055). The code that lived in `scripts/ask.py` moved into `cli.py`; `scripts/ask.py` is now a 3-line wrapper so older notes still work. `scripts.research` (prints every note, `--show`) and the other learning scripts stay as they are. All output goes through a `say` function and all questions to the user through `ask_user`, so tests replace both.
+- **Reasons:** B needs no packaging step and no change to how the project is installed (C would change the setup — an architectural change to ask about first, and not needed yet). The CLI only calls into the agent; the agent never imports `cli.py`, so the FastAPI server (6b) can call the same functions.
+- **Consequences:** `.\agent` works from the project root in PowerShell and cmd (on Windows). Exit code 1 when nothing was answered or researched. Stdout is switched to UTF-8 so ⚠️ and non-English characters print on the Windows console.
+
 ---
 
 ## Open questions (need the user's approval — NOT decided)

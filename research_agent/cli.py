@@ -1,0 +1,223 @@
+r"""The command-line interface of the research agent (Phase 6a, D-056).
+
+    .\agent research "Tell me everything about solar power"   research + knowledge base + report
+    .\agent ask "Who founded DeepSeek?"                       answer from the saved research
+    .\agent ask --chat                                        chat; follow-ups like "how much did it cost?"
+    .\agent ask "Who founded DeepSeek?" --passages            what Gemini would see (no Gemini call)
+
+`.\agent` is agent.cmd in the project root, a shortcut for
+`.\.venv\Scripts\python.exe -m research_agent`. This module only calls into
+the agent code (orchestrator, pipeline, Q&A); the agent never imports it.
+
+Costs: `research` ~5-12 Tavily searches and ~25-45 Gemini calls (with the
+report); `ask` 1 Gemini call per question (+1 for each follow-up rewrite).
+`ask` routes every input (D-055): a new topic is offered as research first,
+and a question the saved research can't answer is offered a small research
+(D-053). Research always asks first; --research says yes, --no-research no.
+"""
+from __future__ import annotations
+
+import argparse
+import sys
+import time
+from collections.abc import Callable
+
+from research_agent import config
+from research_agent.logging_setup import setup_logging
+
+Say = Callable[[str], None]
+
+
+def open_knowledge_base():
+    """The knowledge base (loads ChromaDB and, on first search, the embedding model)."""
+    from research_agent.knowledge.store import KnowledgeBase
+    return KnowledgeBase()
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        prog="agent", description="AI research agent: research topics, then ask questions about them.")
+    commands = parser.add_subparsers(dest="command", required=True, metavar="COMMAND")
+
+    research = commands.add_parser("research", help="research a topic on the web and write a report")
+    research.add_argument("topic", help="what to research, in quotes")
+    research.add_argument("--questions", type=int, default=config.PLAN_MAX_QUESTIONS,
+                          help=f"sub-questions (default {config.PLAN_MAX_QUESTIONS})")
+    research.add_argument("--pages", type=int, default=config.RESEARCH_PAGES_PER_QUESTION,
+                          help=f"pages read per sub-question (default {config.RESEARCH_PAGES_PER_QUESTION})")
+
+    ask = commands.add_parser("ask", help="ask a question; the answer comes from the saved research")
+    ask.add_argument("question", nargs="?", help="the question, in quotes")
+    ask.add_argument("--chat", action="store_true", help="keep asking; follow-ups are understood")
+    ask.add_argument("-k", type=int, default=config.RETRIEVAL_TOP_K, help="search results to use")
+    ask.add_argument("--topic", help="only use research on this exact topic")
+    ask.add_argument("--passages", action="store_true",
+                     help="only show the passages Gemini would get (no Gemini call)")
+    offer = ask.add_mutually_exclusive_group()
+    offer.add_argument("--research", action="store_true", help="when research is offered, say yes without asking")
+    offer.add_argument("--no-research", action="store_true", help="never offer research")
+    return parser
+
+
+def main(argv: list[str] | None = None, say: Say = print, ask_user: Callable[[str], str] = input) -> int:
+    """Run one command; returns the exit code (0 = success)."""
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace")   # the Windows console can't print every character
+    parser = build_parser()
+    args = parser.parse_args(argv)
+    if args.command == "ask" and not args.question and not args.chat:
+        parser.error("give a question in quotes, or --chat")
+    if args.command == "ask" and args.passages and not args.question:
+        parser.error("--passages needs a question")
+
+    log_file = setup_logging(args.command)
+    say(f"Log file: {log_file}\n")
+    if args.command == "research":
+        return 0 if research_command(args.topic, args.questions, args.pages, open_knowledge_base(), say) else 1
+    return ask_command(args, open_knowledge_base(), say, ask_user)
+
+
+# --- research -------------------------------------------------------------------------
+
+def research_command(topic: str, questions: int, pages: int, kb, say: Say) -> bool:
+    """Research `topic`, store it, write the report; print the summary. True on success."""
+    from research_agent.agent.orchestrator import research_and_report
+    from research_agent.agent.planner import PlanError
+    from research_agent.llm import LLMError
+
+    start = time.time()
+    try:
+        done = research_and_report(topic, questions=questions, pages=pages, progress=say, kb=kb)
+    except (PlanError, LLMError) as error:
+        say(f"Research failed: {error}")
+        return False
+    added = done.outcome.added
+    say(f"\nResearched in {time.time() - start:.0f}s: {len(done.outcome.result.sources)} sources; "
+        f"{added.notes if added else 0} notes and {added.chunks if added else 0} chunks added to the knowledge base.")
+    if done.report is not None:
+        say("\nSummary:")
+        for point in done.report.summary:
+            say(f"- {point.text}")
+        say(f"\nReport saved: {done.report_file}")
+    say("Ask questions about it: .\\agent ask \"...\"")
+    return bool(done.outcome.result.sources)
+
+
+# --- ask ------------------------------------------------------------------------------
+
+def ask_command(args: argparse.Namespace, kb, say: Say, ask_user: Callable[[str], str], llm=None) -> int:
+    """Answer one question, or chat until an empty line."""
+    from research_agent.qa.answer import build_passages, describe_passage
+    from research_agent.qa.conversation import Conversation
+
+    where = {"topic": args.topic} if args.topic else None
+    if args.passages:
+        passages = build_passages(kb.search(args.question, k=args.k, where=where),
+                                  min_similarity=config.QA_MIN_SIMILARITY)
+        if not passages:
+            say(f"No passage reaches similarity {config.QA_MIN_SIMILARITY}: the answer would be "
+                "\"I don't know\" (no Gemini call).")
+        for passage in passages:
+            say(f"{describe_passage(passage)}  similarity {passage.similarity:.2f}\n    {passage.text[:300]}\n")
+        return 0
+
+    chat = Conversation(kb=kb, llm=llm, where=where)
+    helper = Asker(args, chat, say, ask_user)
+    if not args.chat:
+        return 0 if helper.handle(args.question) else 1
+    say("Chat mode: ask a question; follow-ups can say 'it' or 'they'. Empty line or 'exit' to stop.")
+    if args.question:
+        helper.handle(args.question)
+    while True:
+        try:
+            text = ask_user("\nYou: ").strip()
+        except (EOFError, KeyboardInterrupt):
+            break
+        if text.lower() in ("", "exit", "quit"):
+            break
+        say("")
+        helper.handle(text)
+    say(f"\n{len(chat.turns)} question(s) in this chat.")
+    return 0
+
+
+class Asker:
+    """Handles one input of `ask`: route it, research or answer, offer research."""
+
+    def __init__(self, args: argparse.Namespace, chat, say: Say, ask_user: Callable[[str], str]) -> None:
+        self.args, self.chat, self.say, self.ask_user = args, chat, say, ask_user
+
+    def handle(self, text: str) -> bool:
+        """True if something was answered or researched."""
+        from research_agent.agent.orchestrator import RESEARCH, decide
+        from research_agent.qa.answer import FAILED, format_answer, should_offer_research
+
+        route = decide(text, kb=self.chat.kb)
+        offered = False
+        if route.action == RESEARCH:
+            offered = True
+            self.say(f"This looks like a new research topic: {route.reason}.")
+            if self.wants_research(full_research_cost(), "Research it and write a report?"):
+                return research_command(text, config.PLAN_MAX_QUESTIONS, config.RESEARCH_PAGES_PER_QUESTION,
+                                        self.chat.kb, self.say)
+            self.say("Answering from the saved research instead.\n")
+
+        start = time.time()
+        answer = self.chat.ask(text, rewrite=not route.bare_topic)
+        self.say(format_answer(answer))
+        if not answer.passages:
+            gemini = "no Gemini call"
+        elif answer.reason == FAILED:
+            gemini = f"{len(answer.passages)} passages found, but Gemini didn't answer"
+        else:
+            gemini = f"{len(answer.passages)} passages shown to {answer.model}"
+        self.say(f"\n({gemini}, {time.time() - start:.1f}s)")
+        if should_offer_research(answer) and not offered and self.wants_research(small_research_cost()):
+            answer = self.research_and_answer_again(answer.question)
+            self.chat.replace_last_answer(answer)
+        return answer.answered
+
+    def wants_research(self, cost: str, prompt: str = "Research it on the web now?") -> bool:
+        """Offer research (it spends quota); True if the user accepts or gave --research."""
+        if self.args.no_research:
+            return False
+        if self.args.research:
+            self.say(f"\nResearching it on the web now ({cost}).")
+            return True
+        if self.ask_user is input and not sys.stdin.isatty():   # no one to ask (run from another program)
+            self.say(f"\nTip: add --research to research it on the web ({cost}).")
+            return False
+        reply = self.ask_user(f"\n{prompt} ({cost}) [y/N] ")
+        return reply.strip().lower() in ("y", "yes")
+
+    def research_and_answer_again(self, question: str):
+        """A small research on the question, stored; then answer it again."""
+        from research_agent.agent.pipeline import research_topic
+        from research_agent.agent.planner import PlanError
+        from research_agent.llm import LLMError
+        from research_agent.qa.answer import Answer, answer_question, format_answer
+
+        try:
+            outcome = research_topic(question, questions=config.QA_RESEARCH_QUESTIONS,
+                                     pages=config.QA_RESEARCH_PAGES, progress=self.say, kb=self.chat.kb)
+        except (PlanError, LLMError) as error:
+            self.say(f"Research failed: {error}")
+            return Answer(question=question)
+        added = outcome.added
+        self.say(f"Saved {outcome.run_file.name}; added {added.notes if added else 0} notes and "
+                 f"{added.chunks if added else 0} chunks to the knowledge base.\n")
+        answer = answer_question(question, kb=self.chat.kb)   # the new research has its own topic
+        self.say(format_answer(answer))
+        return answer
+
+
+def full_research_cost() -> str:
+    return (f"{config.PLAN_MAX_QUESTIONS} sub-questions, {config.RESEARCH_PAGES_PER_QUESTION} pages each, "
+            f"then a report: about {config.PLAN_MAX_QUESTIONS}-{config.RESEARCH_MAX_SEARCHES} Tavily searches "
+            f"and 25-45 Gemini calls, 3-6 minutes")
+
+
+def small_research_cost() -> str:
+    return (f"{config.QA_RESEARCH_QUESTIONS} sub-questions, {config.QA_RESEARCH_PAGES} pages each: "
+            f"about {config.QA_RESEARCH_QUESTIONS}-{config.QA_RESEARCH_QUESTIONS * 3} Tavily searches "
+            f"and {config.QA_RESEARCH_QUESTIONS * 5}-{config.QA_RESEARCH_QUESTIONS * 10} Gemini calls, 1-3 minutes")

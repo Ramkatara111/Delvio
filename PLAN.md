@@ -1,6 +1,6 @@
 # PLAN.md — AI Research Agent
 
-> **Status:** Phases 0–4 complete. Phase 5: all five tasks built and tested offline (Q&A, "I don't know", "research it now?", chat memory, orchestrator); their Gemini parts wait for the quota reset (2026-12-18 ~13:30 IST) before they can be ticked.
+> **Status:** Phases 0–4 complete. Phase 5 built and tested offline (Gemini parts wait for the quota reset, 2026-12-18 ~13:30 IST). Phase 6 started: command line `.\agent research` / `.\agent ask` done.
 > **Last updated:** 2026-12-17
 
 ## 1. What we are building
@@ -141,7 +141,7 @@ Legend: `[ ]` not started · `[~]` in progress · `[x]` done and tested
 
 ### Phase 6 — User interface
 **6a. Command line**
-- [ ] Command-line interface: `research "topic"` and `ask "question"`
+- [x] Command-line interface: `research "topic"` and `ask "question"` — `research_agent/cli.py`, run as `.\agent research "…"` / `.\agent ask "…"` / `.\agent ask --chat` (`agent.cmd` = `python -m research_agent`, D-056). Tested: 10 offline tests; live in PowerShell: `ask` ("I don't know" with no Gemini call, `--passages`), `research` stops cleanly at planning while the quota is out. The Gemini-dependent paths are the Phase 5 ones still waiting for the quota reset
 - [ ] Show live progress (which step the agent is on)
 - [ ] List past topics and reports
 

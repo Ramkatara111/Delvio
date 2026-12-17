@@ -1875,7 +1875,31 @@ Every decision explains itself: `This looks like a new research topic: a topic t
 
 
 ### Phase 6 — Interface (CLI, FastAPI, React)
-_Not built yet._
+
+So far you ran the agent through learning scripts (`scripts.research`, `scripts.ask`, `scripts.report`…). Phase 6 gives it proper "faces": first a command line, then a web server, then a React website. All three only *call into* the agent — the agent code never knows which face is talking to it.
+
+#### Task: The command line (done 2026-12-18)
+
+**Using it** — from the project root in PowerShell:
+```powershell
+.\agent research "Tell me everything about solar power"   # research + knowledge base + report
+.\agent ask "Who founded DeepSeek?"                       # answer from the saved research
+.\agent ask --chat                                        # a chat; follow-ups like "how much did it cost?"
+.\agent ask "Who founded DeepSeek?" --passages            # what Gemini would see (no Gemini call)
+.\agent --help                                            # every command and option
+```
+- `research` runs the whole chain from Phase 5: plan → research → save → knowledge base → report, then prints the summary and where the report is.
+- `ask` routes every input with the orchestrator: a new topic is offered as research, a question is answered, and "I don't know" comes with the research offer. Research always asks first (`--research` says yes, `--no-research` never offers).
+
+**How it's built** (`research_agent/cli.py`, decision D-056):
+- **Subcommands** with Python's `argparse` — like `git commit` / `git log`: one program, several commands, each with its own options and `--help`.
+- **`python -m research_agent`** runs the package as a program: Python looks for `research_agent/__main__.py`, which just calls `cli.main()`.
+- **`agent.cmd`** is a 3-line Windows "batch file" so you can type `.\agent` instead of `.\.venv\Scripts\python.exe -m research_agent`. `%~dp0` means "the folder this file is in", so it always uses the project's own Python.
+- **Moved, not copied:** the code from `scripts/ask.py` moved into `cli.py`; `scripts/ask.py` now just calls it, so the old commands in your notes still work and nothing exists twice.
+- **Testable by design:** everything the CLI prints goes through a `say` function, and every question to you through an `ask_user` function. Tests pass fakes for both (and a fake Gemini and knowledge base), so the whole chat can be tested offline — the same "pass the tool in" idea used since Phase 1.
+
+**Checked.** 10 offline tests (commands need their text; research prints summary and report path; research failure; a question answered; a new topic offered, declined → answered, accepted → researched; `--no-research`; a chat with a follow-up; `--passages`; `main` end to end). **375 offline tests pass.** Live in PowerShell: `.\agent ask "What is the capital of Australia?"` → "I don't know" with no Gemini call; `--passages` lists the DeepSeek founder notes; `.\agent research …` stops cleanly at planning while Gemini's quota is used up.
+
 
 ### Phase 7 — Testing and evaluation
 _Not built yet._
