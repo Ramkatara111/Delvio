@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react'
-import { API_URL, getHealth, getTopics, type TopicSummary } from './api'
+import { API_URL, getHealth, getTopics, type ResearchOffer, type TopicSummary } from './api'
+import ChatPage from './components/ChatPage'
 import ReportView from './components/ReportView'
 import ResearchPage from './components/ResearchPage'
+import { useResearchJob } from './useResearchJob'
 
 /** The connection check: is the agent's server reachable, and what has been researched? */
 type Status =
@@ -38,6 +40,20 @@ export default function App() {
   // The report being read, or null for the main page. (Plain state for now: no page addresses yet.)
   const [openReport, setOpenReport] = useState<string | null>(null)
 
+  // Which page is shown. Both stay mounted (only hidden), so a running job and a chat keep their state.
+  const [tab, setTab] = useState<'research' | 'ask'>('research')
+
+  // The research job lives here, so both the research page and the chat's offer can start it.
+  // When a job ends, the saved-research list is reloaded (new research appears at once).
+  const research = useResearchJob(() => void loadStatus().then(setStatus))
+
+  /** The chat's "Research it" button: the click is the user's yes (D-061). */
+  function researchOffer(offer: ResearchOffer) {
+    setOpenReport(null)
+    setTab('research')
+    void research.start(offer.topic, offer.questions, offer.pages)
+  }
+
   function retry() {
     setStatus({ state: 'checking' })
     setAttempt((n) => n + 1)
@@ -46,8 +62,22 @@ export default function App() {
   return (
     <div className="min-h-screen bg-slate-50 text-slate-800">
       <header className="border-b border-slate-200 bg-white">
-        <div className="mx-auto flex max-w-4xl items-center justify-between px-6 py-4">
+        <div className="mx-auto flex max-w-4xl items-center justify-between gap-4 px-6 py-4">
           <h1 className="text-xl font-semibold">AI Research Agent</h1>
+          <nav className="flex gap-1 text-sm">
+            {(['research', 'ask'] as const).map((name) => (
+              <button
+                key={name}
+                onClick={() => {
+                  setTab(name)
+                  setOpenReport(null)
+                }}
+                className={`rounded-md px-3 py-1.5 ${tab === name && !openReport ? 'bg-slate-900 text-white' : 'hover:bg-slate-100'}`}
+              >
+                {name === 'research' ? 'Research' : 'Ask'}
+              </button>
+            ))}
+          </nav>
           <StatusBadge status={status} />
         </div>
       </header>
@@ -72,17 +102,14 @@ export default function App() {
           <ReportView name={openReport} onBack={() => setOpenReport(null)} />
         )}
 
-        {/* The research page stays mounted (only hidden) while a report is open, so a running job keeps its progress. */}
-        <div className={openReport ? 'hidden' : ''}>
-          {status.state === 'connected' && (
-            <ResearchPage
-              onOpenReport={setOpenReport}
-              onFinished={() => {
-                // New research appears in the list below as soon as it is saved.
-                void loadStatus().then(setStatus)
-              }}
-            />
-          )}
+        {status.state === 'connected' && (
+          <div className={openReport || tab !== 'ask' ? 'hidden' : ''}>
+            <ChatPage onResearch={researchOffer} />
+          </div>
+        )}
+
+        <div className={openReport || tab !== 'research' ? 'hidden' : ''}>
+          {status.state === 'connected' && <ResearchPage research={research} onOpenReport={setOpenReport} />}
 
           {status.state === 'connected' && (
             <section className="mt-8">

@@ -1,0 +1,90 @@
+import { useState, type FormEvent } from 'react'
+import { askQuestion, type AskReply, type ResearchOffer } from '../api'
+import ChatReply from './ChatReply'
+
+/** One question and, once it arrives, its reply (or the error asking it). */
+interface Message {
+  id: string
+  question: string
+  reply?: AskReply
+  error?: string
+}
+
+/** Ask questions about the saved research; follow-ups stay in one conversation (D-054, D-061). */
+export default function ChatPage({ onResearch }: { onResearch?: (offer: ResearchOffer) => void }) {
+  const [messages, setMessages] = useState<Message[]>([])
+  const [question, setQuestion] = useState('')
+  const [conversationId, setConversationId] = useState<string | undefined>()
+  const waiting = messages.some((message) => !message.reply && !message.error)
+
+  async function send(event: FormEvent) {
+    event.preventDefault()
+    const text = question.trim()
+    if (text.length < 2 || waiting) return
+    const id = `m${messages.length + 1}`
+    setMessages((previous) => [...previous, { id, question: text }])
+    setQuestion('')
+    try {
+      const reply = await askQuestion(text, conversationId)
+      setConversationId(reply.conversation_id) // the server's ticket for follow-ups
+      setMessages((previous) => previous.map((m) => (m.id === id ? { ...m, reply } : m)))
+    } catch (problem) {
+      const error = problem instanceof Error ? problem.message : String(problem)
+      setMessages((previous) => previous.map((m) => (m.id === id ? { ...m, error } : m)))
+    }
+  }
+
+  function newConversation() {
+    setMessages([])
+    setConversationId(undefined)
+  }
+
+  return (
+    <div className="space-y-4">
+      {messages.length === 0 && (
+        <p className="text-sm text-slate-500">
+          Ask anything about the saved research, e.g. “Who founded DeepSeek?”, then follow up (“and where is it
+          based?”). Answers use only the saved research, with a source for every sentence.
+        </p>
+      )}
+
+      {messages.map((message) => (
+        <div key={message.id} className="space-y-2">
+          <p className="ml-auto w-fit max-w-[80%] rounded-lg bg-blue-600 px-3 py-2 text-sm text-white">{message.question}</p>
+          {message.reply && <ChatReply reply={message.reply} messageId={message.id} onResearch={onResearch} />}
+          {message.error && (
+            <p className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800">{message.error}</p>
+          )}
+          {!message.reply && !message.error && (
+            <p className="text-sm text-slate-500">
+              Searching the saved research and answering… (the first question after starting the server can take up to a minute while the search model loads)
+            </p>
+          )}
+        </div>
+      ))}
+
+      <form onSubmit={send} className="flex gap-2">
+        <input
+          value={question}
+          onChange={(event) => setQuestion(event.target.value)}
+          placeholder={messages.length ? 'Ask a follow-up…' : 'Ask a question…'}
+          maxLength={500}
+          aria-label="Your question"
+          className="flex-1 rounded-md border border-slate-300 px-3 py-2 focus:border-blue-500 focus:outline-none"
+        />
+        <button
+          type="submit"
+          disabled={waiting || question.trim().length < 2}
+          className="rounded-md bg-blue-600 px-4 py-2 font-medium text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:bg-slate-300"
+        >
+          Ask
+        </button>
+        {messages.length > 0 && (
+          <button type="button" onClick={newConversation} className="rounded-md border border-slate-300 px-3 py-2 text-sm hover:bg-slate-50">
+            New conversation
+          </button>
+        )}
+      </form>
+    </div>
+  )
+}

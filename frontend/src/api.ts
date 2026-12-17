@@ -120,3 +120,55 @@ export interface Report {
 }
 
 export const getReport = (name: string) => request<Report>(`/api/reports/${encodeURIComponent(name)}`)
+
+// --- Questions (POST /api/ask, D-061) -------------------------------------------------------
+
+/** One sentence of an answer, with the numbers of its sources (qa/answer.py AnswerSentence). */
+export interface AnswerSentence {
+  text: string
+  source_ids: number[]
+  unverified: string[] // numbers not found in its sources: shown as "check"
+}
+
+export interface AnswerSource {
+  id: number
+  url: string
+  title: string
+  reliability: string
+  source_type: string
+  other_urls: string[]
+}
+
+/** Research the server suggests; it is only started when the user clicks (D-061). */
+export interface ResearchOffer {
+  kind: 'new_topic' | 'missing_answer'
+  topic: string
+  reason: string
+  questions: number
+  pages: number
+}
+
+/** Why there is no answer ("" when answered). */
+export type NoAnswerReason = '' | 'nothing_relevant' | 'not_in_passages' | 'failed'
+
+/** The reply to a question (qa/answer.py Answer + api/chat.py). */
+export interface AskReply {
+  question: string // standalone (a follow-up rewritten)
+  asked: string // what was typed
+  sentences: AnswerSentence[]
+  sources: AnswerSource[]
+  passages: { id: number; type: string; similarity: number }[]
+  missing: string
+  problems: string[]
+  best_similarity: number
+  reason: NoAnswerReason
+  answered: boolean
+  conversation_id: string
+  turn: number
+  route: { action: 'research' | 'answer'; reason: string }
+  offer: ResearchOffer | null
+}
+
+/** Ask a question; pass the conversation_id of the last reply for follow-ups. */
+export const askQuestion = (question: string, conversationId?: string) =>
+  request<AskReply>('/api/ask', { question, conversation_id: conversationId ?? null })

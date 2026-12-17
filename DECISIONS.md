@@ -644,6 +644,18 @@ Records important choices: what was decided, what else was considered, and why. 
 - **Reasons:** The same rule as `safe_file()` on the server: anything that came from outside is cleaned before use. Tested with a planted `<script>`, `onerror` and `javascript:` link.
 - **Consequences:** Two small libraries more; reports look the same as in VS Code.
 
+## D-069: The chat page, and research offered from the chat
+- **Date:** 2026-12-18
+- **Status:** Decided
+- **Context:** Phase 6c: ask follow-up questions in the browser (`POST /api/ask`, D-061), including the "research it?" offer, which in the browser can only be a button.
+- **Decision:**
+  - Two tabs, **Research** and **Ask**, in the header. Both pages stay mounted and are only hidden, so a chat and a running job keep their state when switching. Still no router (D-068).
+  - `ChatPage` keeps the messages and the server's `conversation_id` (sent with every next question, so follow-ups are rewritten with context); "New conversation" forgets it.
+  - `ChatReply` shows one reply: sentences with `[n]` links to that message's own source list (ids `m3-source-2`, so several answers on one page never clash), "check" marks, and the same "I don't know" / "Could not answer right now" wording as the command line (`src/chat.ts`, unit-tested).
+  - The server's research offer becomes a **Research "topic"** button showing its size and "uses free quota". The click is the yes the CLI asks for. The research job (`useResearchJob`) moved from `ResearchPage` up into `App`, so the chat can start it; the app then switches to the Research tab to show the progress.
+- **Reasons:** Research must never start without the user's yes (golden rule); a visible button with the cost is that yes. Keeping state in `App` is the standard React way to share it between pages ("lifting state up").
+- **Consequences:** Chats are lost on a page reload (the server forgets them on restart anyway, D-061).
+
 ---
 
 ## Open questions (need the user's approval — NOT decided)

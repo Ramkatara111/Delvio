@@ -1,17 +1,15 @@
-import type { Job } from '../api'
-import { useResearchJob } from '../useResearchJob'
+import type { ResearchJobState } from '../useResearchJob'
 import ResearchForm from './ResearchForm'
 import ResearchProgress from './ResearchProgress'
 import ResearchResult from './ResearchResult'
 
-/** Enter a topic, start research, and watch it live. */
 interface Props {
-  onFinished?: (job: Job) => void
+  research: ResearchJobState // owned by App, so the chat page can start research too
   onOpenReport?: (name: string) => void
 }
 
-export default function ResearchPage({ onFinished, onOpenReport }: Props) {
-  const research = useResearchJob(onFinished)
+/** Enter a topic, start research, and watch it live. */
+export default function ResearchPage({ research, onOpenReport }: Props) {
   const { job } = research
   const busy = research.starting || job?.status === 'queued' || job?.status === 'running'
   const ended = job?.status === 'done' || job?.status === 'failed'

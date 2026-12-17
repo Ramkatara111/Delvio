@@ -2234,6 +2234,31 @@ on screen: available through an __annotate__ attribute.
 
 **Checked:** 3 Python tests and 1 frontend test that renders the real Python 3.14 sentence, escaped by the Python code, and finds `__annotate__` exactly, with no bold. Reports already saved change only when they're written again; `.\agent show 3 --write` will do that after the Gemini quota resets.
 
+#### Task: The chat page (done 2026-12-18)
+
+**What you see:** the header now has two tabs, **Research** and **Ask**. On **Ask** you type a question about the saved research and get:
+- an answer whose sentences end in clickable **[1] [2]**, which highlight that answer's own source list underneath (title opens the page, website, type and reliability), plus a yellow **check: 2024** mark on any number the code couldn't find in its sources;
+- or **"I don't know from the saved research"** with the reason, or **"Could not answer right now"** when Gemini is unavailable: the same wording as the command line, because "the research doesn't say" and "the AI is down" mean different things;
+- for a follow-up like "and where is it based?", a small **"Understood as: Where is DeepSeek based?"** line, so you can see how it was read;
+- when the agent suggests research, a **Research "…"** button with its size and "uses free quota".
+
+**How follow-ups work in the browser.** The server's first reply carries a `conversation_id`, like a coat-check ticket. The page keeps it and sends it with every next question, so the server's conversation memory (Phase 5) can rewrite follow-ups. **New conversation** throws the ticket away.
+
+**Research from the chat ("lifting state up").** The research job used to live inside the research page. But now the chat's button must start it too, so the job state moved up into `App`, the common parent of both pages. That's the standard React answer when two components need the same data. A click on the offer then switches to the Research tab and starts the job, and you watch its progress there. **The click is your yes**: research still never starts on its own.
+
+**Both tabs stay on the page and are only hidden,** so switching tabs never loses a chat or a running job.
+
+**Checked:**
+- 5 new frontend tests, 15 in total: the three kinds of reply, the follow-up line, citation links and their targets, and the offer button.
+- In the browser, on the real server:
+  - "What is the capital of Australia?" gave "I don't know… similarity 0.19" and a research offer. This first question took about 40 s because the server was loading the search model, so the waiting message now says "up to a minute".
+  - "Who founded DeepSeek?" gave "Could not answer right now", because the Gemini quota is used up.
+  - The follow-up "and where is it based?" stayed in the same conversation.
+  - Clicking the offer switched to Research and started the job. It stopped at planning, before any web search.
+  - Switching back to Ask, the chat was still there.
+
+A real answer with citations waits for the quota reset.
+
 
 ### Phase 7 — Testing and evaluation
 _Not built yet._
