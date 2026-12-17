@@ -168,3 +168,13 @@ Copy this template, give it the next number, and fill it in:
 - **Verification:** Re-ran the same run twice: no invented explanation (the contradiction was shown without a reason). A test checks the rule is in the prompt. This is a prompt rule, so it lowers the risk but cannot guarantee it.
 - **Lesson:** Every free-text field an LLM fills is a place it can make things up. Ask only for what can be checked, or label what can't.
 - **Status:** Improved (cannot be fully guaranteed)
+
+## C-015: "More precise" was flagged as a contradiction
+- **Date:** 2026-12-17
+- **Phase / task:** Phase 3 — Markdown report (first full report on the DeepSeek run)
+- **Symptom:** The report showed two "Sources disagree" boxes that are not disagreements: "DeepSeek was spun off on July 17, 2023" vs "founded in July 2023", and High-Flyer "co-founded in 2015" vs "in June 2015".
+- **Cause:** The prompt said "extra detail in one source" is not a contradiction, but the LLM did not apply that to dates: a more precise date looked like a different one.
+- **Solution:** Added an explicit rule with examples: one version just being more precise ("2015" vs "June 2015", "July 2023" vs "July 17, 2023", "China" vs "Hangzhou, China") is not a contradiction — both can be true.
+- **Verification:** Re-ran the same section twice: no contradictions flagged (6 and 7 key points). A test checks the rule is in the prompt. Like C-014, this is a prompt rule: it lowers the risk, it doesn't guarantee it.
+- **Lesson:** General rules ("extra detail") are applied unevenly by an LLM; concrete examples of the exact mistake work better. Reading the real output is how we found it.
+- **Status:** Improved

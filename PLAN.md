@@ -1,6 +1,6 @@
 # PLAN.md — AI Research Agent
 
-> **Status:** Phases 0, 1 and 2 complete. Phase 3 in progress (combining notes into cited key points and flagging contradictions done).
+> **Status:** Phases 0, 1 and 2 complete. Phase 3 in progress (key points, contradictions and the Markdown report done; next: clickable citations and saving to reports/).
 > **Last updated:** 2026-12-17
 
 ## 1. What we are building
@@ -108,9 +108,9 @@ Legend: `[ ]` not started · `[~]` in progress · `[x]` done and tested
 
 ### Phase 3 — Analysis and report generation
 - [x] Combine notes per sub-question — `synthesize_run()`: the LLM merges each question's notes into ≤10 key points citing source numbers; the code removes invalid citations, drops points with no valid source and flags points backed only by low-reliability sources (D-035)
-- [ ] When writing the report, retry a section whose synthesis failed (Gemini busy on both passes lost 1 of 5 sections in the first live test; a retry a minute later worked)
+- [x] When writing the report, retry a section whose synthesis failed — and the summary — once after 30 s (live: rescued a busy section)
 - [x] Detect contradictions between sources and flag them — found in the same LLM call as the key points; code checks each version has its own valid source and that at least two sources disagree (D-036). Live: Nvidia's one-day drop ("70%" in a low blog vs 16.5–17% in news), fasting heart risk (91% vs 135%). Limits: detection varies between runs; contradictions across *different* sub-questions are not checked (the R1-vs-V3 "$5.6M" mix-up from the first run is not caught); explanations are not checked by code (C-014)
-- [ ] Generate a structured Markdown report: summary, sections, key facts, open questions, sources
+- [x] Generate a structured Markdown report: summary, sections, key facts, open questions, sources — `write_report()` + `render_markdown()`: a cited summary and open questions from one extra LLM call over the key points (citations checked by code), one section per sub-question with uncertain points and "Sources disagree" boxes, only cited sources listed and renumbered 1, 2, 3… (D-037)
 - [ ] Inline citations like `[1]` linking to the source list
 - [ ] Save reports to `reports/`
 - [ ] Check: every claim in the report has a source

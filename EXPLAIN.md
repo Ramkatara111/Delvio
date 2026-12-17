@@ -4,7 +4,7 @@ This file explains the whole project in simple language: what we are building, t
 
 It is updated after every completed task. Sections for phases that are not built yet say so; nothing here describes code that does not exist.
 
-> **Current status (2026-12-17):** Phases 0, 1 and 2 complete. Phase 3 in progress: notes are combined into cited key points, and contradictions between sources are flagged. Next: writing the Markdown report.
+> **Current status (2026-12-17):** Phases 0, 1 and 2 complete. Phase 3 in progress: the agent writes a Markdown report (summary, sections with key points and contradictions, open questions, renumbered sources) from a saved run. Next: clickable citations and saving reports to `reports/`.
 
 ---
 
@@ -1235,6 +1235,58 @@ The code checks it like the key points (`check_contradiction`): each version mus
 3. **The R1-vs-V3 "$5.6M" mix-up is not caught.** In the DeepSeek run, one note says *V3* cost ~$5.6M and another says *R1* cost ~$5.58M; others are in a different sub-question. From the notes alone these look like two different models, and spotting the mix-up needs knowing that R1 was built on V3 (with its own, much smaller extra cost). Contradictions are also only searched *within* one sub-question. A run-wide check could be added later (D-036, option C).
 
 **Tests.** 6 new tests: a real contradiction is kept with each version's sources and the weak version marked; no contradictions is normal; a version with no valid source drops the contradiction; one source can't contradict itself; one version isn't enough; the prompt contains the "not a contradiction" and "never guess" rules. **191 offline tests pass.**
+
+#### Task: Generate the Markdown report (done 2026-12-17)
+
+**What you get.** One Markdown document per research run (Markdown is plain text with simple marks: `#` for headings, `-` for bullet points, `>` for a quote box; most editors and GitHub show it nicely formatted):
+```
+# Tell me everything about DeepSeek
+*Research report · researched 2026-12-17 · 26 sources · written by an AI research agent ... check important facts*
+
+## Summary
+DeepSeek is a Chinese artificial intelligence company based in Hangzhou, founded in July 2023 by
+Liang Wenfeng and spun off from the quantitative trading firm High-Flyer. [1][2][3] ...
+
+## 1. What is DeepSeek and who are the key founders and figures behind it?
+- DeepSeek is a Chinese artificial intelligence company ... founded in July 2023 by Liang Wenfeng. [1][2][3]
+...
+## 4. What has been the economic and market impact ...
+- According to some sources, Microsoft scaled back ... [20] *(uncertain: only low-reliability sources)*
+
+## 5. What controversies ...
+> ⚠️ **Sources disagree: Server storage locations for user data**
+> - DeepSeek stores all user data on servers in China. [22]
+> - A technical review found that DeepSeek ... stores them on servers in China and Russia. [24]
+
+## Open questions
+- Do DeepSeek's data transfers involve servers located in Russia alongside China?
+
+## Sources
+1. DeepSeek (2023): Founder Liang Wenfeng — <https://corpdigest.com/...> (blog, reliability medium, published 2026-12-15, read 2026-12-17)
+```
+
+**How it is built (D-037)** — `research_agent/report/writer.py`:
+1. **Sections:** each sub-question's notes become key points and contradictions (the two previous tasks; 1 Gemini call each). If a call failed (usually Gemini busy, C-013), it waits 30 s and **retries that section once**.
+2. **Summary and open questions:** one more Gemini call reads **only the checked key points** (not the raw notes) and returns summary sentences, each with source numbers, plus questions the research couldn't answer well. The code checks the summary's citations exactly like the key points, and a summary sentence may only cite sources that some key point cites. So **every sentence in the report has passed a code check**. This call is also retried once.
+3. **`render_markdown()`** puts it together. Two details:
+   - **Renumbering.** The run numbers *every* source it read (27 in the DeepSeek run); some are never cited. Listing them all would give gaps like [1][2][5]. So the report lists **only cited sources, renumbered 1, 2, 3… in the order they first appear** (`report_numbering()`, a small dictionary "run number → report number").
+   - **Honesty markers:** a disclaimer line under the title, *uncertain* points marked, contradictions in "⚠️ Sources disagree" boxes, a sentence when a section has no sources or couldn't be written, and each source's type, reliability and dates. Long titles are cut at 100 characters.
+
+Why not one big "write the report" call? Because its citations would be free text that code can't check — exactly the risk D-035 avoids. Here the LLM writes small, structured pieces and code assembles them.
+
+Try it (≈6 Gemini calls for a 5-question run, no searches):
+```powershell
+.\.venv\Scripts\python.exe -m scripts.report data\runs\20261217-180909_tell-me-everything-about-deepseek.json > report.md
+```
+Progress lines go to the screen; only the report goes into `report.md`. (Saving to `reports/` automatically is the next task.)
+
+**Live check (DeepSeek run).** A 109-line report: 5 sections, 39 key points, 26 cited sources.
+- **The retry worked:** section 4 failed (Gemini busy), was retried after 30 s and succeeded. In an earlier attempt the *summary* failed instead; it had no retry then, so I added the same retry for it.
+- **A real problem found by reading the report (C-015):** section 1 showed two "Sources disagree" boxes that aren't disagreements: "spun off on July 17, 2023" vs "founded in July 2023", and "2015" vs "June 2015". One version is just *more precise*. I added that rule with these exact examples to the prompt; two re-runs of that section flagged nothing. Lesson: concrete examples of the mistake work better than a general rule.
+- Weak points are marked (e.g. Microsoft scaling back data centres, from one low-rated source), and the open questions point at exactly those weak claims.
+- Still visible: publication dates from pages are unreliable (Wikipedia shows "2024-11-26"), and one source's URL from the search results is odd (`https://git@github.com/...`). Both come from earlier steps; the report shows them as found.
+
+**Tests.** 14 new offline tests: one call per question with notes plus one for the summary; summary citations checked; a failed section and a failed summary are retried once after the wait (and the report says so if they fail twice); the overview prompt marks uncertain points and contradictions; all parts appear in order; sources renumbered in order of first citation, uncited ones left out; weak points and contradictions marked; the source line format; long titles shortened. **205 offline tests pass.**
 
 ### Phase 4 — Knowledge base (storing for RAG)
 _Not built yet._

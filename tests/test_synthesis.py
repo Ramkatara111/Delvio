@@ -235,5 +235,6 @@ def test_contradiction_needs_two_versions() -> None:
 def test_prompt_rules_say_what_is_not_a_contradiction() -> None:
     assert "rounding or approximation" in SYNTHESIS_SYSTEM_INSTRUCTION
     assert "changed over time" in SYNTHESIS_SYSTEM_INSTRUCTION
+    assert '"2015" vs "June 2015"' in SYNTHESIS_SYSTEM_INSTRUCTION
     assert "Never\ninvent one" in SYNTHESIS_SYSTEM_INSTRUCTION
     assert 'MUST be "" - never guess one' in SYNTHESIS_SYSTEM_INSTRUCTION

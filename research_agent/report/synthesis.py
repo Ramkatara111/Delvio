@@ -123,6 +123,8 @@ quote or closely paraphrase that note. If no note states a reason, the
 explanation MUST be "" - never guess one (C-014).
 These are NOT contradictions:
 - rounding or approximation ($5.58M vs "about $5.6M");
+- one version just being more precise: "2015" vs "June 2015", "July 2023"
+  vs "July 17, 2023", "China" vs "Hangzhou, China" - both can be true;
 - different aspects of a topic, or extra detail in one source;
 - values that changed over time when the sources give different dates;
 - one source being more cautious than another.

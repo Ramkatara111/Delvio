@@ -346,6 +346,15 @@ Records important choices: what was decided, what else was considered, and why. 
 - **Reasons:** The LLM already reads every note of the question in that call, so B costs no extra Gemini calls (free-tier limits). D can't tell which numbers are about the same thing. C would also catch contradictions across sub-questions, but needs another large call; we can add it later if needed.
 - **Consequences:** Contradictions are only found *within* one sub-question. Detection is an LLM judgement and varied between two runs on the same data (one found 0, the other 1). Explanations are not checked by code (C-014).
 
+## D-037: How the report is built
+- **Date:** 2026-12-17
+- **Status:** Decided
+- **Context:** Phase 3. Turn the key points and contradictions (D-035, D-036) into a readable Markdown report.
+- **Options considered:** (A) one big LLM call that writes the whole report from all notes; (B) code assembles the report from the checked key points, and one extra LLM call writes only the summary and open questions; for the source list, (i) keep the run's numbers, (ii) list only cited sources, renumbered in order of first citation.
+- **Decision:** B and (ii). `write_report()` = synthesis per sub-question (a failed section is retried once after `REPORT_RETRY_WAIT_SECONDS = 30`) + one overview call (`_LLMOverview`: summary sentences with source ids + open questions; also retried once). Summary sentences are checked like key points and may only cite sources that key points cite. `render_markdown()` builds: title and disclaimer line, Summary, one numbered section per sub-question (uncertain points marked, "⚠️ Sources disagree" quote boxes), Open questions, Sources (title shortened to 100 characters, URL, type, reliability, PDF, published and read dates).
+- **Reasons:** A would mean a very long prompt and a long free-text answer whose citations are hard to check — exactly what D-035 avoids. With B, every sentence in the report has passed a code check. Renumbering avoids gaps like [1][2][5] (the run has sources nobody cites) and makes the list read naturally.
+- **Consequences:** About one Gemini call per sub-question + 1 (≈6 for a 5-question run), no searches. The report's [n] numbers differ from the run file's numbers (the mapping is `report_numbering()`). The summary is the only part written across sections, so it is the most "creative" part; it is still limited to cited key points.
+
 ---
 
 ## Open questions (need the user's approval — NOT decided)

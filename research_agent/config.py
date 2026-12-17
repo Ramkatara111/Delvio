@@ -96,6 +96,11 @@ REFLECTION_TEMPERATURE: float = 0.2
 # Phase 3: merging each sub-question's notes into cited key points (D-035).
 SYNTHESIS_MAX_POINTS: int = 10       # key points per sub-question
 SYNTHESIS_TEMPERATURE: float = 0.2   # mostly faithful, a little freedom to rephrase
+# The report (D-037): summary + open questions in one call over the key points.
+REPORT_SUMMARY_SENTENCES: int = 5     # at most this many summary sentences
+REPORT_MAX_OPEN_QUESTIONS: int = 5
+REPORT_TEMPERATURE: float = 0.3
+REPORT_RETRY_WAIT_SECONDS: float = 30.0   # wait before retrying a section Gemini failed
 
 # Hard limits for a whole run, so the agent can never use up the free quota.
 RESEARCH_MAX_SEARCHES: int = 12      # Tavily credits per run

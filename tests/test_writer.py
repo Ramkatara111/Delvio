@@ -1,0 +1,165 @@
+"""Tests for research_agent.report.writer (the Markdown report).
+
+Reuses the small research run and fake LLM from test_synthesis.py:
+question 1 uses sources a=1 (high), b=2 (low), c=3 (medium); question 2
+uses a=1 and d=4 (low); question 3 found nothing.
+"""
+from research_agent.agent.researcher import Source
+from research_agent.llm import LLMError
+from research_agent.report.synthesis import KeyPoint, QuestionSynthesis
+from research_agent.report.writer import (
+    OVERVIEW_SYSTEM_INSTRUCTION,
+    Report,
+    build_overview_prompt,
+    render_markdown,
+    report_numbering,
+    shorten,
+    source_line,
+    write_report,
+)
+from tests.test_synthesis import FakeLLM, contradiction, make_run, points
+
+
+def overview(*sentences: tuple[str, list[int]], open_questions: list[str] | None = None) -> dict:
+    return {"summary": [{"text": t, "source_ids": ids} for t, ids in sentences],
+            "open_questions": open_questions or []}
+
+
+Q1 = points(("DeepSeek was founded in 2023 by Liang Wenfeng.", [1, 2]),
+            ("It is funded by the hedge fund High-Flyer.", [3]))
+Q2 = points(("R1 was released in January 2025.", [1]),
+            ("According to some sources, R1 cost $5.6M to train.", [4]),
+            contradictions=[contradiction("R1 training cost", ("$5.6M", [4]), ("$294K", [1]))])
+
+
+def build(*replies: object) -> tuple:
+    llm, sleeps, messages = FakeLLM(*replies), [], []
+    report = write_report(make_run(), llm=llm, progress=messages.append,
+                          retry_wait=30, sleep=sleeps.append)
+    return report, llm, sleeps, messages
+
+
+# --- Building the report -----------------------------------------------------------------
+
+def test_one_call_per_question_with_notes_plus_one_for_the_summary() -> None:
+    report, llm, sleeps, messages = build(
+        Q1, Q2, overview(("DeepSeek is a Chinese AI lab founded in 2023.", [1, 2]),
+                         open_questions=["Who else founded it?", "  "]))
+    assert len(llm.calls) == 3                      # q1, q2, summary (q3 has no notes)
+    assert llm.calls[2]["system"] == OVERVIEW_SYSTEM_INSTRUCTION
+    assert [p.text for p in report.summary] == ["DeepSeek is a Chinese AI lab founded in 2023."]
+    assert report.open_questions == ["Who else founded it?"]
+    assert sleeps == []                             # nothing failed, nothing to retry
+    assert messages[-1] == "writing the summary"
+
+
+def test_summary_may_only_cite_sources_used_by_key_points() -> None:
+    # Source 2 is cited by a key point; 99 does not exist. A sentence with no valid source is dropped.
+    report, *_ = build(Q1, Q2, overview(("Founded in 2023.", [2, 99]), ("Made up.", [99])))
+    assert [(p.text, p.source_ids) for p in report.summary] == [("Founded in 2023.", [2])]
+    assert any("dropped point" in p for p in report.problems)
+
+
+def test_failed_section_is_retried_once_after_a_wait() -> None:
+    report, llm, sleeps, messages = build(LLMError("busy"), Q2, Q1, overview(("Founded 2023.", [1])))
+    assert sleeps == [30]
+    assert [p.text for p in report.sections[0].key_points][0].startswith("DeepSeek was founded")
+    assert report.sections[0].problems == []
+    assert "1 section(s) failed; retrying in 30 s" in messages
+
+
+def test_section_failing_twice_says_so_in_the_report() -> None:
+    report, *_ = build(LLMError("busy"), Q2, LLMError("still busy"), overview(("R1 in 2025.", [1])))
+    markdown = render_markdown(report)
+    assert "*This section could not be written: the AI model was unavailable.*" in markdown
+
+
+def test_failed_summary_is_retried_once_after_a_wait() -> None:
+    report, llm, sleeps, messages = build(Q1, Q2, LLMError("busy"), overview(("Founded 2023.", [1])))
+    assert sleeps == [30]
+    assert [p.text for p in report.summary] == ["Founded 2023."]
+    assert report.problems == []
+    assert "summary failed; retrying in 30 s" in messages
+
+
+def test_failed_summary_still_gives_a_report() -> None:
+    report, *_ = build(Q1, Q2, LLMError("busy"), LLMError("still busy"))
+    assert report.summary == []
+    assert "summary failed: still busy" in report.problems
+    assert "*No summary could be written for this report.*" in render_markdown(report)
+
+
+def test_overview_prompt_marks_uncertain_points_and_contradictions() -> None:
+    report, *_ = build(Q1, Q2, overview(("x", [1])))
+    prompt = build_overview_prompt(report.topic, report.sections, 5, 5)
+    assert "- DeepSeek was founded in 2023 by Liang Wenfeng. [1][2]" in prompt
+    assert "R1 cost $5.6M to train. (uncertain: only low-reliability sources) [4]" in prompt
+    assert "Sources disagree on R1 training cost: $5.6M [4] vs $294K [1]" in prompt
+    assert "Question 3: Nothing found?\n  (no key points found)" in prompt
+
+
+# --- Markdown ---------------------------------------------------------------------------
+
+def test_markdown_has_all_parts_in_order() -> None:
+    report, *_ = build(Q1, Q2, overview(("DeepSeek is funded by High-Flyer.", [3]),
+                                        open_questions=["What did R1 really cost?"]))
+    md = render_markdown(report)
+    parts = ["# DeepSeek", "## Summary", "## 1. Who founded DeepSeek?",
+             "## 2. What models did it release?", "## 3. Nothing found?",
+             "## Open questions", "## Sources"]
+    positions = [md.index(part) for part in parts]
+    assert positions == sorted(positions)
+    assert "*The research found no usable sources for this question.*" in md
+
+
+def test_sources_are_renumbered_in_order_of_first_citation() -> None:
+    report, *_ = build(Q1, Q2, overview(("DeepSeek is funded by High-Flyer.", [3])))
+    # first cited: 3 (summary), then 1, 2 (q1), then 4 (q2)
+    assert report_numbering(report) == {3: 1, 1: 2, 2: 3, 4: 4}
+    md = render_markdown(report)
+    assert "DeepSeek is funded by High-Flyer. [1]" in md
+    assert "- DeepSeek was founded in 2023 by Liang Wenfeng. [2][3]" in md
+    sources = md[md.index("## Sources"):]
+    assert sources.splitlines()[2].startswith("1. Title c.com — <https://c.com>")
+    assert "4. Title d.com — <https://d.com>" in sources
+
+
+def test_uncited_sources_are_not_listed() -> None:
+    q1 = points(("Founded in 2023.", [1]))           # sources 2 and 3 are never cited
+    report, *_ = build(q1, points(("R1 in 2025.", [1])), overview(("Founded 2023.", [1])))
+    md = render_markdown(report)
+    assert "<https://b.com>" not in md and "<https://c.com>" not in md
+    assert "1 sources" in md
+
+
+def test_weak_points_and_contradictions_are_marked() -> None:
+    report, *_ = build(Q1, Q2, overview(("x", [1])))
+    md = render_markdown(report)
+    assert "R1 cost $5.6M to train. [4] *(uncertain: only low-reliability sources)*" in md
+    assert "> ⚠️ **Sources disagree: R1 training cost**" in md
+    assert "> - $5.6M [4] *(uncertain: only low-reliability sources)*" in md
+    assert "> - $294K [1]" in md                     # the summary cites run source 1 first
+
+
+def test_source_line_shows_type_reliability_and_dates() -> None:
+    source = Source(id=7, url="https://arxiv.org/pdf/1.pdf", title="  The  R1 paper ", kind="pdf",
+                    published_date="2025-01-22", fetched_at="2026-12-17T10:00:00+00:00",
+                    questions=[1], notes_count=3, source_type="academic", reliability="high")
+    assert source_line(source) == ("The R1 paper — <https://arxiv.org/pdf/1.pdf> "
+                                   "(academic, reliability high, PDF, published 2025-01-22, read 2026-12-17)")
+
+
+def test_render_works_on_a_hand_made_report() -> None:
+    report = Report(topic="T", researched_at="2026-12-17T10:00:00+00:00",
+                    summary=[KeyPoint("S.", [5])],
+                    sections=[QuestionSynthesis(question="Q?", key_points=[KeyPoint("P.", [5])])],
+                    open_questions=[], sources=[Source(5, "https://x.com", "X", "html", None, "", [1], 1)])
+    md = render_markdown(report)
+    assert "researched 2026-12-17 · 1 sources" in md
+    assert "## Open questions" not in md               # left out when empty
+    assert md.endswith("1. X — <https://x.com> (unknown, reliability unknown)\n")
+
+
+def test_long_titles_are_shortened_at_a_word() -> None:
+    assert shorten("short title", 100) == "short title"
+    assert shorten("GitHub - deepseek tracker: news, releases and rumours", 30) == "GitHub - deepseek tracker..."
