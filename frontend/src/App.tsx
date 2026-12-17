@@ -39,6 +39,24 @@ export default function App() {
     }
   }, [attempt])
 
+  // After the first connection, a quiet check every 15 s: if the server stops, the page keeps
+  // everything it shows (chat, progress) and only warns, instead of switching to "Not connected".
+  const [serverUp, setServerUp] = useState(true)
+  const connected = status.state === 'connected'
+  useEffect(() => {
+    if (!connected) return
+    const timer = setInterval(() => {
+      getHealth().then(
+        () => setServerUp((wasUp) => {
+          if (!wasUp) void loadStatus().then(setStatus) // back again: refresh the saved research
+          return true
+        }),
+        () => setServerUp(false),
+      )
+    }, HEARTBEAT_SECONDS * 1000)
+    return () => clearInterval(timer)
+  }, [connected])
+
   // What is open on top of the tabs: a saved research (from the sidebar) and/or a report.
   // A report shows over its topic, so Back from the report returns to the topic. (Plain state, no router: D-070.)
   const [openTopic, setOpenTopic] = useState<string | null>(null)
@@ -85,7 +103,7 @@ export default function App() {
               </button>
             ))}
           </nav>
-          <StatusBadge status={status} />
+          <StatusBadge state={status.state === 'connected' && !serverUp ? 'offline' : status.state} />
         </div>
       </header>
 
@@ -103,6 +121,20 @@ export default function App() {
               Try again
             </button>
           </div>
+        )}
+
+        {status.state === 'connected' && !serverUp && (
+          <p className="mb-4 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800">
+            The agent's server stopped answering. Start it again with <code>.\agent serve</code>: this page keeps what it
+            shows and reconnects by itself.
+          </p>
+        )}
+
+        {status.state === 'connected' && status.topics.length === 0 && (
+          <p className="mb-4 rounded-md border border-blue-200 bg-blue-50 px-3 py-2 text-sm text-blue-900">
+            Nothing has been researched yet. Enter a topic on the Research tab: questions on the Ask tab are answered
+            from what research saved.
+          </p>
         )}
 
         {status.state === 'connected' && (
@@ -124,7 +156,7 @@ export default function App() {
 
               {/* The tabs stay mounted (only hidden), so a chat and a running job keep their state. */}
               <div className={showingTab && tab === 'ask' ? '' : 'hidden'}>
-                <ChatPage onResearch={researchOffer} />
+                <ChatPage onResearch={researchOffer} hasResearch={status.topics.length > 0} />
               </div>
               <div className={showingTab && tab === 'research' ? '' : 'hidden'}>
                 <ResearchPage research={research} onOpenReport={setOpenReport} />
@@ -137,15 +169,17 @@ export default function App() {
   )
 }
 
-function StatusBadge({ status }: { status: Status }) {
+const HEARTBEAT_SECONDS = 15
+
+function StatusBadge({ state }: { state: Status['state'] }) {
   const look = {
     checking: 'bg-slate-100 text-slate-600',
     connected: 'bg-green-100 text-green-800',
     offline: 'bg-red-100 text-red-800',
-  }[status.state]
+  }[state]
   return (
     <span className={`rounded-full px-3 py-1 text-xs font-medium ${look}`} title={API_URL}>
-      {status.state === 'connected' ? 'server connected' : status.state === 'offline' ? 'server offline' : 'checking…'}
+      {state === 'connected' ? 'server connected' : state === 'offline' ? 'server offline' : 'checking…'}
     </span>
   )
 }

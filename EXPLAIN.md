@@ -2276,6 +2276,30 @@ Open a report from there, and **← Back to the research** returns to the topic.
 
 **Checked:** 4 new frontend tests (19 in total): newest-first report labels, the sidebar list, the open topic marked, the empty state. In the browser, on the real server: sidebar → Python 3.14 → Latest report → Back to the research → DeepSeek (no report: shows the command), at laptop and phone sizes.
 
+#### Task: Loading, error and empty states (done 2026-12-18)
+
+A good app tells you what's going on when things go wrong. This task went through the awkward moments one by one (decision D-071):
+
+| Situation | Before | Now |
+|---|---|---|
+| You reload the page during research | the page forgot it; the research went on unseen | *"A research started earlier is still running: following it again."* with its whole history |
+| You start research while another runs | *"409: research on 'Wind…' is still running"* | *"Only one research can run at a time. Research on 'Wind…' is still running."*, and the running one is shown |
+| The server stops mid-research | the progress just froze | *"The connection to the agent's server broke off. Trying again…"*, and a red line *"The agent's server stopped answering. Start it again with .\agent serve"*. Your chat and progress stay on the page |
+| The server is restarted | (froze forever) | *"The research stopped: Lost contact with this research: the server was probably stopped or restarted…"*. The warning disappears and the saved-research list reloads |
+| Nothing researched yet | an empty list | a hint on both tabs: research a topic first |
+| A server error | "422: Unprocessable Entity" | e.g. *"topic: String should have at least 3 characters"* |
+
+**How the pieces work:**
+- **Finding a running job again.** When the page opens, the research hook asks the server, *"what jobs do you have?"* (`GET /api/research`). If one is still running, it opens the live stream from event 0, so you see everything that already happened.
+- **Two kinds of broken connection.** The browser's `EventSource` reports an error in two states:
+  - *CONNECTING*: it's retrying by itself, so we show "Trying again…".
+  - *CLOSED*: it gave up, for example because the restarted server answered 404 ("no such job"), so we mark the research as stopped.
+- **A heartbeat.** Every 15 seconds the page quietly asks `/api/health`. That's a tiny local request and uses no quota. If it fails, a warning appears, but nothing on the page is thrown away. That's why it's separate from the first connection check, which replaces the page with "Not connected".
+
+**Checked:** 3 new tests (22 in total) for the error wording and for finding the running job. In the browser, with the slow fake research job, every row of the table above was tried for real: stopping and restarting the server, reloading mid-research, a second start, and a server with an empty knowledge base. One fix came out of it: the "following it again" note stayed up after the research had ended.
+
+**Phase 6c is complete.** The React app can start research and show its progress live, read reports with clickable sources, chat with follow-ups, browse past research, and cope with errors. What's left to see is the real thing with Gemini: a full research run and real answers, after the quota reset.
+
 
 ### Phase 7 — Testing and evaluation
 _Not built yet._

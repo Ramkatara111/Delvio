@@ -20,6 +20,15 @@ export default function ResearchPage({ research, onOpenReport }: Props) {
       {research.error && (
         <p className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">{research.error}</p>
       )}
+      {research.notice && !ended && (
+        <p className="rounded-md border border-blue-200 bg-blue-50 px-3 py-2 text-sm text-blue-900">{research.notice}</p>
+      )}
+      {job && research.connection === 'reconnecting' && !ended && (
+        <p className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
+          The connection to the agent's server broke off. Trying again… (if the server was stopped, start it with
+          .\agent serve)
+        </p>
+      )}
       {job && <ResearchProgress job={job} events={research.events} />}
       {job && ended && <ResearchResult job={job} onNew={research.reset} onOpenReport={onOpenReport} />}
     </div>

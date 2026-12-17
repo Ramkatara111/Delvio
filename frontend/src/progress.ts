@@ -73,3 +73,12 @@ export function formatSeconds(seconds: number): string {
   if (total < 60) return `${total} s`
   return `${Math.floor(total / 60)} min ${String(total % 60).padStart(2, '0')} s`
 }
+
+/** The research the server is still working on (queued or running), if any. */
+export function runningJob<T extends { status: string }>(jobs: T[]): T | null {
+  return jobs.find((job) => job.status === 'queued' || job.status === 'running') ?? null
+}
+
+/** What the page says when the live stream to the server breaks off (D-071). */
+export const LOST_JOB =
+  "Lost contact with this research: the agent's server was probably stopped or restarted, which ends a running research. Anything it had already saved is in the sidebar."

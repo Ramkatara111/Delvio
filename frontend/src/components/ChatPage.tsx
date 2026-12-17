@@ -11,7 +11,12 @@ interface Message {
 }
 
 /** Ask questions about the saved research; follow-ups stay in one conversation (D-054, D-061). */
-export default function ChatPage({ onResearch }: { onResearch?: (offer: ResearchOffer) => void }) {
+interface Props {
+  onResearch?: (offer: ResearchOffer) => void
+  hasResearch?: boolean // false: the knowledge base is empty, every answer would be "I don't know"
+}
+
+export default function ChatPage({ onResearch, hasResearch = true }: Props) {
   const [messages, setMessages] = useState<Message[]>([])
   const [question, setQuestion] = useState('')
   const [conversationId, setConversationId] = useState<string | undefined>()
@@ -41,7 +46,13 @@ export default function ChatPage({ onResearch }: { onResearch?: (offer: Research
 
   return (
     <div className="space-y-4">
-      {messages.length === 0 && (
+      {messages.length === 0 && !hasResearch && (
+        <p className="text-sm text-slate-500">
+          There is no saved research to answer from yet. Research a topic first, or ask anyway: the agent will offer
+          to research your question.
+        </p>
+      )}
+      {messages.length === 0 && hasResearch && (
         <p className="text-sm text-slate-500">
           Ask anything about the saved research, e.g. “Who founded DeepSeek?”, then follow up (“and where is it
           based?”). Answers use only the saved research, with a source for every sentence.

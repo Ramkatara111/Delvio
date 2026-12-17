@@ -664,6 +664,18 @@ Records important choices: what was decided, what else was considered, and why. 
 - **Reasons:** One place to find everything already researched, on every page. A router is a new library and concept; nothing needs shareable addresses yet.
 - **Consequences:** Reports can't be written from the browser yet (no API endpoint for it); the topic page shows the command instead.
 
+## D-071: How the web app behaves when things go wrong
+- **Date:** 2026-12-18
+- **Status:** Decided
+- **Context:** Phase 6c's last task. Earlier tests found: a page reload forgot a running research; the busy message showed a raw "409:"; nothing said when the server stopped.
+- **Decision:**
+  - **Readable errors:** `errorMessage(status, data)` in `api.ts` turns server answers into sentences; the status code stays on `ApiError.status` for code that needs it.
+  - **One research at a time, visibly:** when the page opens, it asks the server for its jobs (`GET /api/research`) and follows one that's still running (from event 0, so the whole history shows). A refused start (409) also switches to the running research.
+  - **Server problems:** a broken live stream shows "Trying again…" (the browser's EventSource retries by itself); if the restarted server no longer knows the job (the stream answers 404 and the browser gives up), the job is shown as stopped with "Lost contact with this research…". Separately, after the first connection, `App` checks `/api/health` every 15 s: when it fails, a red line says so, but the page keeps everything it shows (instead of switching to "Not connected", which would throw away a chat); when the server is back, the saved-research list reloads.
+  - **Empty knowledge base:** a hint on both tabs.
+- **Reasons:** The user should always know what the agent is doing, and never lose a chat because of a short server hiccup. A research job can't survive a server restart (jobs live in memory, D-059); saying so plainly is better than a spinner that never ends.
+- **Consequences:** A 15-second health check is a tiny local request, no quota. Jobs are still lost when the server restarts (making them survive would need storing them on disk; not planned).
+
 ---
 
 ## Open questions (need the user's approval — NOT decided)

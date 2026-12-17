@@ -29,10 +29,24 @@ export async function request<T>(path: string, body?: unknown): Promise<T> {
   }
   if (!response.ok) {
     const data = await response.json().catch(() => ({}))
-    const detail = typeof data.detail === 'string' ? data.detail : response.statusText
-    throw new ApiError(`${response.status}: ${detail}`, response.status)
+    throw new ApiError(errorMessage(response.status, data), response.status)
   }
   return (await response.json()) as T
+}
+
+/** A server error as a sentence for people, not "409: ..." (the status stays in ApiError.status). */
+export function errorMessage(status: number, data: { detail?: unknown }): string {
+  const detail = data?.detail
+  if (Array.isArray(detail)) {
+    // FastAPI's checks on the request (422): [{loc: ["body", "topic"], msg: "String should have..."}]
+    return detail
+      .map((problem: { loc?: unknown[]; msg?: string }) => `${String(problem.loc?.at(-1) ?? 'input')}: ${problem.msg ?? 'not valid'}`)
+      .join('; ')
+  }
+  const text = typeof detail === 'string' && detail ? detail.charAt(0).toUpperCase() + detail.slice(1) : ''
+  if (status === 409) return `Only one research can run at a time. ${text}`.trim()
+  if (status >= 500) return `The agent's server had a problem (error ${status}). The newest file in logs/ has the details.`
+  return text || `The server answered with error ${status}.`
 }
 
 // --- What the server sends (the same fields as the Python code) ---------------------------
@@ -192,5 +206,8 @@ export interface TopicDetails extends TopicSummary {
   sub_questions: { question: string; sources: number; stop_reason: string }[]
   source_list: RunSource[]
 }
+
+/** All research jobs since the server started (without their events). */
+export const listJobs = () => request<Job[]>('/api/research')
 
 export const getTopic = (name: string) => request<TopicDetails>(`/api/topics/${encodeURIComponent(name)}`)
