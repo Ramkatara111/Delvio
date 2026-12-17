@@ -95,7 +95,7 @@ def test_research_words_inside_a_question_are_not_research() -> None:
 class FakeOutcome:
     def __init__(self, tmp_path, sources: bool) -> None:
         self.run_file = tmp_path / "20261218-000000_coffee.json"
-        self.result = type("Run", (), {"sources": ["s"] if sources else []})()
+        self.result = type("Run", (), {"sources": ["s"] if sources else [], "findings": ["f1", "f2"]})()
 
 
 def test_research_and_report_saves_a_report(tmp_path, monkeypatch) -> None:

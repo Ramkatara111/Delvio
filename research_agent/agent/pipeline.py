@@ -21,6 +21,7 @@ from research_agent.agent.page_store import save_pages
 from research_agent.agent.planner import make_plan
 from research_agent.agent.researcher import Researcher, ResearchResult
 from research_agent.agent.run_store import save_run
+from research_agent.progress import start_stage
 
 logger = logging.getLogger(__name__)
 
@@ -52,10 +53,14 @@ def research_topic(
 
     Raises PlanError or LLMError if the plan can't be made (nothing is saved then).
     """
-    progress(f"Planning: {topic}")
+    # Stages are announced for live progress (D-057); a ProgressTracker turns them into events.
+    start_stage(progress, "plan", message=f"Planning: {topic}")
     plan = plan_maker(topic, max_questions=questions)
+    start_stage(progress, "research", steps=len(plan.sub_questions),
+                message=f"Researching {len(plan.sub_questions)} sub-questions")
     researcher = researcher or Researcher(pages_per_question=pages, progress=progress)
     result = researcher.research(plan)
+    start_stage(progress, "store", message="Saving the run and its pages")
     run_file = save_run(result, runs_dir)
     pages_saved = save_pages(researcher.pages_used(result), pages_dir)
     logger.info("research on %r saved to %s with %d page text(s)", topic, run_file, pages_saved)

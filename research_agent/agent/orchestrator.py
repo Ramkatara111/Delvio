@@ -112,7 +112,8 @@ def research_and_report(
     if not outcome.result.sources:
         progress("No usable sources were found, so there is no report.")
         return ResearchReport(outcome=outcome, report_file=None)
-    progress("Writing the report...")
+    from research_agent.progress import start_stage
+    start_stage(progress, "report", steps=len(outcome.result.findings), message="Writing the report")
     report = write_report(outcome.result, progress=progress)
     path = save_report(render_markdown(report), report.topic, name=outcome.run_file.stem)
     logger.info("report for %r saved to %s", topic, path)

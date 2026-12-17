@@ -528,6 +528,15 @@ Records important choices: what was decided, what else was considered, and why. 
 - **Reasons:** B needs no packaging step and no change to how the project is installed (C would change the setup — an architectural change to ask about first, and not needed yet). The CLI only calls into the agent; the agent never imports `cli.py`, so the FastAPI server (6b) can call the same functions.
 - **Consequences:** `.\agent` works from the project root in PowerShell and cmd (on Windows). Exit code 1 when nothing was answered or researched. Stdout is switched to UTF-8 so ⚠️ and non-English characters print on the Windows console.
 
+## D-057: Progress events built on the existing progress messages
+- **Date:** 2026-12-18
+- **Status:** Decided
+- **Context:** Phase 6a: show which step the agent is on; Phase 6b will stream the same progress to the browser.
+- **Options considered:** (A) keep plain text lines; (B) rewrite every `progress(...)` call in the researcher and report writer to send structured events; (C) keep the text messages and add a `ProgressTracker` — a drop-in `progress` function that turns them into events: "[2/5] …" is the next step, anything else a detail; stages ("plan", "research", "store", "report") are announced by the pipeline and the orchestrator with `start_stage()`.
+- **Decision:** C. `research_agent/progress.py`: `ProgressEvent(kind, stage, stage_number, stages, message, step, steps, elapsed)` with `to_dict()`; `ProgressTracker(listener, stages)`; `start_stage(progress, stage, steps, message)` (with a plain function it just passes the message on, so `scripts.research` and the tests behave as before). The CLI's `ProgressPrinter` shows `[2/4 Researching] Question 2/5: … 38s` with details indented.
+- **Reasons:** No change to the researcher or report writer, their 100+ tests or the log lines; one small module gives both the CLI and the future web server structured progress. B would touch many call sites for the same result.
+- **Consequences:** The step pattern "[i/n] …" is now a contract between the agent's messages and the tracker — a message in another format shows up as a detail, not a step. Elapsed time is per run.
+
 ---
 
 ## Open questions (need the user's approval — NOT decided)

@@ -1900,6 +1900,33 @@ So far you ran the agent through learning scripts (`scripts.research`, `scripts.
 
 **Checked.** 10 offline tests (commands need their text; research prints summary and report path; research failure; a question answered; a new topic offered, declined → answered, accepted → researched; `--no-research`; a chat with a follow-up; `--passages`; `main` end to end). **375 offline tests pass.** Live in PowerShell: `.\agent ask "What is the capital of Australia?"` → "I don't know" with no Gemini call; `--passages` lists the DeepSeek founder notes; `.\agent research …` stops cleanly at planning while Gemini's quota is used up.
 
+#### Task: Live progress (done 2026-12-18)
+
+A research run takes minutes. Before, you saw a long list of lines; now you see **where** the agent is:
+```
+[1/4 Planning] Planning: DeepSeek   0s
+[2/4 Researching] Researching 2 sub-questions   4s
+[2/4 Researching] Question 1/2: How was R1 trained?   4s
+      searched 'R1 training': 5 results
+      read HTML 2,900 words: DeepSeek-R1 ...
+      took 8 notes (reference, reliability high)
+      skipped: HTTP 403, the site blocks automated access: ...
+[2/4 Researching] Question 2/2: How much did V3 cost?   41s
+...
+[3/4 Saving and adding to the knowledge base] Saving the run and its pages   80s
+[4/4 Writing the report] Writing the report   85s
+```
+(The real format, from an offline demo with fake tools; the times are illustrative.)
+
+**How it works** (`research_agent/progress.py`, decision D-057). The agent already reported progress as text ("[2/5] How was R1 trained?", "searched …"). Instead of changing that code, a **`ProgressTracker`** sits in between: it *is* a progress function (you can call it with text), and it turns each message into a **`ProgressEvent`** — a small record with the stage (2 of 4), the step (question 2 of 5), the message and the elapsed time:
+- a message starting with `[i/n]` → the next **step**;
+- anything else → a **detail** of the current step;
+- the pipeline announces each **stage** with `start_stage()` (plan → research → store → report).
+
+The tracker hands every event to a **listener**: the command line's `ProgressPrinter` prints it as above; in Phase 6b the web server will send the very same events to the browser (`event.to_dict()` is ready to become JSON). This is the "observer" idea: the agent says what happens, and whoever listens decides how to show it.
+
+**Checked:** 6 offline tests (messages → events, a new stage resets the step, JSON form, plain functions still work, the pipeline announces its stages, the printed format) and an offline demo with the real Researcher and fake search/pages/Gemini. **381 offline tests pass.** A live run waits for the quota reset like every Gemini step.
+
 
 ### Phase 7 — Testing and evaluation
 _Not built yet._

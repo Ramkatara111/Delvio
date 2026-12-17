@@ -85,9 +85,12 @@ def research_command(topic: str, questions: int, pages: int, kb, say: Say) -> bo
     from research_agent.agent.planner import PlanError
     from research_agent.llm import LLMError
 
+    from research_agent.progress import ProgressTracker
+
     start = time.time()
+    tracker = ProgressTracker(ProgressPrinter(say), stages=["plan", "research", "store", "report"])
     try:
-        done = research_and_report(topic, questions=questions, pages=pages, progress=say, kb=kb)
+        done = research_and_report(topic, questions=questions, pages=pages, progress=tracker, kb=kb)
     except (PlanError, LLMError) as error:
         say(f"Research failed: {error}")
         return False
@@ -101,6 +104,30 @@ def research_command(topic: str, questions: int, pages: int, kb, say: Say) -> bo
         say(f"\nReport saved: {done.report_file}")
     say("Ask questions about it: .\\agent ask \"...\"")
     return bool(done.outcome.result.sources)
+
+
+class ProgressPrinter:
+    """Shows progress events in the terminal (D-057):
+
+        [1/4 Planning] 0s
+        [2/4 Researching] Question 2/5: How was R1 trained?   38s
+              searched 'R1 training': 5 results
+    """
+
+    def __init__(self, say: Say) -> None:
+        self.say = say
+
+    def __call__(self, event) -> None:
+        from research_agent.progress import DETAIL, STAGE, STEP, STAGE_LABELS, STEP_WORDS
+
+        where = f"[{event.stage_number}/{event.stages} {STAGE_LABELS.get(event.stage, event.stage)}]"
+        if event.kind == STAGE:
+            self.say(f"\n{where} {event.message}   {event.elapsed:.0f}s")
+        elif event.kind == STEP:
+            word = STEP_WORDS.get(event.stage, "Step")
+            self.say(f"{where} {word} {event.step}/{event.steps}: {event.message}   {event.elapsed:.0f}s")
+        elif event.kind == DETAIL:
+            self.say(f"      {event.message}")
 
 
 # --- ask ------------------------------------------------------------------------------

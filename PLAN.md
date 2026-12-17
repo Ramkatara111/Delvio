@@ -142,7 +142,7 @@ Legend: `[ ]` not started · `[~]` in progress · `[x]` done and tested
 ### Phase 6 — User interface
 **6a. Command line**
 - [x] Command-line interface: `research "topic"` and `ask "question"` — `research_agent/cli.py`, run as `.\agent research "…"` / `.\agent ask "…"` / `.\agent ask --chat` (`agent.cmd` = `python -m research_agent`, D-056). Tested: 10 offline tests; live in PowerShell: `ask` ("I don't know" with no Gemini call, `--passages`), `research` stops cleanly at planning while the quota is out. The Gemini-dependent paths are the Phase 5 ones still waiting for the quota reset
-- [ ] Show live progress (which step the agent is on)
+- [x] Show live progress (which step the agent is on) — `research_agent/progress.py` (D-057): a `ProgressTracker` turns the agent's progress messages into `ProgressEvent`s (stage 2 of 4, question 2 of 5, elapsed seconds; `to_dict()` for the web server); the pipeline and report announce their stages; `.\agent research` prints them. Tested: 6 offline tests + an offline demo with the real Researcher and fake tools; a live run waits for the quota reset like every Gemini step
 - [ ] List past topics and reports
 
 **6b. FastAPI backend (Python web server)**
