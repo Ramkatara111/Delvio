@@ -4,7 +4,7 @@ This file explains the whole project in simple language: what we are building, t
 
 It is updated after every completed task. Sections for phases that are not built yet say so; nothing here describes code that does not exist.
 
-> **Current status (2026-12-17):** Phase 0 (setup) complete. Phase 1 in progress: LLM client done and fast (main model `gemini-2.5-flash`). Next: web search tool.
+> **Current status (2026-12-17):** Phase 0 (setup) complete. Phase 1 in progress: LLM client and web search tool done. Next: page fetcher.
 
 ---
 
@@ -474,6 +474,50 @@ If Google ever retires 2.5-flash for new users, calls will get a 404 and the cli
 **Lesson:** for an agent that makes many calls, a fast reliable model beats the newest one. Always *measure* before choosing.
 
 `scripts/hello_llm.py` now uses `LLMClient`, so it shows retries, which model answered, tokens and time.
+
+#### Task: Web search tool — `research_agent/tools/search.py` (done 2026-12-17)
+
+**What it does.** This is the agent's first **tool**: give it a query, get back the best web results.
+```python
+from research_agent.tools.search import WebSearch
+
+for r in WebSearch().search("DeepSeek R1 model training cost"):
+    print(r.score, r.title, r.url)
+    print(r.snippet)
+```
+
+Each result is a `SearchResult` dataclass:
+
+| Field | Meaning |
+|---|---|
+| `title` | the page title |
+| `url` | the link (later used as the citation) |
+| `snippet` | a short piece of the page's text picked by Tavily |
+| `score` | Tavily's relevance score from 0 to 1 |
+
+**What the code does, step by step:**
+1. **Clean the query** — remove extra spaces; an empty query is rejected *before* spending a credit.
+2. **Call Tavily** with settings from `config.py`: 5 results, depth `"basic"` (1 credit; `"advanced"` costs 2).
+3. **Handle errors** — the same thinking as the LLM client, simpler:
+   - network problem or timeout → wait 2 s and try **once** more;
+   - invalid key → "check TAVILY_API_KEY in .env";
+   - monthly limit used up → a clear message to wait for next month's credits;
+   - bad request → stop and show Tavily's message.
+4. **Clean the results** (`_parse_results`) — skip results with no URL, drop **duplicate URLs**, use the URL as title if the title is missing, and **sort best first**.
+
+**Why only snippets, not full pages?** (D-023) Tavily *can* return whole pages and even a ready-made answer, but that would hide the interesting part — the agent's own reading and reasoning. Our page fetcher (next task) will read pages, and you'll see exactly how.
+
+**A small new idea — "private" helper methods.** Methods starting with `_` (like `_call_tavily`, `_parse_results`) are a Python convention meaning *internal: other code should call `search()`, not these.* Splitting `search()` into small helpers keeps each piece short and testable.
+
+**Tests (`tests/test_search.py`).** Same fake-client technique as the LLM client: `FakeTavily` returns scripted results or raises scripted errors. 12 offline tests check sorting, settings sent, duplicates, missing fields, empty results, empty query, retry on timeout/connection error, giving up after the retry, and the three permanent errors. Result: **12 passed in 0.22 s**. Live test (1 credit): **passed in 1.9 s**.
+
+**A real search — and a lesson about source quality:**
+```
+1. [0.85] DeepSeek R1 Training Cost Breakdown: Insider Analysis ...   4idiotz.com
+2. [0.84] DeepSeek R1 Model Training Cost Exposed: $294,000 ...      aimasterly.com
+3. [0.84] DeepSeek R1: $294K training cost, ultra-low inference ... lucasgraphic.com
+```
+All three are small blogs, not DeepSeek's own paper or major news sites. They agree on ~$294K, but a good researcher checks *who* is saying it. A high search score means "relevant", **not** "trustworthy". We added a Phase 2 task: judge source quality and prefer primary/official sources.
 
 ### Phase 2 — The research agent loop
 _Not built yet._

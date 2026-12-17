@@ -220,6 +220,15 @@ Records important choices: what was decided, what else was considered, and why. 
 - **Consequences:** If Google retires 2.5-flash for new users (as it did 2.5-pro), calls get 404 and the client skips straight to 3.8-flash automatically. Re-check model speed if runs become slow.
 - **Verification:** after the swap, live test 1.9 s (was 197 s); Hello LLM 0.9 s, first attempt (was 363 s, 4 attempts).
 
+## D-023: Web search returns snippets only; Tavily "basic" depth, 5 results
+- **Date:** 2026-12-17
+- **Status:** Decided
+- **Context:** Tavily can also return full page text (`include_raw_content`) and an AI-written answer (`include_answer`), and offers "basic" (1 credit) or "advanced" (2 credits) search.
+- **Options considered:** let Tavily return full pages and answers; return only title/URL/snippet and fetch pages ourselves.
+- **Decision:** `WebSearch.search()` returns `SearchResult(title, url, snippet, score)` only, sorted by score, de-duplicated by URL. Depth "basic", 5 results per query (both in `config.py`). One retry on network errors/timeouts; invalid key, usage limit and bad requests stop at once.
+- **Reasons:** Keeps search cheap on the free plan; reading pages is our own fetcher's job (D-005), so you learn how it works; Tavily's ready-made answer would skip the agent's own reasoning.
+- **Consequences:** The agent needs the page fetcher (next task) to read full content. Search results can be low-quality sites, so source quality must be judged later (Phase 2/3).
+
 ---
 
 ## Open questions (need the user's approval — NOT decided)

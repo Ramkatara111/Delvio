@@ -17,6 +17,7 @@ An AI research agent: give it a topic, it researches the web, writes a sourced r
 - `tests/` — pytest tests. `reports/` — saved reports. `data/` — runtime data, git-ignored. `frontend/` — React app (P6).
 - `research_agent/config.py` — all settings (paths, model names) and `get_api_key()`. Import settings from here.
 - `research_agent/llm.py` — `LLMClient.generate()`: the ONLY place that calls Gemini (retries, fallback, timeouts; D-020).
+- `research_agent/tools/search.py` — `WebSearch.search(query)` → `list[SearchResult]` via Tavily (D-023). Each real search costs 1 free credit; keep live tests minimal.
 - `scripts/` — small runnable learning/maintenance tools, run with `.\.venv\Scripts\python.exe -m scripts.<name>`.
 - Run commands from the project root.
 - Gemini models (D-022): main `gemini-2.5-flash` (~1 s), fallback `gemini-3.8-flash` (slow/overloaded on free tier). 2.5-pro and 2.5-flash-lite are not available to this key.

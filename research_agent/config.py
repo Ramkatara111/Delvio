@@ -36,6 +36,16 @@ LLM_RETRY_BASE_DELAY: float = 2.0   # seconds; doubles each retry: 2, 4, 8...
 LLM_TIMEOUT_SECONDS: float = 120.0  # give up on a single call after this long
 
 
+# --- Web search (Tavily) -------------------------------------------------------
+SEARCH_MAX_RESULTS: int = 5        # results per search query
+# "basic" costs 1 credit per search, "advanced" costs 2. The free plan has a
+# monthly credit allowance, so we use basic.
+SEARCH_DEPTH: str = "basic"
+SEARCH_TIMEOUT_SECONDS: float = 30.0
+SEARCH_ATTEMPTS: int = 2           # 1 retry on network problems / timeouts
+SEARCH_RETRY_DELAY: float = 2.0    # seconds to wait before the retry
+
+
 class MissingAPIKeyError(RuntimeError):
     """Raised when a required API key is not set in .env."""
 

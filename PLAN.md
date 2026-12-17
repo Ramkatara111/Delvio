@@ -1,6 +1,6 @@
 # PLAN.md — AI Research Agent
 
-> **Status:** Phase 0 complete. Phase 1 in progress (LLM client done).
+> **Status:** Phase 0 complete. Phase 1 in progress (LLM client and web search done).
 > **Last updated:** 2026-12-17
 
 ## 1. What we are building
@@ -86,7 +86,7 @@ Legend: `[ ]` not started · `[~]` in progress · `[x]` done and tested
 ### Phase 1 — Core building blocks (tools)
 - [x] LLM client wrapper (one place to call the model, handle errors and retries; on 503 "high demand" retry, then fall back to `GEMINI_FALLBACK_MODEL` — see CHALLENGES C-004) — `research_agent/llm.py`
 - [x] Decide main/fallback model order — swapped: main `gemini-2.5-flash`, fallback `gemini-3.8-flash` (D-022)
-- [ ] Web search tool: query → list of `{title, url, snippet}`
+- [x] Web search tool: query → list of `{title, url, snippet}` — `research_agent/tools/search.py`
 - [ ] Page fetch tool: URL → clean readable text (strip menus, ads, scripts)
 - [ ] Handle failures: timeouts, blocked sites, PDFs, non-English pages
 - [ ] Unit tests for each tool
@@ -96,6 +96,7 @@ Legend: `[ ]` not started · `[~]` in progress · `[x]` done and tested
 - [ ] Agent loop: for each sub-question, search → choose best results → fetch → take notes
 - [ ] Let the agent decide when it has enough information (with a max step / cost limit)
 - [ ] Track every source used (URL, title, date fetched)
+- [ ] Judge source quality: prefer primary/official sources and established outlets over SEO blogs (a live search for "DeepSeek R1 training cost" returned only small blogs in the top 3)
 - [ ] Logging so you can see each step the agent takes
 - [ ] Test on 3 sample topics
 
