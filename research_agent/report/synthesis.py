@@ -13,6 +13,11 @@ The LLM writes the points; the CODE checks the citations (D-035):
   source (CLAUDE.md);
 - a point backed only by low-reliability sources is flagged `weak`.
 
+In the same call the LLM also lists CONTRADICTIONS: places where sources
+give different, incompatible facts about the same thing (D-036). The code
+checks those too: each version needs a valid source, there must be at
+least two versions, and they must come from at least two sources.
+
     from research_agent.agent.run_store import load_run
     from research_agent.report.synthesis import synthesize_run
     run = load_run("data/runs/....json")
@@ -45,11 +50,21 @@ class KeyPoint:
 
 
 @dataclass
+class Contradiction:
+    """Sources disagree about one thing: each version with its own sources."""
+
+    subject: str                # what they disagree about, e.g. "R1 training cost"
+    claims: list[KeyPoint]      # the versions (2 or more), each with its sources
+    explanation: str = ""       # a reason stated in the notes, or "" (unchecked by code)
+
+
+@dataclass
 class QuestionSynthesis:
-    """The key points for one sub-question."""
+    """The key points (and any contradictions) for one sub-question."""
 
     question: str
     key_points: list[KeyPoint] = field(default_factory=list)
+    contradictions: list[Contradiction] = field(default_factory=list)
     problems: list[str] = field(default_factory=list)   # dropped points, removed citations, errors
 
 
@@ -68,8 +83,15 @@ class _LLMKeyPoint(BaseModel):
     source_ids: list[int]   # the [n] numbers of the notes that support it
 
 
+class _LLMContradiction(BaseModel):
+    subject: str                    # what the sources disagree about
+    claims: list[_LLMKeyPoint]      # each version, with the sources that say it
+    explanation: str                # a reason a note itself states, or "" (never a guess, C-014)
+
+
 class _LLMSynthesis(BaseModel):
     key_points: list[_LLMKeyPoint]
+    contradictions: list[_LLMContradiction]
 
 
 SYNTHESIS_SYSTEM_INSTRUCTION = """You are a careful research analyst.
@@ -90,7 +112,22 @@ Rules:
   as a claim ("According to some sources, ...").
 - If the notes disagree on a fact, do not pick a side silently: state both
   versions in one key point, each with its own sources.
-- Order the key points from most to least important for the question."""
+- Order the key points from most to least important for the question.
+
+Then list the contradictions: facts about the SAME thing on which sources
+give different, incompatible answers (a different number, date, name, or
+yes/no). For each, give the subject and every version as a claim with its
+own source numbers. For the explanation: only a reason that a note itself
+states (e.g. a note says the figure "includes only the final training run");
+quote or closely paraphrase that note. If no note states a reason, the
+explanation MUST be "" - never guess one (C-014).
+These are NOT contradictions:
+- rounding or approximation ($5.58M vs "about $5.6M");
+- different aspects of a topic, or extra detail in one source;
+- values that changed over time when the sources give different dates;
+- one source being more cautious than another.
+Most questions have no contradictions; then return an empty list. Never
+invent one."""
 
 
 def build_synthesis_prompt(
@@ -154,10 +191,20 @@ def synthesize_question(
         key_point = check_key_point(point, allowed, result.problems)
         if key_point is not None:
             result.key_points.append(key_point)
+    for llm_contradiction in llm_result.contradictions:
+        contradiction = check_contradiction(llm_contradiction, allowed, result.problems)
+        if contradiction is not None:
+            result.contradictions.append(contradiction)
     logger.info(
-        "synthesised %r: %d key points from %d notes (%d problems)",
-        question, len(result.key_points), len(findings.notes), len(result.problems),
+        "synthesised %r: %d key points, %d contradictions from %d notes (%d problems)",
+        question, len(result.key_points), len(result.contradictions),
+        len(findings.notes), len(result.problems),
     )
+    for contradiction in result.contradictions:
+        logger.info(
+            "   contradiction on %r: %s", contradiction.subject,
+            " vs ".join(f"{c.text!r} {c.source_ids}" for c in contradiction.claims),
+        )
     for problem in result.problems:
         logger.debug("   %s", problem)
     return result
@@ -179,6 +226,28 @@ def check_key_point(
         return None
     weak = all(allowed[sid].reliability == "low" for sid in valid)
     return KeyPoint(text=text, source_ids=valid, weak=weak)
+
+
+def check_contradiction(
+    contradiction: _LLMContradiction, allowed: dict[int, Source], problems: list[str]
+) -> Contradiction | None:
+    """Clean one LLM contradiction; None (and a recorded problem) if it doesn't hold up.
+
+    It needs at least two versions with valid sources, from at least two
+    different sources: one page can't contradict itself here.
+    """
+    subject = " ".join(contradiction.subject.split()) or "unnamed"
+    claims = [
+        claim for claim in (check_key_point(c, allowed, problems) for c in contradiction.claims)
+        if claim is not None
+    ]
+    distinct_sources = {sid for claim in claims for sid in claim.source_ids}
+    if len(claims) < 2 or len(distinct_sources) < 2:
+        problems.append(f"dropped contradiction without two sourced versions: {subject[:80]}")
+        return None
+    return Contradiction(
+        subject=subject, claims=claims, explanation=" ".join(contradiction.explanation.split())
+    )
 
 
 def synthesize_run(

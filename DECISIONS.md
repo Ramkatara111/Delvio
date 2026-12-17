@@ -337,6 +337,15 @@ Records important choices: what was decided, what else was considered, and why. 
 - **Reasons:** A is far too long and repetitive. B can't tell that "founded by Liang Wenfeng in 2023" and "Liang Wenfeng started it in July 2023" are the same fact, or order points by importance; the LLM can. The LLM can also cite wrongly, so "every fact carries its source" (CLAUDE.md) is enforced by code, not trusted to the prompt (the same idea as C-008).
 - **Consequences:** About 1 Gemini call per sub-question and no searches; it runs on saved runs (`scripts.synthesize`). The code can check that a cited source *exists for the question*, not that it really *says* the fact; that is the job of the later "every claim has a source" check. A failed call leaves a section empty (recorded in `problems`), never crashes.
 
+## D-036: Detect contradictions in the same call as the key points
+- **Date:** 2026-12-17
+- **Status:** Decided
+- **Context:** Phase 3. Sources sometimes give different facts about the same thing (e.g. Nvidia's one-day drop: "70%" vs "16.5%"). The report must not silently pick one.
+- **Options considered:** (A) a separate LLM call per sub-question just for contradictions; (B) add a `contradictions` list to the existing synthesis call (D-035); (C) one extra call over the whole run, comparing all key points across sub-questions; (D) compare numbers in code.
+- **Decision:** B. Each contradiction has a `subject`, two or more `claims` (each with its own source numbers, checked like key points) and an `explanation` that must come from the notes or be empty. The code drops a contradiction unless at least two versions have valid sources and at least two different sources disagree; a version backed only by low sources is marked weak. The prompt lists what is NOT a contradiction (rounding, extra detail, values that changed over time, caution).
+- **Reasons:** The LLM already reads every note of the question in that call, so B costs no extra Gemini calls (free-tier limits). D can't tell which numbers are about the same thing. C would also catch contradictions across sub-questions, but needs another large call; we can add it later if needed.
+- **Consequences:** Contradictions are only found *within* one sub-question. Detection is an LLM judgement and varied between two runs on the same data (one found 0, the other 1). Explanations are not checked by code (C-014).
+
 ---
 
 ## Open questions (need the user's approval — NOT decided)

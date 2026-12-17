@@ -4,7 +4,7 @@ This file explains the whole project in simple language: what we are building, t
 
 It is updated after every completed task. Sections for phases that are not built yet say so; nothing here describes code that does not exist.
 
-> **Current status (2026-12-17):** Phases 0, 1 and 2 complete. Phase 3 in progress: the notes of each sub-question are combined into cited key points. Next: detecting contradictions between sources.
+> **Current status (2026-12-17):** Phases 0, 1 and 2 complete. Phase 3 in progress: notes are combined into cited key points, and contradictions between sources are flagged. Next: writing the Markdown report.
 
 ---
 
@@ -1201,6 +1201,40 @@ To try it on a saved run (no searches, ~1 Gemini call per sub-question):
 - Differing figures were kept as ranges rather than one picked silently, e.g. Nvidia's one-day loss "$593 billion to $600 billion" and V3's training cost "$5.56 million to $5.8 million". Real contradiction handling is the next task.
 - **Question 5 (controversies) failed:** Gemini was busy (503) on both passes, even after the 20 s cool-down (C-013's fix doesn't rescue every busy spell). Retrying that one question a minute later worked: 10 key points (bans in several countries, the exposed database found by Wiz, data stored in China, ...), all citations valid. So the report writer should retry a failed section once; that is now in PLAN.md.
 
+
+#### Task: Detect contradictions between sources (done 2026-12-17)
+
+**The problem.** Sources sometimes disagree. A careless report would pick one version (maybe the wrong one) and the reader would never know. A good report says: *"sources disagree: A says X [1], B says Y [2]"*.
+
+**What counts as a contradiction?** Different, *incompatible* answers about the **same thing**: a different number, date, name, or yes/no. The prompt also lists what is **not** one, because otherwise the LLM flags everything:
+- rounding ("$5.58M" vs "about $5.6M");
+- one source giving extra detail;
+- values that changed over time (a price in 2024 vs 2026);
+- one source being more cautious than another.
+
+**How it works (D-036).** No extra Gemini call: the synthesis call (previous task) already reads every note of the question, so its JSON answer simply gets a second list:
+```json
+"contradictions": [{
+  "subject": "Nvidia's single-day stock drop in January 2025",
+  "claims": [{"text": "Nvidia's stock plummeted 70% in a single day.", "source_ids": [16]},
+             {"text": "Nvidia fell almost 17% on January 27, 2025.",    "source_ids": [20]}],
+  "explanation": ""}]
+```
+The code checks it like the key points (`check_contradiction`): each version must keep at least one valid source for this question; there must be at least **two** versions, from at least **two different** sources (one page can't "contradict itself" here); a version backed only by low-reliability sources is marked *weak*. Anything that fails is dropped and written to `problems`.
+
+**Live check** (two saved runs, 9 Gemini calls, no searches):
+| Run | Flagged | Verdict |
+|---|---|---|
+| DeepSeek | Nvidia's one-day drop: **70%** (low-rated blog, *weak*) vs **16.5%** and **almost 17%** (news, high) | ✅ real, and the weak version is clearly marked |
+| DeepSeek | Data stored "in China" (4 sources) vs "in China **and Russia**" (1 source) | ⚠️ borderline: the second adds a place rather than denying the first, but an unusual claim from one source is worth showing |
+| Fasting | Eating window under 8 h: **91%** higher heart-death risk (a preliminary conference abstract) vs **135%** (two articles) | ✅ real |
+
+**What I found by checking the output against the notes:**
+1. **An invented reason (C-014).** For the fasting case, the first version wrote as the "possible reason": *"the 135% figure comes from a subsequent study analysis of a larger dataset"*. **No note says that.** The code checks *sources*, but can't check free text. Fix: the explanation must be a reason a note itself states, otherwise empty ("never guess one"), and the script labels it "reason given in the notes (not checked)". Two re-runs had no invented reason. **Lesson: every free-text field an LLM fills is a place it can make things up.**
+2. **Results vary between runs.** Run twice on the same notes: once 0 contradictions, once the 91% vs 135% one. Detection is an LLM judgement, not a guarantee.
+3. **The R1-vs-V3 "$5.6M" mix-up is not caught.** In the DeepSeek run, one note says *V3* cost ~$5.6M and another says *R1* cost ~$5.58M; others are in a different sub-question. From the notes alone these look like two different models, and spotting the mix-up needs knowing that R1 was built on V3 (with its own, much smaller extra cost). Contradictions are also only searched *within* one sub-question. A run-wide check could be added later (D-036, option C).
+
+**Tests.** 6 new tests: a real contradiction is kept with each version's sources and the weak version marked; no contradictions is normal; a version with no valid source drops the contradiction; one source can't contradict itself; one version isn't enough; the prompt contains the "not a contradiction" and "never guess" rules. **191 offline tests pass.**
 
 ### Phase 4 — Knowledge base (storing for RAG)
 _Not built yet._

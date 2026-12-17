@@ -31,6 +31,15 @@ def print_synthesis(run: ResearchResult, synthesis: RunSynthesis) -> None:
             weak = "  (weak: only low-reliability sources)" if point.weak else ""
             print(f"   - {point.text} {marks}{weak}")
             cited.update(point.source_ids)
+        for contradiction in section.contradictions:
+            print(f"   ⚠ Sources disagree: {contradiction.subject}")
+            for claim in contradiction.claims:
+                marks = "".join(f"[{sid}]" for sid in claim.source_ids)
+                weak = "  (weak)" if claim.weak else ""
+                print(f"       • {claim.text} {marks}{weak}")
+                cited.update(claim.source_ids)
+            if contradiction.explanation:
+                print(f"       reason given in the notes (not checked): {contradiction.explanation}")
         for problem in section.problems:
             print(f"   ! {problem}")
 
@@ -61,8 +70,10 @@ def main() -> int:
     synthesis = synthesize_run(run, progress=print)
     print_synthesis(run, synthesis)
     points = sum(len(s.key_points) for s in synthesis.sections)
+    contradictions = sum(len(s.contradictions) for s in synthesis.sections)
     notes = sum(len(f.notes) for f in run.findings)
-    print(f"\n{points} key points from {notes} notes in {time.time() - start:.0f} s")
+    print(f"\n{points} key points and {contradictions} contradictions from {notes} notes "
+          f"in {time.time() - start:.0f} s")
     return 0
 
 

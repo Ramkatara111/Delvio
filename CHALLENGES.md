@@ -158,3 +158,13 @@ Copy this template, give it the next number, and fill it in:
 - **Verification:** 10 new offline tests with a fake busy Gemini and a fake clock (rescued on the second pass; still a clear error if busy on both passes; daily quota → fallback tried once and skipped in later calls; short rate limit → wait as told; all models out → `LLMQuotaError` with no further requests; model used again after its quota resets; the researcher stops searching once the quota is gone). Live: a call to the exhausted gemini-3.8-flash now fails after 0.6 s with "skipping it for 18h 34m", a second call sends no request at all, and the live LLM and planner tests pass. The second-pass rescue could not be forced live (Gemini is not busy on demand).
 - **Lesson:** Read the full error, not only its code: "429" can mean "wait a few seconds" or "come back tomorrow", and the two need opposite handling. And measure before choosing waits — the logs showed busy spells are short.
 - **Status:** Fixed
+
+## C-014: The LLM invented a reason for a contradiction
+- **Date:** 2026-12-17
+- **Phase / task:** Phase 3 — detect contradictions between sources
+- **Symptom:** On the intermittent-fasting run, the agent correctly flagged that one source gives a 91% higher risk of cardiovascular death for eating windows under 8 hours and two others give 135%. As the "possible reason" it wrote: "the 135% figure comes from a subsequent study analysis of a larger dataset". No note says that (checked against all notes of the run).
+- **Cause:** The prompt allowed an explanation "only if the notes suggest one" and gave an example. That is a soft rule: the LLM filled the field with a plausible-sounding guess. The code checks the *sources* of every claim, but it cannot check free text.
+- **Solution:** Stricter rule: the explanation must be a reason a note itself states (quoted or closely paraphrased); otherwise it MUST be empty — "never guess one". The script now prints it as "reason given in the notes (not checked)", so a reader knows it is unverified.
+- **Verification:** Re-ran the same run twice: no invented explanation (the contradiction was shown without a reason). A test checks the rule is in the prompt. This is a prompt rule, so it lowers the risk but cannot guarantee it.
+- **Lesson:** Every free-text field an LLM fills is a place it can make things up. Ask only for what can be checked, or label what can't.
+- **Status:** Improved (cannot be fully guaranteed)

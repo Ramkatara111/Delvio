@@ -60,8 +60,14 @@ class FakeLLM:
                            seconds=0.1, attempts=1, failures=[])
 
 
-def points(*items: tuple[str, list[int]]) -> dict:
-    return {"key_points": [{"text": text, "source_ids": ids} for text, ids in items]}
+def points(*items: tuple[str, list[int]], contradictions: list | None = None) -> dict:
+    return {"key_points": [{"text": text, "source_ids": ids} for text, ids in items],
+            "contradictions": contradictions or []}
+
+
+def contradiction(subject: str, *claims: tuple[str, list[int]], explanation: str = "") -> dict:
+    return {"subject": subject, "explanation": explanation,
+            "claims": [{"text": text, "source_ids": ids} for text, ids in claims]}
 
 
 # --- The prompt --------------------------------------------------------------------
@@ -176,3 +182,58 @@ def test_synthesize_run_one_call_per_question_with_notes() -> None:
     assert result.sections[2].problems == ["no notes to combine"]
     assert len(llm.calls) == 2
     assert messages[0] == "[1/3] combining notes: Who founded DeepSeek?"
+
+
+# --- Contradictions (D-036) ------------------------------------------------------------
+
+def test_contradiction_between_sources_is_kept_with_each_versions_sources() -> None:
+    llm = FakeLLM(points(("Founded in 2023 by Liang Wenfeng.", [1, 2]), contradictions=[
+        contradiction("Co-founders", ("Liang Wenfeng is the sole founder.", [1, 3]),
+                      ("Kim Benzie co-founded DeepSeek.", [2]),
+                      explanation="Only one low-reliability profile names a co-founder."),
+    ]))
+    result = synthesize_question(make_run().findings[0], make_run(), llm=llm)
+    [found] = result.contradictions
+    assert found.subject == "Co-founders"
+    assert [(c.text, c.source_ids, c.weak) for c in found.claims] == [
+        ("Liang Wenfeng is the sole founder.", [1, 3], False),
+        ("Kim Benzie co-founded DeepSeek.", [2], True),        # only a low source says it
+    ]
+    assert found.explanation == "Only one low-reliability profile names a co-founder."
+    assert result.problems == []
+
+
+def test_no_contradictions_is_normal() -> None:
+    result = synthesize_question(make_run().findings[0], make_run(),
+                                 llm=FakeLLM(points(("Founded in 2023.", [1]))))
+    assert result.contradictions == []
+
+
+def test_contradiction_with_an_unsourced_version_is_dropped() -> None:
+    # Source 4 is not used for question 1, so the second version has no valid source.
+    llm = FakeLLM(points(("Founded in 2023.", [1]), contradictions=[
+        contradiction("Founding year", ("2023", [1]), ("2022", [4]))]))
+    result = synthesize_question(make_run().findings[0], make_run(), llm=llm)
+    assert result.contradictions == []
+    assert any("dropped contradiction" in p for p in result.problems)
+
+
+def test_one_source_cannot_contradict_itself() -> None:
+    llm = FakeLLM(points(("Founded in 2023.", [1]), contradictions=[
+        contradiction("Founding year", ("2023", [2]), ("2022", [2]))]))
+    result = synthesize_question(make_run().findings[0], make_run(), llm=llm)
+    assert result.contradictions == []
+
+
+def test_contradiction_needs_two_versions() -> None:
+    llm = FakeLLM(points(("Founded in 2023.", [1]), contradictions=[
+        contradiction("Founding year", ("2023", [1, 2]))]))
+    result = synthesize_question(make_run().findings[0], make_run(), llm=llm)
+    assert result.contradictions == []
+
+
+def test_prompt_rules_say_what_is_not_a_contradiction() -> None:
+    assert "rounding or approximation" in SYNTHESIS_SYSTEM_INSTRUCTION
+    assert "changed over time" in SYNTHESIS_SYSTEM_INSTRUCTION
+    assert "Never\ninvent one" in SYNTHESIS_SYSTEM_INSTRUCTION
+    assert 'MUST be "" - never guess one' in SYNTHESIS_SYSTEM_INSTRUCTION
