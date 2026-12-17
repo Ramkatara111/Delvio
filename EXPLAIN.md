@@ -4,7 +4,7 @@ This file explains the whole project in simple language: what we are building, t
 
 It is updated after every completed task. Sections for phases that are not built yet say so; nothing here describes code that does not exist.
 
-> **Current status (2026-12-17):** Planning done, tech stack chosen, local git set up, Python 3.14 compatibility confirmed. No application code written yet.
+> **Current status (2026-12-17):** Planning done, tech stack chosen, local git set up, Python 3.14 compatibility confirmed, folder structure created. No application logic written yet.
 
 ---
 
@@ -207,7 +207,40 @@ RESULT: PASS
 
 The downloaded model is kept in `C:\Users\Gen 10\.cache\huggingface\`, so the project will not need to download it again.
 
-- _Remaining Phase 0 setup (folders, virtual environment, API keys, first LLM call) not built yet._
+#### Task: Project folder structure (done 2026-12-17)
+
+**The layout:**
+```
+ai-agent/
+├── research_agent/        ← all our Python code lives in this "package"
+│   ├── __init__.py
+│   ├── tools/             Phase 1: web search + page fetching
+│   ├── agent/             Phase 2: planner + agent loop
+│   ├── report/            Phase 3: analysis + report writing
+│   ├── knowledge/         Phase 4: chunking, embeddings, ChromaDB
+│   ├── qa/                Phase 5: follow-up questions with RAG
+│   └── api/               Phase 6: FastAPI server for React
+├── tests/                 automated tests (pytest)
+├── reports/               finished research reports (.md) are saved here
+├── data/                  (created later, not in git) ChromaDB + page cache
+├── frontend/              (Phase 6) the React app
+└── PLAN.md, CLAUDE.md, ...
+```
+
+**What is a package?** In Python, a folder becomes a *package* (something you can `import`) when it contains a file named `__init__.py`. That file can be empty; ours each hold a short **docstring** (a description in triple quotes) saying what the folder is for and which phase builds it. So `research_agent/knowledge/` can later be used as `from research_agent.knowledge import ...`.
+
+**Why split the code into these folders?** Each folder has **one job**, matching one stage of the agent. When something goes wrong with search you look in `tools/`; with answers, in `qa/`. It also matches the pipeline in section 4: tools → agent → report → knowledge → qa → api.
+
+**The important rule:** `api/` (and later the React app) may use the agent, but the agent must **never** import from `api/`. That keeps the agent usable from the command line, from tests, and from the website alike.
+
+**Small details:**
+- `reports/.gitkeep` — git does not save empty folders, so this empty file keeps `reports/` in the repository.
+- `data/` is not created yet; the code will create it when needed, and `.gitignore` already keeps it out of git.
+- The folders contain **no logic yet**, only descriptions. Code is added task by task.
+
+**How we tested it:** imported all 8 packages with Python 3.14 and printed each one's description. All printed `OK`.
+
+- _Remaining Phase 0 setup (virtual environment, API keys, first LLM call) not built yet._
 
 ### Phase 1 — Core tools (LLM client, search, page fetcher)
 _Not built yet._

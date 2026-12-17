@@ -156,6 +156,15 @@ Records important choices: what was decided, what else was considered, and why. 
 - **Reasons:** A GPU build would be a large download with no benefit on this laptop.
 - **Consequences:** The setup instructions and dependency file must point `torch` at the CPU index. Embedding runs on the CPU, which the test showed is fast enough (4 sentences in 0.04 s).
 
+## D-016: Project folder structure
+- **Date:** 2026-12-17
+- **Status:** Decided
+- **Context:** Need a layout that keeps each part of the agent separate and leaves room for the React app.
+- **Options considered:** (A) one package `research_agent/` at the project root with one sub-package per stage; (B) the "src layout" (`src/research_agent/`), which needs the package installed with `pip install -e .`; (C) loose `.py` files in the root.
+- **Decision:** A — `research_agent/` with sub-packages `tools`, `agent`, `report`, `knowledge`, `qa`, `api`; plus `tests/`, `reports/`, `data/` (runtime, git-ignored) and later `frontend/`.
+- **Reasons:** One folder per pipeline stage is easy to navigate and explain. Root-level package runs with `python -m research_agent` without an install step, which is simpler for learning. Loose files would get messy as the project grows.
+- **Consequences:** Commands are run from the project root. `api/` depends on the agent, never the reverse.
+
 ---
 
 ## Open questions (need the user's approval — NOT decided)

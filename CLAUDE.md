@@ -12,6 +12,11 @@ An AI research agent: give it a topic, it researches the web, writes a sourced r
 - The agent code must never depend on the UI. The CLI and FastAPI only call into it.
 - **Language of reports and answers:** English only for now (Hindi may be added later, only if the user asks).
 
+## Folder structure (D-016)
+- `research_agent/` — the Python package: `tools/` (P1), `agent/` (P2), `report/` (P3), `knowledge/` (P4), `qa/` (P5), `api/` (P6).
+- `tests/` — pytest tests. `reports/` — saved reports. `data/` — runtime data, git-ignored. `frontend/` — React app (P6).
+- Run commands from the project root.
+
 ## About the user
 - The user is **learning Agentic AI and RAG** and knows **basic Python** (functions, classes, pip, virtual environments).
 - Explain in simple language. Define a term the first time it appears. Prefer a short example or analogy over theory.
