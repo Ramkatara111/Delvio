@@ -158,3 +158,75 @@ def test_stream_gives_up_after_max_seconds() -> None:
     job = Job(id="j1", topic="solar power", questions=2, pages=1, status=RUNNING)
     messages = parse_sse("".join(JobManager(fake_runner).stream(job, poll_seconds=1, max_seconds=3, sleep=lambda s: None)))
     assert [m["event"] for m in messages] == ["end"] and messages[0]["data"]["status"] == RUNNING
+
+
+# --- Asking questions (D-061) ------------------------------------------------------------------------
+
+from research_agent.api.chat import ChatStore  # noqa: E402
+from tests.test_answer import HITS, FakeKB, FakeLLM, hit, reply  # noqa: E402
+
+
+def ask_client(*replies, hits=HITS, max_conversations=50):
+    llm = FakeLLM(*replies)
+    chats = ChatStore(lambda: FakeKB(hits), llm=llm, max_conversations=max_conversations)
+    return TestClient(create_app(JobManager(fake_runner, run_in_thread=False), chats=chats)), llm, chats
+
+
+def test_ask_answers_with_citations_and_sources() -> None:
+    client, _, _ = ask_client(reply(("DeepSeek was founded in July 2023 by Liang Wenfeng.", [1])))
+    answer = client.post("/api/ask", json={"question": "Who founded DeepSeek?"}).json()
+    assert answer["answered"] and answer["conversation_id"] and answer["turn"] == 1
+    assert answer["sentences"] == [{"text": "DeepSeek was founded in July 2023 by Liang Wenfeng.",
+                                    "source_ids": [1], "unverified": []}]
+    assert answer["sources"][0]["url"] == "https://a.com" and answer["sources"][0]["reliability"] == "high"
+    assert answer["route"]["action"] == "answer" and answer["offer"] is None
+    assert len(answer["passages"]) == 4                       # what Gemini was shown, for transparency
+
+
+def test_follow_ups_use_the_same_conversation() -> None:
+    client, llm, _ = ask_client(
+        reply(("DeepSeek V3 cost $5.6M to train.", [4])),
+        {"standalone_question": "Where is DeepSeek based?"},
+        reply(("DeepSeek is based in Hangzhou, China.", [2])))
+    first = client.post("/api/ask", json={"question": "How much did DeepSeek V3 cost?"}).json()
+    second = client.post("/api/ask", json={"question": "and where is it based?",
+                                           "conversation_id": first["conversation_id"]}).json()
+    assert second["conversation_id"] == first["conversation_id"] and second["turn"] == 2
+    assert second["asked"] == "and where is it based?" and second["question"] == "Where is DeepSeek based?"
+    assert len(llm.calls) == 3                                # answer, rewrite, answer
+
+
+def test_an_unknown_conversation_starts_a_new_one_and_old_ones_are_forgotten() -> None:
+    client, _, chats = ask_client(*[reply(("A fact.", [1]))] * 3, max_conversations=2)
+    ids = [client.post("/api/ask", json={"question": f"Who founded DeepSeek {i}?",
+                                         "conversation_id": "nope"}).json()["conversation_id"] for i in range(3)]
+    assert len(set(ids)) == 3 and list(chats.conversations) == ids[1:]
+
+
+def test_nothing_relevant_offers_a_small_research_without_starting_it() -> None:
+    client, llm, _ = ask_client(hits=[hit("Unrelated text.", "https://x.com", similarity=0.2)])
+    answer = client.post("/api/ask", json={"question": "What is the capital of Australia?"}).json()
+    assert not answer["answered"] and answer["reason"] == "nothing_relevant" and llm.calls == []
+    assert answer["offer"]["kind"] == "missing_answer" and answer["offer"]["questions"] == 3
+    assert client.get("/api/research").json() == []         # nothing was researched
+
+
+def test_a_new_topic_is_offered_as_full_research() -> None:
+    client, _, _ = ask_client(reply(("A fact.", [1])))
+    answer = client.post("/api/ask", json={"question": "Research solar power in Germany"}).json()
+    assert answer["route"]["action"] == "research"
+    assert answer["offer"]["kind"] == "new_topic" and answer["offer"]["topic"] == "Research solar power in Germany"
+    assert answer["answered"]                                 # still answered from the saved research
+
+
+def test_a_failed_answer_says_so_and_offers_nothing() -> None:
+    from research_agent.llm import LLMError
+    client, _, _ = ask_client(LLMError("Gemini is busy"))
+    answer = client.post("/api/ask", json={"question": "Who founded DeepSeek?"}).json()
+    assert answer["reason"] == "failed" and answer["offer"] is None
+
+
+def test_ask_refuses_bad_input() -> None:
+    client, _, _ = ask_client()
+    assert client.post("/api/ask", json={"question": "x"}).status_code == 422
+    assert client.post("/api/ask", json={}).status_code == 422

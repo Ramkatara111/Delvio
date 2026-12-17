@@ -8,6 +8,7 @@ Endpoints so far:
     GET  /api/research                every job of this server session, newest first
     GET  /api/research/{job_id}       one job: status, progress events (?since=N for new ones only), result
     GET  /api/research/{job_id}/events   live progress as Server-Sent Events (D-060)
+    POST /api/ask                     answer a question from the saved research, with chat memory (D-061)
 
 Like the command line, this module only calls into the agent; the agent
 never imports it.
@@ -22,6 +23,7 @@ from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
 from research_agent import config
+from research_agent.api.chat import ChatStore
 from research_agent.api.jobs import JobBusyError, JobManager
 
 logger = logging.getLogger(__name__)
@@ -33,6 +35,14 @@ class ResearchRequest(BaseModel):
     topic: str = Field(min_length=3, max_length=300, description="what to research")
     questions: int = Field(default=config.PLAN_MAX_QUESTIONS, ge=1, le=config.PLAN_MAX_QUESTIONS)
     pages: int = Field(default=config.RESEARCH_PAGES_PER_QUESTION, ge=1, le=config.RESEARCH_PAGES_PER_QUESTION)
+
+
+class AskRequest(BaseModel):
+    """A question from the browser."""
+
+    question: str = Field(min_length=2, max_length=500)
+    conversation_id: str | None = Field(default=None, description="from an earlier reply, for follow-ups")
+    topic: str | None = Field(default=None, description="only use research on this exact topic")
 
 
 class SharedKnowledgeBase:
@@ -70,10 +80,13 @@ def make_research_runner(knowledge_base):
     return run
 
 
-def create_app(jobs: JobManager | None = None, poll_seconds: float = 0.5) -> FastAPI:
-    """Build the app. Tests pass a JobManager with a fake runner (and a short poll)."""
+def create_app(jobs: JobManager | None = None, poll_seconds: float = 0.5,
+               chats: ChatStore | None = None) -> FastAPI:
+    """Build the app. Tests pass a JobManager with a fake runner (and a short poll)
+    and a ChatStore with a fake knowledge base and Gemini."""
     knowledge_base = SharedKnowledgeBase()
     jobs = jobs or JobManager(make_research_runner(knowledge_base))
+    chats = chats or ChatStore(knowledge_base)
     app = FastAPI(title="AI Research Agent", version="0.1",
                   description="Research topics on the web, then ask questions about them.")
 
@@ -121,5 +134,14 @@ def create_app(jobs: JobManager | None = None, poll_seconds: float = 0.5) -> Fas
             media_type="text/event-stream",
             headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
         )
+
+    @app.post("/api/ask")
+    def ask(request: AskRequest) -> dict:
+        """Answer from the saved research (1 Gemini call, +1 to rewrite a follow-up).
+
+        Send the reply's conversation_id with the next question for follow-ups.
+        `offer` says which research the browser may suggest; nothing is researched here.
+        """
+        return chats.ask(" ".join(request.question.split()), request.conversation_id, request.topic)
 
     return app

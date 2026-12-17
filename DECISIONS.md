@@ -564,6 +564,15 @@ Records important choices: what was decided, what else was considered, and why. 
 - **Reasons:** One-way is all we need; built into browsers, including automatic reconnects; plain HTTP, so FastAPI's `StreamingResponse` is enough.
 - **Consequences:** Each open stream holds one server thread while it waits — fine for one user. Up to 0.5 s delay per event.
 
+## D-061: Asking from the web: conversations by id, research only offered
+- **Date:** 2026-12-18
+- **Status:** Decided
+- **Context:** Phase 6b: the browser asks questions and follow-ups; the command line asks "Research it?" before spending quota, but a web request can't stop and wait for a yes.
+- **Options considered:** for memory: (A) the browser sends the whole chat history each time; (B) the server keeps a `Conversation` (D-054) per id. For research: (C) the ask endpoint starts research itself; (D) the answer only *says* which research could be started, and the browser starts it with `POST /api/research` after the user clicks.
+- **Decision:** B and D. `POST /api/ask {question, conversation_id?, topic?}` (`research_agent/api/chat.py`, `ChatStore`): a new or unknown id starts a new conversation; the reply carries its `conversation_id` for the next question; the newest 50 conversations are kept in memory. The reply is the `Answer` as JSON (`sentences` with `source_ids`, `sources`, `passages`, `missing`, `reason`, `asked` / `question`, `problems`, `answered`) plus `route` (the orchestrator's decision, D-055) and `offer`: `{"kind": "new_topic"}` (a full run) when the input looks like a new topic, `{"kind": "missing_answer"}` (3 × 2) when the saved research can't answer (D-053), else null — each with the topic, sizes and reason, ready to send to `/api/research`. The question is still answered from the saved research either way.
+- **Reasons:** B keeps requests small and reuses the tested conversation code. D keeps the rule "research always needs the user's yes" — the click is the yes.
+- **Consequences:** Conversations are forgotten when the server restarts. The first question after a start takes ~10 s while the embedding model loads.
+
 ---
 
 ## Open questions (need the user's approval — NOT decided)

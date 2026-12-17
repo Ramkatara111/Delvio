@@ -2013,6 +2013,33 @@ In the React app this will be a single line: `new EventSource("/api/research/<id
 ```
 A real research job waits for the quota reset.
 
+#### Task: Asking questions from the browser (built 2026-12-18 — live answer pending)
+
+```
+POST /api/ask   {"question": "Who founded DeepSeek?"}
+POST /api/ask   {"question": "and where is it based?", "conversation_id": "3f9a..."}
+```
+The reply is the same answer as in the command line, as JSON: the sentences, each with its source numbers; the sources (link, title, reliability); the passages Gemini saw; and, if there's no answer, why (`reason`). The React app will turn this into a chat bubble with clickable `[1]`.
+
+**Chat memory over the web** (`research_agent/api/chat.py`, decision D-061). Every reply carries a `conversation_id`. The browser sends it back with the next question, and the server keeps one `Conversation` (the chat memory from Phase 5) per id. So "and where is it based?" is understood as "Where is DeepSeek based?". Think of it as a coat-check ticket for your conversation. The newest 50 conversations are kept; they're forgotten when the server restarts.
+
+**Research is offered, never started, by a question.** In the command line the agent can stop and ask "Research it? [y/N]". A web request can't wait for an answer like that. So the reply only **says** what could be researched, in `offer`:
+- `"kind": "new_topic"`: the input looks like a new topic ("Tell me everything about solar power"), so a full research run is offered;
+- `"kind": "missing_answer"`: the saved research can't answer, so a small run (3 × 2) is offered;
+- `null`: nothing to offer (answered, or Gemini failed).
+
+The offer already contains the topic and sizes, so the browser can show a "Research it" button that sends exactly that to `POST /api/research`. **The click is the user's yes**: the rule "research always needs the user's yes" holds on the web too.
+
+**Checked.** 7 offline tests with a fake knowledge base and Gemini (an answer with citations and sources; a follow-up in the same conversation is rewritten; unknown ids and the 50-conversation limit; "nothing relevant" offers research without starting any; a new topic is offered as full research; a Gemini failure offers nothing; bad input refused). **409 offline tests pass.** Live on the real knowledge base:
+
+| Question | Result |
+|---|---|
+| "What is the capital of Australia?" | "I don't know" (similarity 0.19), **no Gemini call**, offer: small research |
+| "Who founded DeepSeek?" | 9 passages found, then "Could not answer right now" (quota used up), no offer |
+| "Tell me everything about solar power" | route: research, offer: full research |
+
+A real answer waits for the quota reset.
+
 
 ### Phase 7 — Testing and evaluation
 _Not built yet._
