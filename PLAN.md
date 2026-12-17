@@ -1,6 +1,6 @@
 # PLAN.md — AI Research Agent
 
-> **Status:** Phases 0–4 complete. Phase 5 built and tested offline (Gemini parts wait for the quota reset, 2026-12-18 ~13:30 IST). Phase 6a (command line) and 6b (FastAPI server) done. Phase 6c (React app, Vite + TypeScript + Tailwind) built: research page with live progress, report view, chat, sidebar, error states; its Gemini-dependent parts (a real research run and real answers) wait for the quota reset.
+> **Status:** Phases 0–4 complete. Phase 5 built and tested offline (Gemini parts wait for the quota reset, 2026-12-18 ~13:30 IST). Phase 6a (command line) and 6b (FastAPI server) done. Phase 7 started (test gaps filled). Phase 6c (React app, Vite + TypeScript + Tailwind) built: research page with live progress, report view, chat, sidebar, error states; its Gemini-dependent parts (a real research run and real answers) wait for the quota reset.
 > **Last updated:** 2026-12-17
 
 ## 1. What we are building
@@ -164,7 +164,7 @@ Legend: `[ ]` not started · `[~]` in progress · `[x]` done and tested
 - [x] Loading, error and empty states — readable server errors (`errorMessage()`: "Only one research can run at a time. …", FastAPI's 422 checks as "topic: …", 5xx points to logs/); a research that runs while the page is reloaded is found again (`GET /api/research`) and followed from its first event; a refused second start shows the running research instead; a broken live stream shows "Trying again…", and a stream the restarted server no longer knows ends as "Lost contact with this research…"; a quiet server check every 15 s shows "server stopped answering" without clearing the page, and reloads the saved research when it's back; hints for an empty knowledge base on both tabs (D-071). 3 new Vitest tests (22 passing). Browser check with the slow fake job: reload mid-research, server stopped mid-research, server restarted, second start while one runs, empty knowledge base — all as intended (one fix: the "following it again" note stayed after the job ended)
 
 ### Phase 7 — Quality, testing and evaluation
-- [ ] Automated tests for tools, chunking, retrieval and Q&A
+- [x] Automated tests for tools, chunking, retrieval and Q&A — most were written with each task (424 tests); coverage measured the rest: tools, knowledge base and Q&A were at 95%. 7 new tests for the real gaps: the evaluation runner and its report (61% → 100%), a long sentence that can't fit next to the overlap, a filter ChromaDB rejects, an empty sentence from Gemini, a password-protected PDF, a long PDF that stops reading early. Now 98% for these modules, 97% overall, 431 passing. Left untested on purpose: loading the real embedding model and tokenizer, and creating real ChromaDB / Gemini / requests clients (slow or need keys; covered by the live tests and real runs)
 - [ ] Small evaluation set: questions with known answers to measure accuracy
 - [ ] Measure and limit cost (tokens, number of searches per run)
 - [ ] Caching so the same page is not fetched twice

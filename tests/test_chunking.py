@@ -4,7 +4,7 @@ import pytest
 from functools import partial
 
 from research_agent.knowledge import chunking
-from research_agent.knowledge.chunking import chunk_page, count_words, split_sentences
+from research_agent.knowledge.chunking import chunk_page, chunk_text, count_words, split_sentences
 
 # Tests measure length in words (fast, offline); real use counts model tokens.
 chunk_text = partial(chunking.chunk_text, length=count_words)
@@ -102,3 +102,12 @@ def test_length_is_measured_with_the_given_function() -> None:
     by_chars = chunking.chunk_text(text, max_length=12, overlap=3, length=len)
     assert [c.text for c in by_chars] == ["Aaaaaaaaaa", "bbbbbbbbbb.", "Cc. Dd. Ee."]
     assert all(c.size <= 12 for c in by_chars)
+
+
+def test_overlap_is_dropped_when_a_long_sentence_would_not_fit_next_to_it() -> None:
+    # 10 words per chunk, 4 words overlap: the 8-word sentence can't sit next to a 4-word
+    # overlap, so the overlap is dropped instead of exceeding the limit.
+    text = "One two three four. Five six seven eight. A long sentence with exactly eight words here."
+    chunks = chunk_text(text, max_length=10, overlap=4, length=count_words)
+    assert all(chunk.size <= 10 for chunk in chunks)
+    assert chunks[-1].text == "A long sentence with exactly eight words here."

@@ -380,3 +380,8 @@ def test_a_free_place_is_filled_without_dropping_a_chunk() -> None:
     chunk = typed("a chunk", "chunk", [1, 0, 0], 0.9)
     note = typed("a note", "note", [0, 1, 0], 0.4)
     assert [h.text for h in reserve_note_places([chunk], [chunk, note], 1, 0.9, k=2)] == ["a chunk", "a note"]
+
+
+def test_a_filter_chromadb_rejects_gives_no_results_instead_of_an_error(kb) -> None:
+    kb.add_run(make_run(), run_name="run1")
+    assert kb.search("DeepSeek", where={"$bogus": "x"}) == []

@@ -107,7 +107,7 @@ An AI research agent: give it a topic, it researches the web, writes a sourced r
 - Tests that call real APIs or the internet get `@pytest.mark.live`; they are skipped by default and run with `pytest -m live` (D-021).
 - Offline tests replace external services with fakes passed into constructors (e.g. `LLMClient(client=fake, sleep=...)`).
 - Report actual test output; never claim a test passed without running it.
-- Coverage (D-064): `.\.venv\Scripts\python.exe -m coverage run --source=research_agent -m pytest -p no:cacheprovider -q` then `python -m coverage report -m`; delete `.coverage` afterwards (git-ignored). `tests/test_api_journey.py` is the end-to-end web journey.
+- Coverage (D-064): `.\.venv\Scripts\python.exe -m coverage run --source=research_agent -m pytest -p no:cacheprovider -q` then `python -m coverage report -m`; delete `.coverage` afterwards (git-ignored). Coverage on 2026-12-18: 97% overall; the untested lines are mostly loading real models and clients (covered by live tests). `tests/test_api_journey.py` is the end-to-end web journey.
 
 ## Documentation files
 | File | Purpose |

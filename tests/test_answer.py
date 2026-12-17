@@ -172,3 +172,9 @@ def test_research_is_offered_only_when_the_saved_research_has_no_answer() -> Non
     assert should_offer_research(Answer("q", reason=NOT_IN_PASSAGES))
     assert not should_offer_research(Answer("q", reason=FAILED))           # Gemini down: research needs it too
     assert not should_offer_research(Answer("q", sentences=[AnswerSentence("A fact.", [1])]))
+
+
+def test_empty_sentences_from_the_llm_are_skipped() -> None:
+    llm = FakeLLM(reply(("   ", [1]), ("Founded by Liang Wenfeng.", [1])))
+    answer = answer_question("Who founded DeepSeek?", kb=FakeKB(HITS), llm=llm)
+    assert [s.text for s in answer.sentences] == ["Founded by Liang Wenfeng."]

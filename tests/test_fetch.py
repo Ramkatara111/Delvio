@@ -4,6 +4,8 @@ The network is faked (FakeSession), but trafilatura really runs on our sample
 HTML, so text extraction is tested for real, offline. The `live` tests fetch
 real pages and are skipped unless you run `pytest -m live`.
 """
+import io
+
 import pytest
 import requests
 
@@ -400,3 +402,28 @@ def test_fetched_page_urls_have_no_fragment() -> None:
         .fetch("https://techsite.com/deepseek#intro")
     assert page.url == "https://techsite.com/deepseek"
     assert page.final_url == "https://techsite.com/deepseek"
+
+
+def test_password_protected_pdf_is_a_clear_error() -> None:
+    from pypdf import PdfReader, PdfWriter
+
+    writer = PdfWriter()
+    writer.append(PdfReader(io.BytesIO(make_pdf(PAPER_LINES))))
+    writer.encrypt(user_password="secret", owner_password="owner")
+    locked = io.BytesIO()
+    writer.write(locked)
+    with pytest.raises(FetchError, match="password-protected"):
+        fetcher_for(FakeResponse(locked.getvalue(), content_type="application/pdf")).fetch("https://a.com/p.pdf")
+
+
+def test_long_pdf_stops_reading_pages_once_enough_text_is_kept() -> None:
+    from pypdf import PdfReader, PdfWriter
+
+    writer = PdfWriter()
+    for _ in range(5):    # 5 identical pages of the paper
+        writer.append(PdfReader(io.BytesIO(make_pdf(PAPER_LINES))))
+    pdf = io.BytesIO()
+    writer.write(pdf)
+    page = fetcher_for(FakeResponse(pdf.getvalue(), content_type="application/pdf"), max_chars=300).fetch(
+        "https://a.com/p.pdf")
+    assert page.truncated and len(page.text) <= 300

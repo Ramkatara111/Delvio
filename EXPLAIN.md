@@ -2302,7 +2302,28 @@ A good app tells you what's going on when things go wrong. This task went throug
 
 
 ### Phase 7 — Testing and evaluation
-_Not built yet._
+
+Phase 7 checks the agent's quality as a whole. Most tests already exist, because every task so far was tested as it was built. So this phase starts by **measuring** what's left, not by writing tests blindly.
+
+#### Task: Automated tests for tools, chunking, retrieval and Q&A (done 2026-12-18)
+
+**Measuring first.** `coverage` (installed in Phase 6b) records which lines of code run during the tests:
+```powershell
+.\.venv\Scripts\python.exe -m coverage run --source=research_agent -m pytest -p no:cacheprovider -q
+.\.venv\Scripts\python.exe -m coverage report -m
+```
+The tools, knowledge base and Q&A modules were already at **95%**. The report's "Missing" column lists the exact untested lines, and reading them showed two kinds:
+
+| Kind | Examples | What I did |
+|---|---|---|
+| **Real gaps**: logic that could break unnoticed | the retrieval evaluation runner and its printed report (only 61% tested); a long sentence that can't fit next to the overlap; a search filter ChromaDB rejects; an empty sentence from Gemini; a password-protected PDF; a long PDF that should stop reading early | **7 new tests** |
+| **Wiring to the real world** | loading the real embedding model and tokenizer, creating real ChromaDB / Gemini / web clients | left alone: these need the real model (seconds to load) or API keys. The live tests (`pytest -m live`) and real runs cover them |
+
+**Two testing tricks worth knowing:**
+- **A fake knowledge base** for the evaluation runner: it answers each question with scripted results. So the test checks the counting ("the answer is in place 2", "hit@3 = 50%") without any model or database.
+- **Building test files in code:** the PDF tests make real PDFs in memory, including a password-protected one (pypdf can encrypt), and a 5-page one to check the fetcher stops reading once it has enough text.
+
+**Result:** these modules went from 95% to **98%**, and the whole agent is at **97%**. **431 tests pass.** As in Phase 6b: 98% means almost every line *ran* in some test, not that every line is *right*. The next task, measuring answer accuracy on known questions, checks the second part.
 
 ### Phase 8 — Polish and documentation
 _Not built yet._
