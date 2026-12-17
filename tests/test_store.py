@@ -115,3 +115,70 @@ def test_ids_depend_on_url_and_text() -> None:
     assert note_id("https://a.com", "x") != note_id("https://b.com", "x")
     assert chunk_id("https://a.com", 0) != chunk_id("https://a.com", 1)
     assert clean_metadata({"a": None, "b": 2}) == {"a": "", "b": 2}
+
+
+# --- Exact copies from different URLs (D-045) -----------------------------------------------
+
+def meta_of(kb, item_id: str) -> dict:
+    return kb.collection.get(ids=[item_id], include=["metadatas"])["metadatas"][0]
+
+
+def test_an_exact_copy_on_another_url_is_stored_once_with_both_urls(kb) -> None:
+    run = make_run()
+    # c.com repeats a.com's note word for word (only case and punctuation differ).
+    run.findings[0].pages[2].notes.append("deepseek was founded in 2023, by Liang Wenfeng")
+    added = kb.add_run(run)
+    assert (added.notes, added.copies) == (6, 1)
+    meta = meta_of(kb, note_id("https://a.com", "DeepSeek was founded in 2023 by Liang Wenfeng."))
+    assert meta["url"] == "https://a.com" and meta["other_urls"] == "https://c.com"
+
+
+def test_a_copy_in_a_later_run_adds_its_url_to_the_stored_item(kb) -> None:
+    kb.add_run(make_run())
+    later = make_run()
+    later.findings = [later.findings[1]]
+    later.findings[0].pages[1].url = "https://copy.com"          # d.com's note, now on copy.com
+    added = kb.add_run(later)
+    assert added.copies == 1
+    meta = meta_of(kb, note_id("https://d.com", "R1 was trained for $5.6M."))
+    assert meta["other_urls"] == "https://copy.com"
+    assert kb.counts()["note"] == 6
+
+
+def test_re_adding_keeps_the_collected_urls(kb) -> None:
+    run = make_run()
+    run.findings[0].pages[2].notes.append("DeepSeek was founded in 2023 by Liang Wenfeng.")
+    kb.add_run(run)
+    kb.add_run(run)                                              # same run again
+    meta = meta_of(kb, note_id("https://a.com", "DeepSeek was founded in 2023 by Liang Wenfeng."))
+    assert meta["other_urls"] == "https://c.com"
+    assert kb.counts()["note"] == 6
+
+
+def test_similar_but_different_facts_are_both_kept(kb) -> None:
+    run = make_run()
+    run.findings[1].pages[1].notes = ["R1 was trained for $5.6M.", "V3 was trained for $5.6M."]
+    added = kb.add_run(run)
+    assert added.copies == 0 and kb.counts()["note"] == 7
+
+
+def test_identical_chunks_of_two_pages_are_stored_once(kb, tmp_path) -> None:
+    save_page(long_page("https://a.com", sentences=10), tmp_path)
+    save_page(long_page("https://b.com", sentences=10), tmp_path)    # same text, other site
+    added = kb.add_run(make_run())
+    assert (added.chunks, added.copies) == (1, 1)
+    meta = meta_of(kb, chunk_id("https://a.com", 0))
+    assert meta["other_urls"] == "https://b.com"
+
+
+def test_a_copy_stored_twice_before_is_cleaned_up(kb) -> None:
+    # Before D-045 a copy on another URL got its own item; re-adding must remove it.
+    copy = "DeepSeek was founded in 2023 by Liang Wenfeng."
+    run = make_run()
+    run.findings[0].pages[2].notes.append(copy)                 # c.com repeats a.com's note
+    old_id = note_id("https://c.com", copy)
+    kb.collection.upsert(ids=[old_id], documents=[copy], embeddings=[[0.0, 0.0, 1.0]],
+                         metadatas=[{"type": "note", "url": "https://c.com", "text_key": "old"}])
+    kb.add_run(run)
+    assert kb.collection.get(ids=[old_id])["ids"] == []
+    assert kb.counts()["note"] == 6

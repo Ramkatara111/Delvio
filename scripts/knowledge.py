@@ -49,7 +49,8 @@ def main() -> int:
         start = time.time()
         added = kb.add_run(run, run_name=path.stem)
         print(f"{path.name}: {added.notes} notes, {added.chunks} chunks from {added.pages_with_text} page(s); "
-              f"{len(added.pages_without_text)} page(s) without saved text ({time.time() - start:.1f}s)")
+              f"{len(added.pages_without_text)} page(s) without saved text; {added.copies} exact "
+              f"copies stored once ({time.time() - start:.1f}s)")
     print(f"Stored now: {kb.counts()}  (total {kb.count()})")
     return 0
 

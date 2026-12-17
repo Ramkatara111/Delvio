@@ -1,6 +1,6 @@
 # PLAN.md — AI Research Agent
 
-> **Status:** Phases 0–3 complete. Phase 4 in progress: chunks and notes can be embedded and stored in ChromaDB; the knowledge base holds the 941 notes of the 8 saved runs. Next: avoid duplicates across sources, then retrieval.
+> **Status:** Phases 0–3 complete. Phase 4 in progress: chunks and notes are embedded and stored in ChromaDB without duplicates; the knowledge base holds the 940 notes of the 8 saved runs. Next: retrieval.
 > **Last updated:** 2026-12-17
 
 ## 1. What we are building
@@ -124,7 +124,8 @@ Legend: `[ ]` not started · `[~]` in progress · `[x]` done and tested
 - [x] Chunk fetched pages into pieces with overlap — `knowledge/chunking.py`: whole sentences, at most 250 tokens counted with the embedding model's own tokenizer, 50 tokens overlap (D-042). Counting words first was badly wrong: 74% of chunks were over the model's 256-token window (C-017). On 4 real pages: 377 chunks, all ≤ 252 tokens
 - [x] Create embeddings for each chunk — `knowledge/embeddings.py`: `Embedder.embed(texts)` with the local all-MiniLM-L6-v2 (384 numbers, normalised, batches of 32, warns about texts over the 256-token window; D-043). On the CPU: 377 real chunks in ~11 s, 941 notes in ~4 s. First look at meaning: notes matched 5 test questions better than raw chunks (0.77–0.87 vs 0.58–0.76)
 - [x] Store chunks and notes + embeddings + metadata (type chunk/note, URL, title, topic, date, reliability) in a vector DB — `knowledge/store.py`: `KnowledgeBase.add_run(run)` into ChromaDB in `data/knowledge/` (cosine distance, our own embeddings; ids from content, so adding a run twice stores nothing twice; a page's chunks are replaced as a whole; D-044). `python -m scripts.knowledge add --all | stats`. Live: all 941 notes of the 8 saved runs stored (9 MB); a test with 5 re-downloaded pages added 46 chunks
-- [ ] Avoid storing duplicates (same URL / same text)
+- [x] Avoid storing duplicates (same URL / same text) — same URL: content-based ids (D-044); same text on another URL (ignoring case and punctuation): stored once, the item lists every URL in `other_urls` (D-045). Near-duplicates are kept on purpose: "DeepSeek V3 supports 128K tokens" vs "DeepSeek R1 …" are 0.98 similar but different facts. Live: 1 exact copy among the 941 notes merged → 940
+- [ ] (retrieval) Keep near-duplicate results from crowding out others in the top-k
 - [ ] Retrieval function: question → top-k most relevant chunks
 - [ ] Test retrieval quality on known questions
 

@@ -12,10 +12,15 @@ reliability.
     kb.counts()          # {"note": 941, "chunk": 0}
 
 Each item has an id made from its content, so adding the same run again
-updates items instead of storing them twice.
+updates items instead of storing them twice. Exact copies of a text from
+different URLs (syndicated articles, repeated site boilerplate) are stored
+once, and the item lists every URL it appeared on (D-045). Near-duplicates
+are kept: "DeepSeek V3 supports 128K tokens" and "DeepSeek R1 supports 128K
+tokens" are 0.98 similar but different facts.
 """
 import hashlib
 import logging
+import re
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -49,6 +54,7 @@ class AddResult:
     chunks: int = 0
     pages_with_text: int = 0
     pages_without_text: list[str] = field(default_factory=list)   # URLs: notes only
+    copies: int = 0             # exact copies of an already stored text: URL added, not stored again
 
 
 def fingerprint(text: str, length: int = 16) -> str:
@@ -62,6 +68,16 @@ def note_id(url: str, note: str) -> str:
 
 def chunk_id(url: str, index: int) -> str:
     return f"chunk-{fingerprint(url)}-{index}"
+
+
+def text_key(text: str) -> str:
+    """The same for texts that differ only in case, spacing or punctuation."""
+    return fingerprint(re.sub(r"[^a-z0-9]+", " ", text.lower()).strip(), 20)
+
+
+def url_list(other_urls: str) -> list[str]:
+    """The `other_urls` label (URLs separated by spaces) as a list."""
+    return other_urls.split()
 
 
 def clean_metadata(metadata: dict[str, Any]) -> dict[str, str | int]:
@@ -82,7 +98,7 @@ def run_items(
         for page in findings.pages:
             for note in page.notes:
                 items.append(Item(note_id(page.url, note), note, clean_metadata({
-                    "type": "note", "url": page.url, "title": page.title, "topic": run.topic,
+                    "type": "note", "text_key": text_key(note), "other_urls": "", "url": page.url, "title": page.title, "topic": run.topic,
                     "run": run_name, "question": findings.sub_question.question,
                     "published_date": page.published_date, "fetched_at": page.fetched_at,
                     "kind": page.kind, "source_type": page.source_type, "reliability": page.reliability,
@@ -97,13 +113,24 @@ def run_items(
         result.pages_with_text += 1
         for chunk in chunk_page(page, length=chunk_length):
             items.append(Item(chunk_id(url, chunk.index), chunk.text, clean_metadata({
-                "type": "chunk", "url": url, "title": source.title, "topic": run.topic,
+                "type": "chunk", "text_key": text_key(chunk.text), "other_urls": "", "url": url, "title": source.title, "topic": run.topic,
                 "run": run_name, "question": "", "chunk_index": chunk.index,
                 "published_date": source.published_date, "fetched_at": page.fetched_at,
                 "kind": source.kind, "source_type": source.source_type, "reliability": source.reliability,
             })))
             result.chunks += 1
     return items, result
+
+
+def stored_ids(stored: dict[str, tuple[str, dict]]) -> set[str]:
+    return {item_id for item_id, _ in stored.values()}
+
+
+def add_url(metadata: dict, url: str) -> None:
+    """Record that this item's text also appeared on `url` (unless already known)."""
+    others = url_list(str(metadata.get("other_urls", "")))
+    if url != metadata["url"] and url not in others:
+        metadata["other_urls"] = " ".join(others + [url])
 
 
 class KnowledgeBase:
@@ -143,7 +170,9 @@ class KnowledgeBase:
             self.collection.delete(where={"$and": [{"type": "chunk"}, {"url": url}]})
         # The same note can appear twice in one run (one page, two questions): keep one.
         unique = list({item.id: item for item in items}.values())
+        unique, result.copies = self._merge_copies(unique)
         result.notes = sum(item.metadata["type"] == "note" for item in unique)
+        result.chunks = sum(item.metadata["type"] == "chunk" for item in unique)
         for start in range(0, len(unique), UPSERT_BATCH):
             batch = unique[start:start + UPSERT_BATCH]
             self.collection.upsert(
@@ -153,9 +182,68 @@ class KnowledgeBase:
                 metadatas=[item.metadata for item in batch],
             )
         logger.info("knowledge base: run %r added: %d notes, %d chunks from %d page(s); %d page(s) "
-                    "without saved text", run.topic, result.notes, result.chunks,
-                    result.pages_with_text, len(result.pages_without_text))
+                    "without saved text; %d exact copies stored once", run.topic, result.notes,
+                    result.chunks, result.pages_with_text, len(result.pages_without_text), result.copies)
         return result
+
+    def _merge_copies(self, items: list[Item]) -> tuple[list[Item], int]:
+        """Store each exact text once (D-045). Returns the items still to store
+        and how many were copies whose URL was added to another item instead."""
+        # 1. Copies inside this run: the first item keeps the text, the others give their URL.
+        first: dict[str, Item] = {}
+        to_store: list[Item] = []
+        copies = 0
+        dropped: list[str] = []     # ids of copies; an older version may still be stored
+        for item in items:
+            original = first.get(item.metadata["text_key"])
+            if original is None:
+                first[item.metadata["text_key"]] = item
+                to_store.append(item)
+            else:
+                add_url(original.metadata, str(item.metadata["url"]))
+                dropped.append(item.id)
+                copies += 1
+
+        # 2. Copies of texts already stored (from earlier runs or other pages).
+        stored = self._stored_by_key([str(item.metadata["text_key"]) for item in to_store])
+        remaining: list[Item] = []
+        updates: dict[str, dict] = {}
+        for item in to_store:
+            match = stored.get(str(item.metadata["text_key"]))
+            if match is None:
+                remaining.append(item)
+                continue
+            stored_id, stored_meta = match
+            if stored_id == item.id:
+                # The same item again (same URL): keep the URLs it already collected.
+                for url in url_list(str(stored_meta.get("other_urls", ""))):
+                    add_url(item.metadata, url)
+                remaining.append(item)
+            else:
+                meta = updates.setdefault(stored_id, dict(stored_meta))
+                for url in [str(item.metadata["url"])] + url_list(str(item.metadata["other_urls"])):
+                    add_url(meta, url)
+                dropped.append(item.id)
+                copies += 1
+        # A copy stored before D-045 (under its own id) would stay a duplicate: remove it.
+        stale = [item_id for item_id in dropped if item_id not in updates and item_id not in stored_ids(stored)]
+        if stale:
+            self.collection.delete(ids=stale)
+        if updates:
+            self.collection.update(ids=list(updates), metadatas=list(updates.values()))
+        return remaining, copies
+
+    def _stored_by_key(self, keys: list[str]) -> dict[str, tuple[str, dict]]:
+        """Stored items whose text_key is one of `keys`: key -> (id, metadata)."""
+        found: dict[str, tuple[str, dict]] = {}
+        for start in range(0, len(keys), UPSERT_BATCH):
+            batch = keys[start:start + UPSERT_BATCH]
+            if not batch:
+                continue
+            got = self.collection.get(where={"text_key": {"$in": batch}}, include=["metadatas"])
+            for item_id, meta in zip(got["ids"], got["metadatas"]):
+                found.setdefault(meta["text_key"], (item_id, meta))
+        return found
 
     def count(self) -> int:
         """How many items (chunks + notes) are stored."""

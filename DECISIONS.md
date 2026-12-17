@@ -418,6 +418,15 @@ Records important choices: what was decided, what else was considered, and why. 
 - **Reasons:** One search can return the best of both kinds, and a label filter (`type`, `reliability`, `topic`) can still narrow it; follow-up questions may span runs, so C would need many searches. Content-based ids make adding a run repeatable: running it twice changes nothing (tested live: 941 notes both times).
 - **Consequences:** The same fact from two different URLs is still stored twice (next task). A note's labels (run, question) are those of the last run that stored it. Old runs from before D-031 have no reliability ("unknown").
 
+## D-045: Store exact copies once (with all their URLs); keep near-duplicates
+- **Date:** 2026-12-17
+- **Status:** Decided
+- **Context:** Phase 4 task "avoid storing duplicates". Same URL + same text was already one item (D-044). Open: the same text from different URLs. Measured on the 941 stored notes: 1 exact copy (blog.python.org / python.org), 25 pairs from different URLs with similarity ≥ 0.95, 115 pairs ≥ 0.90 — but similar is not the same: "DeepSeek **V3** supports a context length of 128,000 tokens" vs "DeepSeek **R1** supports …" scored **0.978**, and R1's vs V3's benchmark scores 0.907.
+- **Options considered:** (A) drop near-duplicates above a similarity threshold when storing; (B) store exact copies once, keep near-duplicates; (C) store everything, handle duplicates only when searching.
+- **Decision:** B. A text is an exact copy if it is equal after ignoring case, spaces and punctuation (`text_key`, a hash). The first item keeps the text; each copy's URL is added to its `other_urls` label (space-separated), within a run and across runs. A copy stored under its own id before this change is deleted when its run is added again. Near-duplicates (different wording) are stored as they are; crowding in search results will be handled in the retrieval task.
+- **Reasons:** A would delete different facts (the 0.978 pair) and hide contradictions such as "$5.6M" vs "$5.58M" (0.927). Exact copies carry no new information (syndicated articles, repeated site boilerplate), but where they appeared does: keeping every URL keeps the corroboration for citations.
+- **Consequences:** Reworded copies of the same fact from different sources stay separate items (they are also separate confirmations). If a page whose chunk was the "first" of a copy is re-added and changed, that chunk's other URLs are lost until the other page's run is re-added.
+
 ---
 
 ## Open questions (need the user's approval — NOT decided)

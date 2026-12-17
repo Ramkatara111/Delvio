@@ -4,7 +4,7 @@ This file explains the whole project in simple language: what we are building, t
 
 It is updated after every completed task. Sections for phases that are not built yet say so; nothing here describes code that does not exist.
 
-> **Current status (2026-12-17):** Phases 0–3 complete. Phase 4: chunks and notes are embedded and stored in ChromaDB (`scripts.knowledge`); the knowledge base holds the 941 notes of the 8 saved runs. Next: avoiding duplicates across sources, then retrieval.
+> **Current status (2026-12-17):** Phases 0–3 complete. Phase 4: chunks and notes are embedded and stored in ChromaDB without duplicates (`scripts.knowledge`); the knowledge base holds the 940 notes of the 8 saved runs. Next: retrieval (question → most relevant chunks and notes).
 
 ---
 
@@ -1530,6 +1530,38 @@ Try it (no quota):
 ```
 
 **Tests.** 8 new, with an in-memory ChromaDB (a fresh collection per test) and a fake embedder: labels stored (and `None` → `""`), pages without text give notes only, saved pages are chunked and labelled, adding twice stores nothing twice, a shorter page leaves no old chunks, a repeated note is stored once, the stored embeddings are ours, ids depend on URL and text. **261 offline tests pass.**
+
+#### Task: Avoid storing duplicates (done 2026-12-17)
+
+**Two kinds of duplicate.**
+- *Same URL, same text* (adding a run twice): already solved by content-based ids (previous task).
+- *Same text from different URLs*: e.g. a news agency's article copied by other sites, or a cookie notice repeated on every page of a website.
+
+**Measure first.** Before choosing, I compared all 941 stored notes with each other:
+| | Pairs from different URLs |
+|---|---|
+| Exact copies (same words, ignoring case/punctuation) | **1** (blog.python.org and python.org, the JIT compiler sentence) |
+| Similarity ≥ 0.95 | 25 — mostly the same fact in other words |
+| Similarity ≥ 0.90 | 115 |
+
+and found a warning in the "similar" group:
+```
+0.978  DeepSeek V3 supports a context length of 128,000 tokens.
+       DeepSeek R1 supports a context length of 128,000 tokens.     <- a different model!
+0.907  DeepSeek-R1 achieved 97.3 percent on MATH-500 ...
+       DeepSeek-V3 achieved 90.2 percent on MATH-500 ...            <- different numbers
+```
+Embeddings capture the *topic and wording*; a changed model name or number moves them only a little. So "delete anything above 0.95" would **delete real, different facts** and hide contradictions.
+
+**The decision (D-045).**
+- **Exact copies are stored once.** Every text gets a `text_key` label: a hash of the text with case, spaces and punctuation ignored. If an item with the same key exists (from this run or an earlier one), the new copy isn't stored; instead its URL is added to that item's **`other_urls`** label. The fact is kept once, and the information "two sites say this" — corroboration, useful for citations — is kept too.
+- **Near-duplicates are kept.** They are different sources confirming (or slightly contradicting) each other. If they crowd the top results of a search, that is handled in the retrieval task, where the question is known.
+
+**One subtle case.** The JIT copy was already stored *twice* (under two ids) before this change. Re-adding its run would merge the URLs but leave the second, older item behind. So when a copy is dropped, any older item stored under its own id is deleted too (a test simulates exactly this).
+
+**Live (no quota):** re-adding all 8 runs reported "1 exact copies stored once" for the Python run; the knowledge base went from 941 to **940 notes**, and the JIT sentence is now one item: url `blog.python.org/...`, other_urls `www.python.org/...`. Adding everything again: still 940.
+
+**Tests.** 6 new: a copy (differing only in case and punctuation) on another URL is stored once with both URLs; a copy in a later run adds its URL to the stored item; re-adding keeps the collected URLs; similar but different facts are both kept; identical chunks of two pages are stored once; an old duplicate from before the change is cleaned up. **267 offline tests pass.**
 
 ### Phase 5 — Follow-up Q&A (answering with RAG)
 _Not built yet._
