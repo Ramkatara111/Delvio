@@ -4,7 +4,7 @@ This file explains the whole project in simple language: what we are building, t
 
 It is updated after every completed task. Sections for phases that are not built yet say so; nothing here describes code that does not exist.
 
-> **Current status (2026-12-17):** Phases 0, 1 and 2 complete. Phase 3 in progress: the agent writes a Markdown report (summary, sections with key points and contradictions, open questions, renumbered sources) from a saved run. Next: clickable citations and saving reports to `reports/`.
+> **Current status (2026-12-17):** Phases 0, 1 and 2 complete. Phase 3 in progress: the agent writes a Markdown report (summary, sections, contradictions, open questions, sources) with clickable citations, from a saved run. Next: saving reports to `reports/`.
 
 ---
 
@@ -1287,6 +1287,30 @@ Progress lines go to the screen; only the report goes into `report.md`. (Saving 
 - Still visible: publication dates from pages are unreliable (Wikipedia shows "2024-11-26"), and one source's URL from the search results is odd (`https://git@github.com/...`). Both come from earlier steps; the report shows them as found.
 
 **Tests.** 14 new offline tests: one call per question with notes plus one for the summary; summary citations checked; a failed section and a failed summary are retried once after the wait (and the report says so if they fail twice); the overview prompt marks uncertain points and contradictions; all parts appear in order; sources renumbered in order of first citation, uncited ones left out; weak points and contradictions marked; the source line format; long titles shortened. **205 offline tests pass.**
+
+#### Task: Clickable citations (done 2026-12-17)
+
+**What changed.** In the report, every `[n]` is now a **link**: click it and the page jumps to source n in the list at the bottom. There, the source's **title is a link to the web page**, followed by the website's name, its type, reliability rating and dates:
+
+> …at a fraction of the cost of Western competitors. **[4]** **[5]**
+> …
+> 4. <u>Significance of DeepSeek R1 Model: Disruption, Trust, and the Future of AI</u> — build5nines.com (…, published 2025-01-28, read 2026-12-17)
+
+**How it works in Markdown** (D-038). Two small pieces:
+1. A **link** in Markdown is `[text](target)`. A target starting with `#` means "a place in this same page". So a citation is written `[[4]](#source-4)`: the text is `[4]` (with its brackets), the target is the place called `source-4`.
+2. That place is an **anchor**: an empty HTML tag `<a id="source-4"></a>` at the start of source 4's line. Markdown allows small pieces of HTML; viewers jump to the element whose `id` matches.
+
+`cite_links()` writes the links; `source_anchor(4)` gives `"source-4"`, so both sides always use the same name. The title link uses `[Title](<url>)`: the angle brackets allow URLs containing spaces or brackets, and any `[` `]` inside a title are escaped (`\[`) so they can't break the link.
+
+**Why link to the source list and not straight to the page?** In the list the reader first sees *what* the source is: its title, website and reliability rating. From there one more click opens the page.
+
+**Also:** sources from runs saved before rating existed (D-031) now show "not rated" instead of "unknown, reliability unknown".
+
+**Tests.** Updated the expected Markdown, and added: a test that **every citation link has exactly one matching anchor** (no link points nowhere, no source is listed twice), and that brackets in titles are escaped and the website name is clean (`www.reuters.com` → `reuters.com`; the odd `git@github.com` URL → `github.com`). **207 offline tests pass.**
+
+**Live check in a browser.** I wrote a real report from the saved "What is DeepSeek-R1?" run (3 Gemini calls), turned the Markdown into a web page and clicked a `[4]`:
+- The first try, opening the file directly in the app's browser pane, didn't jump. The pane opens local files as a `data:` page, which ignores in-page links (the anchor itself was fine: scrolling to it by code worked).
+- Served from a small local web server (`http://localhost`), clicking `[4]` **jumped to source 4** in the list; the 46 citation links had 0 broken targets. Lesson: test in conditions like the real ones.
 
 ### Phase 4 — Knowledge base (storing for RAG)
 _Not built yet._

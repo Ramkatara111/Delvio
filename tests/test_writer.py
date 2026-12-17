@@ -117,11 +117,11 @@ def test_sources_are_renumbered_in_order_of_first_citation() -> None:
     # first cited: 3 (summary), then 1, 2 (q1), then 4 (q2)
     assert report_numbering(report) == {3: 1, 1: 2, 2: 3, 4: 4}
     md = render_markdown(report)
-    assert "DeepSeek is funded by High-Flyer. [1]" in md
-    assert "- DeepSeek was founded in 2023 by Liang Wenfeng. [2][3]" in md
+    assert "DeepSeek is funded by High-Flyer. [[1]](#source-1)" in md
+    assert "- DeepSeek was founded in 2023 by Liang Wenfeng. [[2]](#source-2)[[3]](#source-3)" in md
     sources = md[md.index("## Sources"):]
-    assert sources.splitlines()[2].startswith("1. Title c.com — <https://c.com>")
-    assert "4. Title d.com — <https://d.com>" in sources
+    assert sources.splitlines()[2].startswith('1. <a id="source-1"></a>[Title c.com](<https://c.com>) — c.com')
+    assert '4. <a id="source-4"></a>[Title d.com](<https://d.com>)' in sources
 
 
 def test_uncited_sources_are_not_listed() -> None:
@@ -135,18 +135,26 @@ def test_uncited_sources_are_not_listed() -> None:
 def test_weak_points_and_contradictions_are_marked() -> None:
     report, *_ = build(Q1, Q2, overview(("x", [1])))
     md = render_markdown(report)
-    assert "R1 cost $5.6M to train. [4] *(uncertain: only low-reliability sources)*" in md
+    assert "R1 cost $5.6M to train. [[4]](#source-4) *(uncertain: only low-reliability sources)*" in md
     assert "> ⚠️ **Sources disagree: R1 training cost**" in md
-    assert "> - $5.6M [4] *(uncertain: only low-reliability sources)*" in md
-    assert "> - $294K [1]" in md                     # the summary cites run source 1 first
+    assert "> - $5.6M [[4]](#source-4) *(uncertain: only low-reliability sources)*" in md
+    assert "> - $294K [[1]](#source-1)" in md         # the summary cites run source 1 first
 
 
 def test_source_line_shows_type_reliability_and_dates() -> None:
     source = Source(id=7, url="https://arxiv.org/pdf/1.pdf", title="  The  R1 paper ", kind="pdf",
                     published_date="2025-01-22", fetched_at="2026-12-17T10:00:00+00:00",
                     questions=[1], notes_count=3, source_type="academic", reliability="high")
-    assert source_line(source) == ("The R1 paper — <https://arxiv.org/pdf/1.pdf> "
+    assert source_line(source) == ("[The R1 paper](<https://arxiv.org/pdf/1.pdf>) — arxiv.org "
                                    "(academic, reliability high, PDF, published 2025-01-22, read 2026-12-17)")
+
+
+def test_source_line_escapes_brackets_and_shows_a_clean_website() -> None:
+    source = Source(id=1, url="https://git@github.com/x/y", title="[Draft] Notes", kind="html",
+                    published_date=None, fetched_at="", questions=[1], notes_count=1)
+    assert source_line(source).startswith("[\\[Draft\\] Notes](<https://git@github.com/x/y>) — github.com ")
+    source.url = "https://www.reuters.com/a"
+    assert " — reuters.com (" in source_line(source)
 
 
 def test_render_works_on_a_hand_made_report() -> None:
@@ -157,9 +165,20 @@ def test_render_works_on_a_hand_made_report() -> None:
     md = render_markdown(report)
     assert "researched 2026-12-17 · 1 sources" in md
     assert "## Open questions" not in md               # left out when empty
-    assert md.endswith("1. X — <https://x.com> (unknown, reliability unknown)\n")
+    assert md.endswith('1. <a id="source-1"></a>[X](<https://x.com>) — x.com (not rated)\n')
 
 
 def test_long_titles_are_shortened_at_a_word() -> None:
     assert shorten("short title", 100) == "short title"
     assert shorten("GitHub - deepseek tracker: news, releases and rumours", 30) == "GitHub - deepseek tracker..."
+
+
+def test_every_citation_link_has_a_matching_source_anchor() -> None:
+    # A citation that points nowhere would be a broken link in the report.
+    import re
+    report, *_ = build(Q1, Q2, overview(("DeepSeek is funded by High-Flyer.", [3, 1])))
+    md = render_markdown(report)
+    links = set(re.findall(r"\]\(#(source-\d+)\)", md))
+    anchors = re.findall(r'<a id="(source-\d+)"></a>', md)
+    assert links == set(anchors)                   # every link has a target, every source is cited
+    assert len(anchors) == len(set(anchors)) == 4  # no anchor twice

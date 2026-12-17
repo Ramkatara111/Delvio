@@ -355,6 +355,15 @@ Records important choices: what was decided, what else was considered, and why. 
 - **Reasons:** A would mean a very long prompt and a long free-text answer whose citations are hard to check — exactly what D-035 avoids. With B, every sentence in the report has passed a code check. Renumbering avoids gaps like [1][2][5] (the run has sources nobody cites) and makes the list read naturally.
 - **Consequences:** About one Gemini call per sub-question + 1 (≈6 for a 5-question run), no searches. The report's [n] numbers differ from the run file's numbers (the mapping is `report_numbering()`). The summary is the only part written across sections, so it is the most "creative" part; it is still limited to cited key points.
 
+## D-038: Clickable citations — link to the source list, not straight to the page
+- **Date:** 2026-12-17
+- **Status:** Decided
+- **Context:** Phase 3. The report's `[n]` citations were plain text.
+- **Options considered:** (A) `[n]` links straight to the source's web page; (B) `[n]` jumps to entry n in the report's source list, whose title links to the page; (C) Markdown footnotes (`[^1]`).
+- **Decision:** B. A citation is written `[[3]](#source-3)` (shown as **[3]**); each source entry starts with an empty HTML anchor `<a id="source-3"></a>` and its title is a link `[Title](<url>)`, followed by the website name (e.g. `reuters.com`), type, reliability and dates.
+- **Reasons:** B shows the reader *what* the source is (title, website, reliability rating) before they leave the report; with A they'd only see a URL. C isn't supported by every Markdown viewer and renumbers by itself, which would fight our own numbering (D-037). The `<url>` form allows URLs with spaces or brackets; square brackets in titles are escaped so they can't break the link.
+- **Consequences:** The raw Markdown is harder to read in a plain text editor (`[[3]](#source-3)` instead of `[3]`); viewers (GitHub, VS Code preview, the later React UI) show it nicely. A test checks every link has exactly one matching anchor.
+
 ---
 
 ## Open questions (need the user's approval — NOT decided)

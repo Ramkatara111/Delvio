@@ -10,7 +10,9 @@ Steps (D-037):
    If it fails, it is also retried once after a wait.
 3. `render_markdown()` turns it all into a Markdown document. Only sources
    the report actually cites are listed, renumbered 1, 2, 3, ... in the
-   order they first appear, so the reader never sees gaps.
+   order they first appear, so the reader never sees gaps. Every [n] is a
+   link that jumps to source n in that list, and each source's title links
+   to the page itself (D-038).
 
     from research_agent.agent.run_store import load_run
     from research_agent.report.writer import write_report, render_markdown
@@ -19,6 +21,7 @@ Steps (D-037):
 """
 import logging
 import time
+from urllib.parse import urlparse
 from dataclasses import dataclass, field
 from typing import Callable
 
@@ -198,10 +201,23 @@ def cited_ids(sections: list[QuestionSynthesis]) -> set[int]:
 
 # --- Markdown -------------------------------------------------------------------------
 
-def cite(source_ids: list[int], numbers: dict[int, int] | None = None) -> str:
-    """[2][5] - optionally translated to the report's own numbering."""
-    ids = [numbers[sid] for sid in source_ids] if numbers else source_ids
-    return "".join(f"[{n}]" for n in sorted(ids))
+def cite(source_ids: list[int]) -> str:
+    """Plain citations, [2][5], for the LLM prompt (the run's own numbers)."""
+    return "".join(f"[{n}]" for n in sorted(source_ids))
+
+
+def source_anchor(number: int) -> str:
+    """The id of source `number` in the source list, e.g. "source-3"."""
+    return f"source-{number}"
+
+
+def cite_links(source_ids: list[int], numbers: dict[int, int]) -> str:
+    """Clickable citations: [[2]](#source-2)[[5]](#source-5), shown as [2][5].
+
+    Each one jumps to that source in the report's source list (D-038).
+    """
+    report_numbers = sorted(numbers[sid] for sid in source_ids)
+    return "".join(f"[[{n}]](#{source_anchor(n)})" for n in report_numbers)
 
 
 def report_numbering(report: Report) -> dict[int, int]:
@@ -241,7 +257,7 @@ def render_markdown(report: Report) -> str:
         "",
     ]
     if report.summary:
-        lines.append(" ".join(f"{p.text} {cite(p.source_ids, numbers)}" for p in report.summary))
+        lines.append(" ".join(f"{p.text} {cite_links(p.source_ids, numbers)}" for p in report.summary))
     else:
         lines.append("*No summary could be written for this report.*")
 
@@ -254,12 +270,12 @@ def render_markdown(report: Report) -> str:
                 lines.append("*The research found no usable sources for this question.*")
         for point in section.key_points:
             uncertain = f" {UNCERTAIN}" if point.weak else ""
-            lines.append(f"- {point.text} {cite(point.source_ids, numbers)}{uncertain}")
+            lines.append(f"- {point.text} {cite_links(point.source_ids, numbers)}{uncertain}")
         for contradiction in section.contradictions:
             lines += ["", f"> ⚠️ **Sources disagree: {contradiction.subject}**"]
             for claim in contradiction.claims:
                 uncertain = f" {UNCERTAIN}" if claim.weak else ""
-                lines.append(f"> - {claim.text} {cite(claim.source_ids, numbers)}{uncertain}")
+                lines.append(f"> - {claim.text} {cite_links(claim.source_ids, numbers)}{uncertain}")
             if contradiction.explanation:
                 lines.append(f">\n> Reason given in the sources: {contradiction.explanation}")
 
@@ -270,7 +286,8 @@ def render_markdown(report: Report) -> str:
     lines += ["", "## Sources", ""]
     by_id = {source.id: source for source in report.sources}
     for sid, number in sorted(numbers.items(), key=lambda item: item[1]):
-        lines.append(f"{number}. {source_line(by_id[sid])}")
+        # The empty <a id=...> is the target the [n] links jump to.
+        lines.append(f'{number}. <a id="{source_anchor(number)}"></a>{source_line(by_id[sid])}')
     return "\n".join(lines) + "\n"
 
 
@@ -285,13 +302,20 @@ def shorten(text: str, max_chars: int) -> str:
 
 
 def source_line(source: Source) -> str:
-    """One entry of the source list: title, URL, type, reliability, dates."""
+    """One entry of the source list: the title (a link to the page), website, type, reliability, dates."""
     title = shorten(" ".join(source.title.split()), REPORT_TITLE_MAX_CHARS) or source.url
-    details = [source.source_type, f"reliability {source.reliability}"]
+    # Square brackets in a title would break the [title](url) link syntax.
+    title = title.replace("[", "\\[").replace("]", "\\]")
+    website = urlparse(source.url).netloc.split("@")[-1].removeprefix("www.")
+    if source.source_type == source.reliability == "unknown":
+        details = ["not rated"]   # runs saved before sources were rated (D-031)
+    else:
+        details = [source.source_type, f"reliability {source.reliability}"]
     if source.kind == "pdf":
         details.append("PDF")
     if source.published_date:
         details.append(f"published {source.published_date}")
     if source.fetched_at:
         details.append(f"read {source.fetched_at[:10]}")
-    return f"{title} — <{source.url}> ({', '.join(details)})"
+    # <url> in the link allows URLs with spaces or brackets.
+    return f"[{title}](<{source.url}>) — {website} ({', '.join(details)})"
