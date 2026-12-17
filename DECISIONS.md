@@ -310,6 +310,15 @@ Records important choices: what was decided, what else was considered, and why. 
 - **Reasons:** Built into Python (no new dependency, free), standard in every Python project, and the user learns the normal way to do it. Plain text is easy to read in any editor. A tracing service would be another account and is not needed at this size.
 - **Consequences:** A small run writes about 17 KB of log. The first real log already showed why a run was slow (Gemini 503 retries) and a waste to fix (C-011). Tests that call `setup_logging` must restore the global logger afterwards (a fixture in `tests/test_logging_setup.py` does this).
 
+## D-033: Recognise bot-check pages with simple rules in the fetcher
+- **Date:** 2026-12-17
+- **Status:** Decided
+- **Context:** "Are you a robot?" pages were accepted as real pages and cost a note-taking LLM call each (C-011).
+- **Options considered:** (A) raise `FETCH_MIN_WORDS` so short pages are dropped; (B) let the LLM notice (it already does — "not relevant" — but only after spending a call); (C) simple rules in the fetcher: known titles, plus robot-check phrases on short pages; (D) a headless browser that passes the checks.
+- **Decision:** C. `_BOT_CHECK_TITLES` (exact, lowercase match) and `_BOT_CHECK_PHRASES` (only on pages under `FETCH_BOT_CHECK_MAX_WORDS` = 300 words) in `fetch.py`; a match raises `FetchError`.
+- **Reasons:** Free and instant, easy to read and extend. A would throw away good short pages (Sebastian Raschka's 155-word architecture page is a strong source). D would try to get around a site's wish to block bots — not appropriate (CLAUDE.md: respect websites), and heavy.
+- **Consequences:** Rules only catch the bot-check pages we know; new ones may slip through, and the LLM still marks them "not relevant" (the old behaviour, just slower). A very short page that genuinely discusses CAPTCHAs would be skipped — an accepted trade-off.
+
 ---
 
 ## Open questions (need the user's approval — NOT decided)

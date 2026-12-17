@@ -131,10 +131,10 @@ Copy this template, give it the next number, and fill it in:
 
 ## C-011: Bot-check pages cost an LLM call
 - **Date:** 2026-12-17
-- **Phase / task:** Phase 2 — logging (found by reading the first run log)
+- **Phase / task:** Phase 2 — logging (found by reading the first run log); fixed in the next task
 - **Symptom:** The log showed `read HTML 46 words: Client Challenge` for a Scribd link, followed by a note-taking call that failed twice with 503 and then returned "not relevant" — about 8 seconds and one LLM call for nothing.
-- **Cause:** Some sites answer automated downloads with a short "are you a robot?" page (e.g. "Client Challenge", Cloudflare's "Just a moment..."). It is valid HTML with more than `FETCH_MIN_WORDS` (30) words, so the fetcher accepts it as a page.
-- **Solution:** Not fixed yet. Added a Phase 2 task: recognise bot-check pages in the fetcher (by title/text) and raise `FetchError`, so no LLM call is spent.
-- **Verification:** —
-- **Lesson:** Read the logs of real runs: they show waste that tests with fake pages never will.
-- **Status:** Open
+- **Cause:** Some sites answer automated downloads with a short "are you a robot?" page (e.g. "Client Challenge", Cloudflare's "Just a moment..."). It is valid HTML with more than `FETCH_MIN_WORDS` (30) words, so the fetcher accepted it as a page.
+- **Solution:** `is_bot_check_page()` in `fetch.py` (D-033): a known bot-check title (exact match, lowercase), or a robot-check phrase ("verify you are human", "checking your browser", ...) on a page shorter than `FETCH_BOT_CHECK_MAX_WORDS` (300). The fetcher raises `FetchError` before any LLM call. A surprise along the way: trafilatura shortens titles by cutting off the site name after " | ", so Cloudflare's "Attention Required! | Cloudflare" arrives as "Attention Required!" — a first test failed, and the short form was added to the list.
+- **Verification:** 12 new offline tests, including a long article about CAPTCHAs that must be kept and titles like "Access denied: why Italy blocked DeepSeek" that must not match. Live: the same Scribd URL is now skipped ("Bot-check page ('Client Challenge')"), while Wikipedia, Sebastian Raschka (155 words), Reuters via Yahoo, a 244-word glossary page and Emergent Mind are all kept.
+- **Lesson:** Read the logs of real runs: they show waste that tests with fake pages never will. And check what a library does to your data (here: titles) before matching on it.
+- **Status:** Fixed

@@ -54,6 +54,9 @@ FETCH_MAX_BYTES: int = 5_000_000   # stop downloading web pages bigger than ~5 M
 FETCH_MAX_PDF_BYTES: int = 25_000_000  # PDFs are bigger (DeepSeek's R1 paper is 5.0 MB)
 FETCH_MAX_CHARS: int = 20_000      # keep at most this much text per page (~3,000 words)
 FETCH_MIN_WORDS: int = 30          # less than this = no real article found
+# Robot-check phrases only count on pages shorter than this; a long article
+# that merely mentions CAPTCHAs is a real page (C-011).
+FETCH_BOT_CHECK_MAX_WORDS: int = 300
 # Pages in other languages are skipped (English only, D-013 / D-026).
 # Codes are ISO 639-1: "en" English, "zh" Chinese, "fr" French...
 # Set to None to accept every language.

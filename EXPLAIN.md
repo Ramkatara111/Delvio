@@ -4,7 +4,7 @@ This file explains the whole project in simple language: what we are building, t
 
 It is updated after every completed task. Sections for phases that are not built yet say so; nothing here describes code that does not exist.
 
-> **Current status (2026-12-17):** Phases 0 and 1 complete. Phase 2 in progress: planner, research loop, the agent deciding when it knows enough, source tracking, source quality ratings and logging are done.
+> **Current status (2026-12-17):** Phases 0 and 1 complete. Phase 2 in progress: planner, research loop, the agent deciding when it knows enough, source tracking, source quality ratings, logging and bot-check skipping are done. Next: test on 3 sample topics.
 
 ---
 
@@ -1049,6 +1049,31 @@ The run took 120 s for 8 sources. The log showed why, in a minute:
 
 ##### Tests
 `tests/test_logging_setup.py` (9 tests): keys hidden in messages, arguments and tracebacks; short values not hidden; a real log file never contains a fake key set in the environment; log file names; only our records reach the file, at the right levels; each run gets its own file; the researcher logs progress, rating reasons, a per-question summary and a run summary with token totals; the LLM client logs retries and tokens. Logging settings are global for the whole program, so an `autouse` fixture restores them after each test (and closes the file, since Windows locks open files — C-001). **148 offline tests pass.**
+
+#### Task: Skip bot-check pages (done 2026-12-17)
+
+**The problem (found in a log, C-011).** Some websites answer programs like ours with an *"are you a robot?"* page instead of the article — Scribd returned a 46-word page titled **"Client Challenge"**. It passed our 30-word minimum, so the agent paid a Gemini call (plus two retries) to learn it was "not relevant".
+
+**The fix: recognise them in the fetcher, before any LLM call.** `is_bot_check_page(title, text)` in `fetch.py` says yes if:
+1. the title is a **known bot-check title** — `client challenge`, `just a moment...`, `attention required!`, `robot check`, `access denied`, … (compared in lowercase, and the *whole* title must match), **or**
+2. the page is **short** (under 300 words, `FETCH_BOT_CHECK_MAX_WORDS`) **and** contains a robot-check phrase — "verify you are human", "checking your browser", "enable JavaScript and cookies to continue", "captcha", …
+
+The fetcher then raises `FetchError("Bot-check page ('Client Challenge'), the site wants a human visitor: ...")`, and the research loop simply moves to the next search result, as with any failed page.
+
+**Why the two careful details?**
+- **Exact title match:** a news article titled *"Access denied: why Italy blocked DeepSeek"* contains the words "access denied" but is a real article. Only a page whose whole title *is* "Access Denied" is a bot check.
+- **Phrases only on short pages:** an article about AI solving CAPTCHAs will contain "captcha" and "verify you are human" many times. Real bot-check pages are always short; real articles are usually long.
+
+Why not just raise the minimum word count? Because good sources can be short: Sebastian Raschka's DeepSeek-V3 architecture page is 155 words and full of facts.
+
+**A small surprise: trafilatura edits titles.** The first test run failed for Cloudflare's page *"Attention Required! | Cloudflare"*. Checking showed that trafilatura removes the site name after `" | "` from titles (it does the same to *"DeepSeek explained | TechSite"* → *"DeepSeek explained"*). So the shortened form `attention required!` was added. **Lesson:** look at what a library does to your data before you write rules about it.
+
+**Also respectful:** we *skip* these pages; we don't try to trick the site. If a site doesn't want bots, that's its choice (CLAUDE.md: respect websites).
+
+##### Tests and live check
+12 new offline tests: 5 known titles, 3 phrases on short pages, a long CAPTCHA article that must be kept, titles that only *contain* the words, the normal article, and the shortened Cloudflare title. **160 offline tests pass.**
+
+Live (downloads only, no quota): the real Scribd link is now skipped as `Bot-check page ('Client Challenge')`; Wikipedia, Raschka (155 words), Reuters via Yahoo (392), a 244-word glossary page and Emergent Mind are all kept.
 
 ### Phase 3 — Analysis and report writing
 _Not built yet._

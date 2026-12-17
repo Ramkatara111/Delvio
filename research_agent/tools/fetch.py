@@ -41,6 +41,37 @@ _PDF_TYPE = "application/pdf"
 # every PDF file starts with "%PDF".
 _UNKNOWN_TYPES = ("", "application/octet-stream", "binary/octet-stream")
 
+# "Are you a robot?" pages (C-011). Some sites answer automated downloads with
+# one of these instead of the article. They are valid HTML with some text, so
+# without this check they would cost an LLM call to learn they are useless.
+# Titles that are always a bot check (compared in lowercase, exactly):
+_BOT_CHECK_TITLES = (
+    "client challenge",
+    "just a moment...",
+    "just a moment",
+    "attention required! | cloudflare",
+    "attention required!",   # trafilatura cuts the " | Cloudflare" site name off titles
+    "access denied",
+    "robot check",
+    "are you a robot?",
+    "security check",
+    "ddos-guard",
+    "please wait...",
+)
+# Phrases that mark a bot check - but only on SHORT pages (see config):
+_BOT_CHECK_PHRASES = (
+    "verify you are human",
+    "verify that you are human",
+    "verifying you are human",
+    "are you a robot",
+    "checking your browser",
+    "enable javascript and cookies to continue",
+    "complete the security check",
+    "unusual traffic from your computer",
+    "press & hold to confirm you are",
+    "captcha",
+)
+
 
 class FetchError(RuntimeError):
     """Raised when a page cannot be downloaded or has no readable text."""
@@ -77,6 +108,7 @@ class PageFetcher:
         max_pdf_bytes: int = config.FETCH_MAX_PDF_BYTES,
         max_chars: int = config.FETCH_MAX_CHARS,
         min_words: int = config.FETCH_MIN_WORDS,
+        bot_check_max_words: int = config.FETCH_BOT_CHECK_MAX_WORDS,
         allowed_languages: tuple[str, ...] | None = config.FETCH_ALLOWED_LANGUAGES,
         session: Any = None,
     ) -> None:
@@ -85,6 +117,7 @@ class PageFetcher:
         self.max_pdf_bytes = max_pdf_bytes
         self.max_chars = max_chars
         self.min_words = min_words
+        self.bot_check_max_words = bot_check_max_words
         self.allowed_languages = allowed_languages
         if session is None:
             # A Session reuses connections, which is faster when fetching
@@ -229,7 +262,10 @@ class PageFetcher:
     def _make_page(
         self, url: str, final_url: str, kind: str, title: str, text: str, date: str | None
     ) -> Page:
-        """Check language and amount of text, cut it to max_chars, build the Page."""
+        """Check for bot-check pages, language and amount of text; build the Page."""
+        if is_bot_check_page(title, text, self.bot_check_max_words):
+            raise FetchError(f"Bot-check page ('{title[:40]}'), the site wants a human visitor: {url}")
+
         # Language first: Chinese and Japanese do not put spaces between
         # words, so a long Chinese page would look like "too few words" and
         # be rejected for the wrong reason. Below ~100 characters there is
@@ -266,6 +302,20 @@ class PageFetcher:
             word_count=word_count,
             truncated=truncated,
         )
+
+
+def is_bot_check_page(title: str, text: str, max_words: int = config.FETCH_BOT_CHECK_MAX_WORDS) -> bool:
+    """True if the page looks like an "are you a robot?" page, not content.
+
+    A known bot-check title is enough. A robot-check phrase only counts on a
+    short page, so an article that discusses CAPTCHAs is not rejected.
+    """
+    if (title or "").strip().lower() in _BOT_CHECK_TITLES:
+        return True
+    if len(text.split()) >= max_words:
+        return False
+    lowered = text.lower()
+    return any(phrase in lowered for phrase in _BOT_CHECK_PHRASES)
 
 
 def now_utc_iso() -> str:

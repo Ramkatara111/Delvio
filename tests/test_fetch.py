@@ -335,3 +335,53 @@ def test_page_records_when_it_was_fetched() -> None:
     from research_agent.tools.fetch import now_utc_iso
     stamp = now_utc_iso()
     assert len(stamp) == 25 and stamp.endswith("+00:00")   # e.g. 2026-12-17T10:42:05+00:00
+
+
+# --- Bot-check pages (C-011) ---------------------------------------------------------
+
+from research_agent.tools.fetch import is_bot_check_page  # noqa: E402
+
+FILLER = " ".join(["Some ordinary words to make the page long enough to pass the word check."] * 5)
+
+
+def bot_page(title: str, body: str) -> bytes:
+    return f"<html><head><title>{title}</title></head><body><main><p>{body}</p></main></body></html>".encode()
+
+
+@pytest.mark.parametrize("title", ["Client Challenge", "Just a moment...", "Attention Required! | Cloudflare",
+                                   "Robot Check", "ACCESS DENIED"])
+def test_known_bot_check_titles_are_rejected(title: str) -> None:
+    with pytest.raises(FetchError, match="Bot-check page"):
+        fetcher_for(FakeResponse(bot_page(title, FILLER))).fetch("https://site.com/doc")
+
+
+@pytest.mark.parametrize("phrase", ["Please verify you are human by completing the action below.",
+                                    "Checking your browser before accessing site.com.",
+                                    "Enable JavaScript and cookies to continue."])
+def test_short_page_with_robot_check_phrase_is_rejected(phrase: str) -> None:
+    with pytest.raises(FetchError, match="the site wants a human visitor"):
+        fetcher_for(FakeResponse(bot_page("site.com", f"{phrase} {FILLER}"))).fetch("https://site.com/doc")
+
+
+def test_long_article_about_captchas_is_kept() -> None:
+    article = " ".join(["Researchers showed that AI models can now solve a CAPTCHA, the test that checks "
+                        "whether you are human, and asked if websites should verify you are human another way."] * 20)
+    page = fetcher_for(FakeResponse(bot_page("Can AI beat CAPTCHAs?", article))).fetch("https://news.com/captcha")
+    assert page.word_count > 300
+    assert "CAPTCHA" in page.text
+
+
+def test_title_must_match_exactly_not_just_contain_the_words() -> None:
+    assert is_bot_check_page("Access denied: why Italy blocked DeepSeek", FILLER) is False
+    assert is_bot_check_page("Just a moment of history", FILLER) is False
+    assert is_bot_check_page("  Just a moment...  ", "") is True
+
+
+def test_normal_article_is_not_a_bot_check() -> None:
+    page = fetcher_for(FakeResponse(ARTICLE_HTML.encode())).fetch("https://techsite.com/deepseek")
+    assert page.title == "DeepSeek explained"
+
+
+def test_cloudflare_title_is_caught_after_trafilatura_shortens_it() -> None:
+    # trafilatura turns "Attention Required! | Cloudflare" into "Attention Required!"
+    assert is_bot_check_page("Attention Required!", FILLER) is True
