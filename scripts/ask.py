@@ -26,7 +26,7 @@ def main() -> int:
     log_file = setup_logging("ask")
     print(f"Log file: {log_file}\n")
     from research_agent.knowledge.store import KnowledgeBase   # loads ChromaDB (slow)
-    from research_agent.qa.answer import answer_question, build_passages, describe_passage, format_answer
+    from research_agent.qa.answer import FAILED, answer_question, build_passages, describe_passage, format_answer
 
     kb = KnowledgeBase()
     where = {"topic": args.topic} if args.topic else None
@@ -42,7 +42,12 @@ def main() -> int:
     start = time.time()
     answer = answer_question(args.question, kb=kb, k=args.k, where=where)
     print(format_answer(answer))
-    gemini = f"{len(answer.passages)} passages shown to {answer.model or 'Gemini'}" if answer.passages else "no Gemini call"
+    if not answer.passages:
+        gemini = "no Gemini call"
+    elif answer.reason == FAILED:
+        gemini = f"{len(answer.passages)} passages found, but Gemini didn't answer"
+    else:
+        gemini = f"{len(answer.passages)} passages shown to {answer.model}"
     print(f"\n({gemini}, {time.time() - start:.1f}s)")
     return 0 if answer.answered else 1
 
