@@ -136,6 +136,10 @@ QA_MAX_PASSAGES: int = 16       # retrieved results + their attached near-duplic
 # the answer is "I don't know" without a Gemini call. Measured: off-topic questions
 # score <= 0.25, passages that answer a question >= 0.52 (D-052).
 QA_MIN_SIMILARITY: float = 0.40
+# Size of the new research offered when the saved research has no answer (D-053):
+# small, because it costs ~1 Tavily search per question and ~5 Gemini calls per question.
+QA_RESEARCH_QUESTIONS: int = 3
+QA_RESEARCH_PAGES: int = 2
 # The model reads at most 256 tokens and silently ignores the rest. Chunks
 # are measured with the model's own tokenizer (C-017), not in words: real
 # pages average ~1.8 tokens per word. 256 - 2 special tokens - a small margin:

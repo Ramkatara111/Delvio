@@ -1,6 +1,6 @@
 # PLAN.md — AI Research Agent
 
-> **Status:** Phases 0–4 complete. Phase 5: Q&A with checked citations and "I don't know" built and tested offline; the Gemini part waits for the quota reset (2026-12-18 ~13:30 IST).
+> **Status:** Phases 0–4 complete. Phase 5: Q&A with checked citations, "I don't know", and "research it now?" built and tested offline; the Gemini parts wait for the quota reset (2026-12-18 ~13:30 IST).
 > **Last updated:** 2026-12-17
 
 ## 1. What we are building
@@ -135,7 +135,7 @@ Legend: `[ ]` not started · `[~]` in progress · `[x]` done and tested
 ### Phase 5 — Follow-up Q&A (the "AG" in RAG)
 - [~] Q&A: question → retrieve chunks → LLM answers using only those chunks, with citations — `qa/answer.py`, `python -m scripts.ask "…"` (D-051). Built and tested offline (10 tests, fake Gemini); retrieval + passages checked on the real knowledge base. **Live answer not checked yet:** Gemini's daily quota was used up (resets ~13:30 IST 2026-12-18)
 - [~] Say "I don't know from the saved research" when the knowledge base has no answer — (D-052) passages below similarity 0.40 are left out; none left → "I don't know" with no Gemini call (checked live: 6/6 off-topic questions, 23/23 known answers kept). Related-but-unanswered questions ("CEO of OpenAI", "Python 3.15": scores 0.46–0.72, like answerable ones) rely on Gemini returning no sentences — tested offline only; **live check pending the quota reset**
-- [ ] Option: if the knowledge base lacks the answer, offer to run new research
+- [~] Option: if the knowledge base lacks the answer, offer to run new research — `scripts.ask` offers a small run (3 sub-questions × 2 pages) when the answer is "I don't know" (`--research` / `--no-research`); `research_topic()` (agent/pipeline.py) plans, researches, saves the run and pages, adds it to the knowledge base, then the question is answered again (D-053). `scripts.research` now also adds each run to the knowledge base (`--no-kb` to skip). Tested offline; live: the offer and a clean stop at planning when the quota is out (no Tavily credit spent). **A real research-then-answer run waits for the quota reset**
 - [ ] Conversation memory (remember earlier questions in the same chat)
 - [ ] Orchestrator: decide automatically whether input is a new topic or a follow-up
 

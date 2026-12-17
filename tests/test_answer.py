@@ -160,3 +160,15 @@ def test_passages_below_the_cut_off_are_not_shown_to_gemini() -> None:
 def test_empty_knowledge_base_is_i_dont_know() -> None:
     answer = answer_question("Q?", kb=FakeKB([]), llm=FakeLLM())
     assert answer.reason == NOTHING_RELEVANT and answer.best_similarity == 0.0
+
+
+# --- Offering new research (D-053) ----------------------------------------------------------------
+
+from research_agent.qa.answer import Answer, AnswerSentence, should_offer_research  # noqa: E402
+
+
+def test_research_is_offered_only_when_the_saved_research_has_no_answer() -> None:
+    assert should_offer_research(Answer("q", reason=NOTHING_RELEVANT))
+    assert should_offer_research(Answer("q", reason=NOT_IN_PASSAGES))
+    assert not should_offer_research(Answer("q", reason=FAILED))           # Gemini down: research needs it too
+    assert not should_offer_research(Answer("q", sentences=[AnswerSentence("A fact.", [1])]))

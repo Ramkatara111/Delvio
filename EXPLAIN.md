@@ -1788,6 +1788,29 @@ A third case is kept apart on purpose: if Gemini fails (busy, quota), the answer
 
 **Tests:** 3 new (no call below the cut-off, low passages and their near-duplicates filtered separately, empty knowledge base) and 2 updated. **308 offline tests pass.**
 
+#### Task: "Research it now?" when the saved research has no answer (built 2026-12-17 — live run pending)
+
+**The idea.** "I don't know" is honest, but the agent can do better: it *is* a research agent. So when the saved research has no answer, `scripts.ask` offers to research the question on the web, store it, and answer again:
+```
+I don't know from the saved research.
+Nothing in it is about this question (closest match: similarity 0.19).
+
+Research it on the web now? (3 sub-questions, 2 pages each: about 3-9 Tavily searches and 15-30 Gemini calls, 1-3 minutes) [y/N]
+```
+- **Default is No** — research spends free quota, so you decide each time. `--research` says yes without asking; `--no-research` never offers. If the script runs without a keyboard (from another program), it only prints a tip.
+- It is **not** offered after a Gemini failure: research needs Gemini too, and the saved research may contain the answer after all.
+- A small run (3 × 2) is enough to answer one question; a full topic is still `scripts.research`.
+
+**One function for the whole chain** — `research_topic()` in `research_agent/agent/pipeline.py` (decision D-053):
+```
+plan → research → save the run → save the page texts → add to the knowledge base
+```
+Before, these steps lived inside `scripts/research.py`. Now both scripts call the same function — and the web app in Phase 6 will too. This keeps the rule from the start of the project: **the agent code never depends on the interface**; scripts only call into it. A side effect: `scripts.research` now adds every run to the knowledge base automatically (`--no-kb` to skip), so you no longer need `scripts.knowledge add` after a research run.
+
+**Order matters for cost:** the plan (1 Gemini call) comes first. If Gemini's quota is used up, it stops there — before any Tavily search is spent. Checked live tonight: "Research failed: The free Gemini quota is used up…", no run saved, no search in the log.
+
+**Tests:** 5 new — the pipeline (with a fake planner, researcher and knowledge base: run saved, pages saved, added under the run's file name; `store_in_kb=False`; a run without sources isn't added; a planning failure saves nothing) and when the offer is made. **313 offline tests pass.** A real "research, then answer" run waits for the quota reset.
+
 
 ### Phase 6 — Interface (CLI, FastAPI, React)
 _Not built yet._

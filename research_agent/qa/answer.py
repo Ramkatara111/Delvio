@@ -267,6 +267,16 @@ def check_answer(answer: Answer, llm_answer: _LLMAnswer) -> None:
 
 # --- Showing an answer ---------------------------------------------------------------
 
+def should_offer_research(answer: Answer) -> bool:
+    """True if new web research could help: the saved research has no answer.
+
+    Not after a Gemini failure: research needs Gemini too, and the research
+    may well contain the answer (D-053).
+    """
+    return not answer.answered and answer.reason in (NOTHING_RELEVANT, NOT_IN_PASSAGES)
+
+
+
 def format_answer(answer: Answer) -> str:
     """The answer as plain text: sentences with [n], then the numbered sources."""
     lines = [f"Q: {answer.question}", ""]

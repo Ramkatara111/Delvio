@@ -7,7 +7,8 @@
 Uses real APIs: about 1 Tavily credit per sub-question and 1 Gemini call per
 page read, plus 1 for the plan. Use --questions/--pages to keep test runs
 small. Every run is saved to data/runs/ (D-030) with a detailed log in
-logs/ (D-032); --show prints a saved run again without using any quota. This is a learning script; the proper
+logs/ (D-032), and added to the knowledge base (D-053; --no-kb to skip);
+--show prints a saved run again without using any quota. This is a learning script; the proper
 command-line interface comes in Phase 6.
 """
 import argparse
@@ -15,10 +16,10 @@ import logging
 import sys
 import time
 
-from research_agent.agent.planner import PlanError, make_plan
-from research_agent.agent.researcher import ResearchResult, Researcher
-from research_agent.agent.page_store import save_pages
-from research_agent.agent.run_store import RunFileError, load_run, save_run
+from research_agent.agent.pipeline import research_topic
+from research_agent.agent.planner import PlanError
+from research_agent.agent.researcher import ResearchResult
+from research_agent.agent.run_store import RunFileError, load_run
 from research_agent.config import RESEARCH_PAGES_PER_QUESTION, PLAN_MAX_QUESTIONS
 from research_agent.llm import LLMError
 from research_agent.logging_setup import setup_logging
@@ -59,6 +60,7 @@ def main() -> int:
     parser.add_argument("--pages", type=int, default=RESEARCH_PAGES_PER_QUESTION,
                         help=f"pages to read per sub-question (default {RESEARCH_PAGES_PER_QUESTION})")
     parser.add_argument("--show", metavar="FILE", help="print a saved run (no research, no quota used)")
+    parser.add_argument("--no-kb", action="store_true", help="don't add the run to the knowledge base")
     args = parser.parse_args()
 
     if args.show:
@@ -74,9 +76,9 @@ def main() -> int:
     start = time.time()
     log_file = setup_logging(args.topic)
     print(f"Log file: {log_file}")
-    print(f"Planning: {args.topic}")
     try:
-        plan = make_plan(args.topic, max_questions=args.questions)
+        outcome = research_topic(args.topic, questions=args.questions, pages=args.pages,
+                                 progress=print, store_in_kb=not args.no_kb)
     except (PlanError, LLMError) as error:
         # LLMError: Gemini could not answer at all (busy, quota used up, bad key).
         logging.getLogger("research_agent").error("planning failed: %s", error)
@@ -84,16 +86,14 @@ def main() -> int:
         print(f"Log file: {log_file}")
         return 1
 
-    researcher = Researcher(pages_per_question=args.pages, progress=print)
-    result = researcher.research(plan)
-    print_result(result)
+    print_result(outcome.result)
     print(f"Time: {time.time() - start:.0f}s")
-    saved = save_run(result)
-    logging.getLogger("research_agent").info("run saved to %s (%.0fs)", saved, time.time() - start)
-    print(f"Saved to: {saved}")
+    print(f"Saved to: {outcome.run_file}")
     # The full text of every page used, for the knowledge base (D-041).
-    pages = save_pages(researcher.pages_used(result))
-    print(f"Saved the full text of {pages} page(s) to data/pages/")
+    print(f"Saved the full text of {outcome.pages_saved} page(s) to data/pages/")
+    if outcome.added is not None:
+        added = outcome.added
+        print(f"Added to the knowledge base: {added.notes} notes, {added.chunks} chunks")
     print(f"Log file: {log_file}")
     return 0
 

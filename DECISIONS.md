@@ -491,6 +491,15 @@ Records important choices: what was decided, what else was considered, and why. 
 - **Reasons:** The cut-off is free and certain for clearly unrelated questions; only Gemini can tell "about DeepSeek's CEO" from "about OpenAI's CEO". Measured: 6/6 off-topic questions get "I don't know" with no call; all 23 known answers stay among the passages.
 - **Consequences:** The near-topic path depends on Gemini following the rule — not yet checked live (quota used up). 0.40 was set on this knowledge base and model; a new embedding model means measuring again.
 
+## D-053: Offer a small new research run when the saved research has no answer
+- **Date:** 2026-12-17
+- **Status:** Decided
+- **Context:** Phase 5, third task: if the knowledge base lacks the answer, offer to research it.
+- **Options considered:** (A) only tell the user to run `scripts.research` themselves; (B) offer it in `scripts.ask` and, if accepted, research, store and answer again; (C) research automatically without asking.
+- **Decision:** B. `should_offer_research(answer)` is True for "I don't know" (`nothing_relevant`, `not_in_passages`) but not after a Gemini failure. `scripts.ask` then asks "Research it on the web now? (cost…) [y/N]" — default **No**; `--research` says yes without asking, `--no-research` never offers; with no keyboard (run from another program) it only prints a tip. Size: `QA_RESEARCH_QUESTIONS = 3`, `QA_RESEARCH_PAGES = 2` (about 3–9 Tavily searches, 15–30 Gemini calls). The whole chain — plan → research → save run → save pages → add to knowledge base — is now one function, `research_topic()` in `research_agent/agent/pipeline.py`, used by both scripts; `scripts.research` therefore also adds every run to the knowledge base now (`--no-kb` to skip).
+- **Reasons:** Research spends free-tier quota (Tavily credits, Gemini's 500/day), so the user decides each time (C would spend quota on every typo). One shared function keeps the scripts — and the future web app (Phase 6) — from doing the steps differently; the agent code stays independent of the UI. The plan comes first, so a quota failure stops before any Tavily search.
+- **Consequences:** A new run's topic is the question itself. The research step still uses Gemini for every page, so with the quota used up the offer fails at planning (clear message, nothing saved).
+
 ---
 
 ## Open questions (need the user's approval — NOT decided)
