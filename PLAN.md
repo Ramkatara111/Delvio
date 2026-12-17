@@ -1,6 +1,6 @@
 # PLAN.md — AI Research Agent
 
-> **Status:** Phase 0 complete. Phase 1 in progress (LLM client, web search and page fetcher done).
+> **Status:** Phases 0 and 1 complete. Next: Phase 2 — the research agent loop.
 > **Last updated:** 2026-12-17
 
 ## 1. What we are building
@@ -88,8 +88,10 @@ Legend: `[ ]` not started · `[~]` in progress · `[x]` done and tested
 - [x] Decide main/fallback model order — swapped: main `gemini-2.5-flash`, fallback `gemini-3.8-flash` (D-022)
 - [x] Web search tool: query → list of `{title, url, snippet}` — `research_agent/tools/search.py`
 - [x] Page fetch tool: URL → clean readable text (strip menus, ads, scripts) — `research_agent/tools/fetch.py` (trafilatura)
-- [~] Handle failures: timeouts, blocked sites, PDFs, non-English pages — timeouts, HTTP errors (403/404/429/5xx), huge pages, empty pages and **PDFs** (pypdf, D-025) done; **non-English pages** still to do
-- [ ] Unit tests for each tool
+- [x] Handle failures: timeouts, blocked sites, PDFs, non-English pages — timeouts, HTTP errors (403/404/429/5xx), huge pages, empty pages, PDFs (pypdf, D-025) and non-English pages (skipped, py3langid, D-026)
+- [x] Unit tests for each tool — `test_llm.py` (10), `test_search.py` (13), `test_fetch.py` (37), including 1–2 `live` tests each
+
+**Phase 1 complete (2026-12-17).**
 
 ### Phase 2 — The research agent (agentic loop)
 - [ ] Planner: topic → list of sub-questions (e.g. history, technology, products, controversies, latest news)

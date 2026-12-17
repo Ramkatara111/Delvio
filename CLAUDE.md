@@ -18,7 +18,7 @@ An AI research agent: give it a topic, it researches the web, writes a sourced r
 - `research_agent/config.py` — all settings (paths, model names) and `get_api_key()`. Import settings from here.
 - `research_agent/llm.py` — `LLMClient.generate()`: the ONLY place that calls Gemini (retries, fallback, timeouts; D-020).
 - `research_agent/tools/search.py` — `WebSearch.search(query)` → `list[SearchResult]` via Tavily (D-023). Each real search costs 1 free credit; keep live tests minimal.
-- `research_agent/tools/fetch.py` — `PageFetcher.fetch(url)` → `Page` with `kind` "html" (trafilatura, D-024) or "pdf" (pypdf, D-025). Raises `FetchError`; callers should skip failed pages, not crash. Page dates from trafilatura are not always reliable.
+- `research_agent/tools/fetch.py` — `PageFetcher.fetch(url)` → `Page` with `kind` "html" (trafilatura, D-024) or "pdf" (pypdf, D-025) and `language`; non-English pages raise `FetchError` (D-026). Raises `FetchError`; callers should skip failed pages, not crash. Page dates from trafilatura are not always reliable.
 - `scripts/` — small runnable learning/maintenance tools, run with `.\.venv\Scripts\python.exe -m scripts.<name>`.
 - Run commands from the project root.
 - Gemini models (D-022): main `gemini-2.5-flash` (~1 s), fallback `gemini-3.8-flash` (slow/overloaded on free tier). 2.5-pro and 2.5-flash-lite are not available to this key.

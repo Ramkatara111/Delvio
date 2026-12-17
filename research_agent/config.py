@@ -52,6 +52,11 @@ FETCH_MAX_BYTES: int = 5_000_000   # stop downloading web pages bigger than ~5 M
 FETCH_MAX_PDF_BYTES: int = 25_000_000  # PDFs are bigger (DeepSeek's R1 paper is 5.0 MB)
 FETCH_MAX_CHARS: int = 20_000      # keep at most this much text per page (~3,000 words)
 FETCH_MIN_WORDS: int = 30          # less than this = no real article found
+# Pages in other languages are skipped (English only, D-013 / D-026).
+# Codes are ISO 639-1: "en" English, "zh" Chinese, "fr" French...
+# Set to None to accept every language.
+FETCH_ALLOWED_LANGUAGES: tuple[str, ...] | None = ("en",)
+FETCH_LANGUAGE_SAMPLE_CHARS: int = 3_000  # how much text to look at to detect the language
 # A generic, honest name for our program, sent with every request so site
 # owners can see what is visiting. Contains no personal information.
 FETCH_USER_AGENT: str = "Mozilla/5.0 (compatible; ResearchAgent/0.1; learning project)"

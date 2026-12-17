@@ -31,6 +31,7 @@ THIRD_PARTY_LIBRARIES = [
     "trafilatura",
     "httpx2",
     "pypdf",
+    "py3langid",
 ]
 
 

@@ -78,3 +78,13 @@ Copy this template, give it the next number, and fill it in:
 - **Verification:** offline tests 29 passed; live test 1.9 s (was 197 s); Hello LLM answered in 0.9 s on the first attempt (was 363 s, 4 attempts).
 - **Lesson:** Measure real latency before choosing a model for an agent that makes dozens of calls; "newest" is not the same as "usable on the free tier".
 - **Status:** Fixed
+
+## C-006: Chinese pages would have been rejected as "no readable text" (caught in review)
+- **Date:** 2026-12-17
+- **Phase / task:** Phase 1 — skip non-English pages
+- **Symptom:** Found while reviewing the first version of the language check, before running it: the word-count check (`len(text.split()) < 30`) ran first.
+- **Cause:** Chinese and Japanese do not put spaces between words, so a long Chinese article splits into only a few "words" and would fail the 30-word check, giving the wrong reason ("No readable text") instead of "wrong language".
+- **Solution:** Run the language check first (when there are at least 100 characters), then the word check.
+- **Verification:** `test_chinese_page_is_not_mistaken_for_an_empty_page` passes; live, zh.wikipedia.org/wiki/DeepSeek is reported as "language 'zh', skipped".
+- **Lesson:** "Words = text split on spaces" is an English-centric assumption. Character counts are a safer measure across languages.
+- **Status:** Fixed

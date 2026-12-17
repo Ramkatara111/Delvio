@@ -9,6 +9,8 @@ banners, scripts, footers. The agent only needs the article itself. We:
      title and publish date (D-024);
    - PDF files  -> `pypdf`, which reads the text of each page (D-025).
      Research papers (e.g. DeepSeek's own R1 paper) are often PDFs.
+3. detect the language with `py3langid` and skip pages that are not in an
+   allowed language (English only for now, D-026).
 
     from research_agent.tools.fetch import PageFetcher
     page = PageFetcher().fetch("https://en.wikipedia.org/wiki/DeepSeek")
@@ -20,6 +22,7 @@ import re
 from dataclasses import dataclass
 from typing import Any
 
+import py3langid
 import requests
 import trafilatura
 from pypdf import PdfReader
@@ -48,6 +51,7 @@ class Page:
     title: str
     text: str                   # the main text only
     published_date: str | None  # e.g. "2025-02-01", if found (treat as a hint)
+    language: str               # detected language code, e.g. "en"
     word_count: int
     truncated: bool             # True if text was cut to FETCH_MAX_CHARS
 
@@ -65,6 +69,7 @@ class PageFetcher:
         max_pdf_bytes: int = config.FETCH_MAX_PDF_BYTES,
         max_chars: int = config.FETCH_MAX_CHARS,
         min_words: int = config.FETCH_MIN_WORDS,
+        allowed_languages: tuple[str, ...] | None = config.FETCH_ALLOWED_LANGUAGES,
         session: Any = None,
     ) -> None:
         self.timeout_seconds = timeout_seconds
@@ -72,6 +77,7 @@ class PageFetcher:
         self.max_pdf_bytes = max_pdf_bytes
         self.max_chars = max_chars
         self.min_words = min_words
+        self.allowed_languages = allowed_languages
         if session is None:
             # A Session reuses connections, which is faster when fetching
             # several pages from the same site.
@@ -201,7 +207,22 @@ class PageFetcher:
     def _make_page(
         self, url: str, final_url: str, kind: str, title: str, text: str, date: str | None
     ) -> Page:
-        """Check there is enough text, cut it to max_chars and build the Page."""
+        """Check language and amount of text, cut it to max_chars, build the Page."""
+        # Language first: Chinese and Japanese do not put spaces between
+        # words, so a long Chinese page would look like "too few words" and
+        # be rejected for the wrong reason. Below ~100 characters there is
+        # too little text to judge the language, so the word check decides.
+        language = detect_language(text) if len(text) >= 100 else "unknown"
+        if (
+            language != "unknown"
+            and self.allowed_languages is not None
+            and language not in self.allowed_languages
+        ):
+            raise FetchError(
+                f"Page is in language '{language}', skipped "
+                f"(allowed: {', '.join(self.allowed_languages)}): {url}"
+            )
+
         word_count = len(text.split())
         if word_count < self.min_words:
             hint = " (it may be a scanned image without a text layer)" if kind == "pdf" else ""
@@ -219,9 +240,25 @@ class PageFetcher:
             title=title or final_url,
             text=text,
             published_date=date,
+            language=language,
             word_count=word_count,
             truncated=truncated,
         )
+
+
+# --- Language detection ----------------------------------------------------------
+
+def detect_language(text: str) -> str:
+    """Return the ISO 639-1 code of the text's main language, e.g. "en".
+
+    py3langid compares the text's letter patterns with patterns learned from
+    ~100 languages. Looking at the first few thousand characters is enough
+    and keeps it fast. A few foreign words (like a Chinese company name in an
+    English article) do not change the result.
+    """
+    sample = text[: config.FETCH_LANGUAGE_SAMPLE_CHARS]
+    language, _score = py3langid.classify(sample)
+    return language
 
 
 # --- PDF helper functions ----------------------------------------------------------

@@ -142,6 +142,61 @@ def test_html_page_kind() -> None:
     assert page.kind == "html"
 
 
+# --- Languages (English only, D-026) -------------------------------------------------
+
+def article(paragraphs: list[str], lang: str) -> bytes:
+    """A small HTML article page in the given language."""
+    body = "".join(f"<p>{p}</p>" for p in paragraphs)
+    return f'<html lang="{lang}"><head><title>T</title></head><body><article>{body}</article></body></html>'.encode()
+
+
+CHINESE = [
+    "深度求索是一家位于杭州的中国人工智能公司，由梁文锋于二零二三年创立，专注于研究和开发大型语言模型。",
+    "该公司发布了多个开放权重的模型，其中推理模型在二零二五年一月发布后引起了全球的广泛关注和讨论。",
+    "许多分析人士认为，该公司以较低的训练成本取得了接近领先水平的性能，这对整个人工智能行业产生了影响。",
+]
+FRENCH = [
+    "DeepSeek est une entreprise chinoise d'intelligence artificielle fondée en 2023 à Hangzhou par Liang Wenfeng.",
+    "L'entreprise publie des modèles de langage à poids ouverts que tout le monde peut télécharger et utiliser.",
+    "Son modèle de raisonnement R1, publié en janvier 2025, a attiré une attention mondiale grâce à son faible coût.",
+]
+
+
+def test_english_page_language_is_recorded() -> None:
+    page = fetcher_for(FakeResponse(ARTICLE_HTML.encode())).fetch("https://a.com")
+    assert page.language == "en"
+
+
+@pytest.mark.parametrize("paragraphs,lang", [(CHINESE, "zh"), (FRENCH, "fr")])
+def test_non_english_pages_are_skipped(paragraphs: list[str], lang: str) -> None:
+    with pytest.raises(FetchError, match=f"language '{lang}', skipped"):
+        fetcher_for(FakeResponse(article(paragraphs, lang))).fetch("https://a.com")
+
+
+def test_chinese_page_is_not_mistaken_for_an_empty_page() -> None:
+    # Chinese has no spaces between words, so it has very few "words" by
+    # text.split(). The error must name the language, not "no readable text".
+    with pytest.raises(FetchError) as error:
+        fetcher_for(FakeResponse(article(CHINESE, "zh"))).fetch("https://a.com")
+    assert "language 'zh'" in str(error.value)
+    assert "No readable text" not in str(error.value)
+
+
+def test_all_languages_allowed_when_setting_is_none() -> None:
+    page = fetcher_for(FakeResponse(article(FRENCH, "fr")), allowed_languages=None).fetch("https://a.com")
+    assert page.language == "fr"
+
+
+def test_english_article_with_a_chinese_name_is_kept() -> None:
+    paragraphs = [
+        "DeepSeek (深度求索) is a Chinese artificial intelligence company based in Hangzhou, founded in 2023.",
+        "It is known for releasing open-weight large language models that anyone can download and run.",
+        "Its R1 reasoning model, released in January 2025, drew attention for its low reported training cost.",
+    ]
+    page = fetcher_for(FakeResponse(article(paragraphs, "en"))).fetch("https://a.com")
+    assert page.language == "en"
+
+
 # --- PDFs ---------------------------------------------------------------------------
 
 def make_pdf(lines: list[str], title: str | None = None, created: str | None = None) -> bytes:

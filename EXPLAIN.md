@@ -4,7 +4,7 @@ This file explains the whole project in simple language: what we are building, t
 
 It is updated after every completed task. Sections for phases that are not built yet say so; nothing here describes code that does not exist.
 
-> **Current status (2026-12-17):** Phase 0 (setup) complete. Phase 1 in progress: LLM client, web search and page fetcher (HTML + PDF) done. Next: non-English pages.
+> **Current status (2026-12-17):** **Phases 0 and 1 complete** — setup, LLM client, web search and page fetcher (HTML, PDF, English-only). Next: Phase 2, the research agent loop.
 
 ---
 
@@ -619,6 +619,51 @@ Every PDF file starts with the characters `%PDF` — a **"magic number"**, a fix
 The abstract came out clean: "artificial intelli-gence" was joined to "intelligence", while the real hyphens in "chain-of-thought" (mid-line) were kept.
 
 **Limits to know:** scanned PDFs (photos of pages) have no text to read — that would need OCR (reading text from images), which we are not adding. And a real hyphen that happens to fall at a line end gets joined too; rare and harmless for our purpose.
+
+#### Task: Skipping non-English pages (done 2026-12-17)
+
+**Why.** You chose "English only" (D-013), and when asked, chose to **skip** other languages rather than translate them (D-026). Two reasons: reports are in English, and the local embedding model we plan for the knowledge base is built for English, so Chinese text would be found poorly by RAG later.
+
+**How a computer guesses a language.** `py3langid` learned which **letter patterns** are typical for about 100 languages — e.g. "th", "ing", "the " are very English; "eau", "ent " lean French; Chinese characters are a giveaway. It scores the text against each language and returns the best match as a 2-letter **ISO 639-1 code**: `en`, `zh` (Chinese), `fr` (French), `hi` (Hindi)... It runs offline; the first call takes ~0.5 s to load, then each check is instant.
+
+```python
+from research_agent.tools.fetch import detect_language
+detect_language("DeepSeek is a Chinese AI company.")    # "en"
+detect_language("深度求索是一家中国人工智能公司。")          # "zh"
+```
+We look at only the first 3,000 characters — plenty to decide, and fast. A few foreign words don't flip the result: an English article containing "深度求索" is still `en`.
+
+**In the fetcher.** After extracting the text, `_make_page` now:
+1. detects the language (if there are at least 100 characters to judge);
+2. if it is not in `FETCH_ALLOWED_LANGUAGES` (currently `("en",)`), raises `FetchError("Page is in language 'zh', skipped (allowed: en)")`;
+3. then does the 30-word check, truncation, etc.
+
+`Page` gained a **`language`** field. Setting `FETCH_ALLOWED_LANGUAGES = None` in `config.py` accepts every language — so adding Hindi later is a one-line change (plus a multilingual embedding model).
+
+**A bug caught before it happened (C-006).** The first version checked "at least 30 words" *before* the language. But we count words with `text.split()`, which splits on spaces — and **Chinese doesn't use spaces between words**. A long Chinese article would count as ~3 "words" and be rejected as "No readable text", the wrong reason. Fix: check the language first. A test (`test_chinese_page_is_not_mistaken_for_an_empty_page`) now guards this. Lesson: "a word = text between spaces" is an English-centric assumption.
+
+**Tests.** 6 new offline tests (py3langid runs for real on sample text): English recorded as `en`; Chinese and French skipped; the Chinese-vs-empty bug; `None` allows all languages; an English article with a Chinese name is kept. **81 offline tests pass.**
+
+**Live:**
+
+| Page | Result |
+|---|---|
+| zh.wikipedia.org/wiki/DeepSeek | ⏭️ skipped: language 'zh' |
+| fr.wikipedia.org/wiki/DeepSeek | ⏭️ skipped: language 'fr' |
+| en.wikipedia.org/wiki/DeepSeek | ✅ kept, `en`, 2,986 words |
+| arXiv R1 paper (PDF) | ✅ kept, `en`, 2,840 words |
+
+---
+
+**Phase 1 is complete.** The agent now has its three core building blocks, each with its own tests:
+
+| Tool | What it does | Tests |
+|---|---|---|
+| `llm.py` — `LLMClient` | talks to Gemini; retries, backoff, fallback model | 10 |
+| `tools/search.py` — `WebSearch` | finds pages with Tavily | 13 |
+| `tools/fetch.py` — `PageFetcher` | reads HTML pages and PDFs, skips non-English | 37 |
+
+Next, Phase 2 connects them: the **agent loop** that plans sub-questions, searches, reads and takes notes.
 
 ### Phase 2 — The research agent loop
 _Not built yet._

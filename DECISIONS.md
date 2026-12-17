@@ -247,6 +247,15 @@ Records important choices: what was decided, what else was considered, and why. 
 - **Reasons:** Pure Python installs anywhere (no build problems on Python 3.14); permissive licence; it read both DeepSeek papers correctly in under 1 s.
 - **Consequences:** Scanned PDFs (images, no text layer) give "no readable text"; reading them would need OCR, not planned. A rare real hyphen at a line end gets joined too.
 
+## D-026: Skip non-English pages, detected with py3langid
+- **Date:** 2026-12-17
+- **Status:** Decided (user chose "skip")
+- **Context:** Many sources on topics like DeepSeek are in Chinese. Reports are English only (D-013), and the planned local embedding model is built for English.
+- **Options considered:** skip non-English pages; keep them and have Gemini translate (more sources, but extra LLM calls/quota and a mixed-language knowledge base). Detectors: `py3langid` (small, offline, BSD); `langdetect`; `lingua` (accurate but large).
+- **Decision:** Skip. `PageFetcher` detects the language of the first 3,000 characters with `py3langid`, stores it as `Page.language`, and raises `FetchError("Page is in language 'zh', skipped ...")` unless it is in `FETCH_ALLOWED_LANGUAGES` (`("en",)`; `None` allows all). The language check runs **before** the word-count check, and only when there are at least 100 characters to judge.
+- **Reasons:** Simple, free, offline, fast; keeps the knowledge base consistent with the English embedding model.
+- **Consequences:** Some primary sources in other languages are missed. Adding Hindi or translation later means changing one setting plus the embedding model choice.
+
 ---
 
 ## Open questions (need the user's approval — NOT decided)
