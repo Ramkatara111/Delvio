@@ -207,3 +207,12 @@ Copy this template, give it the next number, and fill it in:
 - **Lesson:** Try a new library's API with edge cases (empty, missing, None) before building on it; "silently drops" problems are the hardest to notice later.
 - **Status:** Fixed
 
+## C-019: Retrieval mixes up DeepSeek V3 and R1
+- **Date:** 2026-12-17
+- **Symptom:** First live test of `KnowledgeBase.search`: "How much did it cost to train DeepSeek **V3**?" returned three notes about **R1**'s training cost as the top 3 (0.83, 0.77, 0.74). The two notes that answer it ("DeepSeek-V3 … cost an estimated $5.576M") came only 7th and 8th (0.72, 0.71) — just inside the top 8.
+- **Cause:** The same as found in D-045: embeddings capture topic and wording, and "V3" vs "R1" changes them very little (two notes differing only in the model name scored 0.978). The R1 notes are otherwise very close to the question ("cost … to train DeepSeek").
+- **Solution:** Not fixed yet. Planned for the task "Test retrieval quality on known questions": measure on a set of questions, then try e.g. giving extra weight to exact word matches such as model names and numbers ("hybrid search"), and fetching more candidates than k.
+- **Verification:** —
+- **Lesson:** Meaning-based search is weak exactly where names or numbers make the difference; test retrieval with such questions on purpose.
+- **Status:** Open
+

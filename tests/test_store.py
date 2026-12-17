@@ -182,3 +182,66 @@ def test_a_copy_stored_twice_before_is_cleaned_up(kb) -> None:
     kb.add_run(run)
     assert kb.collection.get(ids=[old_id])["ids"] == []
     assert kb.counts()["note"] == 6
+
+
+# --- Retrieval (D-046) ----------------------------------------------------------------------
+
+class WordEmbedder:
+    """'Embeds' by which of a few words a text contains, so closeness is predictable."""
+
+    WORDS = ["founded", "liang", "r1", "trained", "funded", "kim"]
+
+    def embed(self, texts: list[str]) -> list[list[float]]:
+        vectors = []
+        for text in texts:
+            low = text.lower()
+            v = [float(word in low) for word in self.WORDS] + [0.1]
+            n = math.sqrt(sum(x * x for x in v))
+            vectors.append([x / n for x in v])
+        return vectors
+
+
+@pytest.fixture
+def word_kb(tmp_path) -> KnowledgeBase:
+    kb = KnowledgeBase(client=chromadb.EphemeralClient(), embedder=WordEmbedder(), pages_dir=tmp_path,
+                       chunk_length=count_words, collection_name=f"test_kb_{next(_names)}")
+    kb.add_run(make_run(), run_name="run-1")
+    return kb
+
+
+def test_search_returns_the_closest_items_best_first(word_kb) -> None:
+    hits = word_kb.search("When was R1 trained?", k=3)
+    assert len(hits) == 3
+    assert hits[0].text == "R1 was trained for $5.6M."
+    assert hits[0].score == pytest.approx(max(h.score for h in hits))
+    assert [h.score for h in hits] == sorted((h.score for h in hits), reverse=True)
+
+
+def test_search_hits_carry_source_and_labels(word_kb) -> None:
+    [hit] = word_kb.search("Who funded it?", k=1)
+    assert hit.text == "DeepSeek is funded by the hedge fund High-Flyer."
+    assert (hit.type, hit.url, hit.title) == ("note", "https://c.com", "Title c.com")
+    assert hit.metadata["reliability"] == "medium" and hit.metadata["topic"] == "DeepSeek"
+    assert hit.urls == ["https://c.com"]
+
+
+def test_search_can_filter_by_label(word_kb) -> None:
+    hits = word_kb.search("Who founded DeepSeek?", k=10, where={"reliability": "high"})
+    assert hits and {h.url for h in hits} == {"https://a.com"}
+
+
+def test_k_limits_the_results(word_kb) -> None:
+    assert len(word_kb.search("anything", k=2)) == 2
+    assert len(word_kb.search("anything", k=100)) == 6          # everything stored
+
+
+def test_search_in_an_empty_knowledge_base_finds_nothing(kb) -> None:
+    assert kb.search("Who founded DeepSeek?") == []
+
+
+def test_other_urls_are_part_of_a_hit(word_kb) -> None:
+    run = make_run()
+    run.findings[0].pages[2].notes.append("DeepSeek was founded in 2023 by Liang Wenfeng.")   # copy on c.com
+    word_kb.add_run(run)
+    hit = word_kb.search("founded by Liang", k=1)[0]
+    assert hit.urls == ["https://a.com", "https://c.com"]

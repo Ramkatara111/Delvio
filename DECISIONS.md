@@ -427,6 +427,15 @@ Records important choices: what was decided, what else was considered, and why. 
 - **Reasons:** A would delete different facts (the 0.978 pair) and hide contradictions such as "$5.6M" vs "$5.58M" (0.927). Exact copies carry no new information (syndicated articles, repeated site boilerplate), but where they appeared does: keeping every URL keeps the corroboration for citations.
 - **Consequences:** Reworded copies of the same fact from different sources stay separate items (they are also separate confirmations). If a page whose chunk was the "first" of a copy is re-added and changed, that chunk's other URLs are lost until the other page's run is re-added.
 
+## D-046: Retrieval = one search over notes and chunks, top 8, scores returned
+- **Date:** 2026-12-17
+- **Status:** Decided
+- **Context:** Phase 4 retrieval: a question must return the stored items that can answer it, for Phase 5 to answer from.
+- **Options considered:** (A) search notes and chunks separately and combine; (B) one search over both, filterable by label; (C) add a minimum-score cut-off now.
+- **Decision:** B: `KnowledgeBase.search(question, k=RETRIEVAL_TOP_K (8), where=None)` embeds the question with the same local model, asks ChromaDB for the k closest items, and returns `SearchHit`s best first with score (= 1 − cosine distance), type, url, other_urls (`hit.urls`), title and all labels. `where` is a ChromaDB label filter (e.g. `{"type": "note"}`). No cut-off yet.
+- **Reasons:** Simplest version that works; the scores let Phase 5 decide when the knowledge base "doesn't know" — the live test shows a clear gap (answerable questions 0.6–0.9, an unrelated question 0.14–0.19), but one example is not enough to fix a threshold. Separate searches (A) can be added if notes keep winning over chunks.
+- **Consequences:** Results can be crowded by near-duplicates and can confuse similar names (C-019); both are separate PLAN tasks. Reliability is returned but not yet used for ranking.
+
 ---
 
 ## Open questions (need the user's approval — NOT decided)

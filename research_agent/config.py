@@ -114,6 +114,7 @@ REPORT_RETRY_WAIT_SECONDS: float = 30.0   # wait before retrying a section Gemin
 EMBEDDING_MODEL: str = "sentence-transformers/all-MiniLM-L6-v2"
 EMBEDDING_BATCH_SIZE: int = 32   # texts embedded together; faster than one by one
 KNOWLEDGE_COLLECTION: str = "research"   # one ChromaDB collection holds all chunks and notes
+RETRIEVAL_TOP_K: int = 8   # chunks/notes returned for one question (D-046)
 # The model reads at most 256 tokens and silently ignores the rest. Chunks
 # are measured with the model's own tokenizer (C-017), not in words: real
 # pages average ~1.8 tokens per word. 256 - 2 special tokens - a small margin:

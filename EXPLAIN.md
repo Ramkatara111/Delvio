@@ -4,7 +4,7 @@ This file explains the whole project in simple language: what we are building, t
 
 It is updated after every completed task. Sections for phases that are not built yet say so; nothing here describes code that does not exist.
 
-> **Current status (2026-12-17):** Phases 0–3 complete. Phase 4: chunks and notes are embedded and stored in ChromaDB without duplicates (`scripts.knowledge`); the knowledge base holds the 940 notes of the 8 saved runs. Next: retrieval (question → most relevant chunks and notes).
+> **Current status (2026-12-17):** Phases 0–3 complete. Phase 4: chunks and notes are stored in ChromaDB and can be searched by meaning (`scripts.knowledge search`). Next: keeping near-duplicates from crowding results, then testing retrieval quality.
 
 ---
 
@@ -1562,6 +1562,44 @@ Embeddings capture the *topic and wording*; a changed model name or number moves
 **Live (no quota):** re-adding all 8 runs reported "1 exact copies stored once" for the Python run; the knowledge base went from 941 to **940 notes**, and the JIT sentence is now one item: url `blog.python.org/...`, other_urls `www.python.org/...`. Adding everything again: still 940.
 
 **Tests.** 6 new: a copy (differing only in case and punctuation) on another URL is stored once with both URLs; a copy in a later run adds its URL to the stored item; re-adding keeps the collected URLs; similar but different facts are both kept; identical chunks of two pages are stored once; an old duplicate from before the change is cleaned up. **267 offline tests pass.**
+
+#### Task: Retrieval — question → most relevant chunks and notes (done 2026-12-17)
+
+**Retrieval** is the "R" in RAG: before the LLM answers a question, we fetch the stored pieces most likely to contain the answer. Phase 5 will give exactly these pieces to Gemini.
+
+**The code** — `KnowledgeBase.search` in `research_agent/knowledge/store.py` (decision D-046):
+```python
+for hit in kb.search("Who founded DeepSeek?"):       # k=8 by default
+    print(hit.score, hit.type, hit.urls, hit.text)
+```
+1. The question is embedded with the **same** local model as the stored texts (vectors from different models can't be compared).
+2. ChromaDB returns the 8 stored items whose embeddings are closest (ChromaDB finds them fast with an index, without comparing with every item one by one).
+3. Each result becomes a `SearchHit`: the text, a **score** (1 − ChromaDB's cosine distance = our similarity: 1.0 same meaning, ~0 unrelated), note or chunk, the URL(s), title and all labels (topic, reliability, dates…).
+4. An optional filter `where` narrows the search by label, e.g. only notes, or only high-reliability sources.
+
+Try it (no quota):
+```powershell
+.\.venv\Scripts\python.exe -m scripts.knowledge search "Who founded DeepSeek and when?"
+.\.venv\Scripts\python.exe -m scripts.knowledge search "Python free-threaded build" --notes -k 5
+```
+
+**Live test on your knowledge base** (940 notes from 8 runs):
+| Question | Scores (best..8th) | What came back |
+|---|---|---|
+| Who founded DeepSeek and when? | 0.77..0.65 | ✅ three sources agreeing: July 2023, Liang Wenfeng |
+| Is intermittent fasting better than normal calorie restriction? | 0.91..0.75 | ✅ a study (rated high) saying "less benefit" first |
+| What does the free-threaded build of Python 3.14 change? | 0.86..0.83 | ✅ but **5 near-duplicate pairs** in the top 8 |
+| How many public charging stations does India have? | 0.72..0.61 | ✅ "6,800 slow and 4,100 fast charging points in 2022" 2nd |
+| How much did it cost to train DeepSeek **V3**? | 0.83..0.71 | ⚠️ top 3 are about **R1**; the V3 answer is 7th–8th |
+| What is the capital of Australia? | **0.19..0.14** | nothing relevant (correct: it was never researched) |
+
+What this teaches:
+- **Speed:** ~20 ms per question; the first search takes ~9 s because the model loads.
+- **"I don't know" is visible in the scores:** relevant results score 0.6–0.9, an unrelated question 0.14–0.19. Phase 5 can use a cut-off between them (to be chosen on more examples).
+- **Names and numbers are a weak spot (C-019):** "V3" and "R1" barely change an embedding, so R1's training-cost notes beat V3's. A known limitation of meaning-based search; the "test retrieval quality" task will measure and improve it (e.g. also rewarding exact word matches — "hybrid search").
+- **Crowding:** several sources saying the same thing fill the top 8 (good for confidence, bad for variety) — the next task.
+
+**Tests.** 6 new, with a fake embedder based on a few words, so the expected order is known: best first, labels and URLs on each hit, label filters, `k` limits the results, an empty knowledge base returns nothing, copies' extra URLs are included. **273 offline tests pass.**
 
 ### Phase 5 — Follow-up Q&A (answering with RAG)
 _Not built yet._

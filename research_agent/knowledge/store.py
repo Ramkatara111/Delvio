@@ -10,6 +10,8 @@ reliability.
     kb = KnowledgeBase()
     added = kb.add_run(load_run("data/runs/....json"), run_name="....")
     kb.counts()          # {"note": 941, "chunk": 0}
+    for hit in kb.search("Who founded DeepSeek?"):     # retrieval (D-046)
+        print(hit.score, hit.type, hit.url, hit.text)
 
 Each item has an id made from its content, so adding the same run again
 updates items instead of storing them twice. Exact copies of a text from
@@ -133,6 +135,24 @@ def add_url(metadata: dict, url: str) -> None:
         metadata["other_urls"] = " ".join(others + [url])
 
 
+@dataclass
+class SearchHit:
+    """One stored chunk or note found for a question."""
+
+    text: str
+    score: float            # cosine similarity with the question: 1 = same meaning, ~0 = unrelated
+    type: str               # "note" or "chunk"
+    url: str
+    title: str
+    other_urls: list[str]   # other pages with exactly this text (D-045)
+    metadata: dict          # every label (topic, run, question, reliability, dates, ...)
+
+    @property
+    def urls(self) -> list[str]:
+        """Every page this text came from: the main one first."""
+        return [self.url] + self.other_urls
+
+
 class KnowledgeBase:
     """Stores and (later) searches chunks and notes in a ChromaDB collection.
 
@@ -244,6 +264,37 @@ class KnowledgeBase:
             for item_id, meta in zip(got["ids"], got["metadatas"]):
                 found.setdefault(meta["text_key"], (item_id, meta))
         return found
+
+    def search(
+        self, question: str, k: int = config.RETRIEVAL_TOP_K, where: dict | None = None
+    ) -> list[SearchHit]:
+        """The `k` stored chunks and notes closest in meaning to `question`, best first.
+
+        `where` is an optional ChromaDB filter on the labels, e.g.
+        {"type": "note"} or {"topic": "DeepSeek"}.
+        """
+        if self.collection.count() == 0:
+            return []
+        found = self.collection.query(
+            query_embeddings=[self.embedder.embed([question])[0]],
+            n_results=k,
+            where=where,
+            include=["documents", "metadatas", "distances"],
+        )
+        hits = [
+            SearchHit(
+                text=text,
+                score=1.0 - distance,      # ChromaDB's cosine distance = 1 - similarity
+                type=str(meta.get("type", "")),
+                url=str(meta.get("url", "")),
+                title=str(meta.get("title", "")),
+                other_urls=url_list(str(meta.get("other_urls", ""))),
+                metadata=meta,
+            )
+            for text, meta, distance in zip(found["documents"][0], found["metadatas"][0], found["distances"][0])
+        ]
+        logger.debug("search %r: %d hit(s), best %.2f", question, len(hits), hits[0].score if hits else 0.0)
+        return hits
 
     def count(self) -> int:
         """How many items (chunks + notes) are stored."""

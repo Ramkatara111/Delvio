@@ -1,6 +1,6 @@
 # PLAN.md — AI Research Agent
 
-> **Status:** Phases 0–3 complete. Phase 4 in progress: chunks and notes are embedded and stored in ChromaDB without duplicates; the knowledge base holds the 940 notes of the 8 saved runs. Next: retrieval.
+> **Status:** Phases 0–3 complete. Phase 4 in progress: the knowledge base stores and retrieves chunks and notes (940 notes from 8 runs). Next: near-duplicate crowding, then testing retrieval quality.
 > **Last updated:** 2026-12-17
 
 ## 1. What we are building
@@ -126,7 +126,7 @@ Legend: `[ ]` not started · `[~]` in progress · `[x]` done and tested
 - [x] Store chunks and notes + embeddings + metadata (type chunk/note, URL, title, topic, date, reliability) in a vector DB — `knowledge/store.py`: `KnowledgeBase.add_run(run)` into ChromaDB in `data/knowledge/` (cosine distance, our own embeddings; ids from content, so adding a run twice stores nothing twice; a page's chunks are replaced as a whole; D-044). `python -m scripts.knowledge add --all | stats`. Live: all 941 notes of the 8 saved runs stored (9 MB); a test with 5 re-downloaded pages added 46 chunks
 - [x] Avoid storing duplicates (same URL / same text) — same URL: content-based ids (D-044); same text on another URL (ignoring case and punctuation): stored once, the item lists every URL in `other_urls` (D-045). Near-duplicates are kept on purpose: "DeepSeek V3 supports 128K tokens" vs "DeepSeek R1 …" are 0.98 similar but different facts. Live: 1 exact copy among the 941 notes merged → 940
 - [ ] (retrieval) Keep near-duplicate results from crowding out others in the top-k
-- [ ] Retrieval function: question → top-k most relevant chunks
+- [x] Retrieval function: question → top-k most relevant chunks — `KnowledgeBase.search(question, k=8, where=None)` → `SearchHit`s (text, score, type, url, other_urls, labels), best first (D-046); `python -m scripts.knowledge search "…" [--notes|--chunks]`. Live on 940 notes: ~20 ms per question; answerable questions score 0.6–0.9, an unrelated one ("capital of Australia") 0.14–0.19. Found: the V3 training cost ranks #7–8 below R1 notes (C-019), and near-duplicates crowd the top 8 (5 pairs for one question)
 - [ ] Test retrieval quality on known questions
 
 ### Phase 5 — Follow-up Q&A (the "AG" in RAG)
