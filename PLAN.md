@@ -1,6 +1,6 @@
 # PLAN.md — AI Research Agent
 
-> **Status:** Planning done, tech stack decided. No code written yet.
+> **Status:** Phase 0 (setup) complete. Next: Phase 1 — core building blocks.
 > **Last updated:** 2026-12-17
 
 ## 1. What we are building
@@ -79,10 +79,12 @@ Legend: `[ ]` not started · `[~]` in progress · `[x]` done and tested
 - [x] Create project folder structure
 - [x] Set up virtual environment / package manager and dependency file
 - [x] Set up `.env` for API keys (never committed) and a `.env.example`
-- [ ] "Hello LLM" script: send one prompt to the LLM and print the reply
+- [x] "Hello LLM" script: send one prompt to the LLM and print the reply (`scripts/hello_llm.py`, plus `research_agent/config.py`)
+
+**Phase 0 complete (2026-12-17).**
 
 ### Phase 1 — Core building blocks (tools)
-- [ ] LLM client wrapper (one place to call the model, handle errors and retries)
+- [ ] LLM client wrapper (one place to call the model, handle errors and retries; on 503 "high demand" retry, then fall back to `GEMINI_FALLBACK_MODEL` — see CHALLENGES C-004)
 - [ ] Web search tool: query → list of `{title, url, snippet}`
 - [ ] Page fetch tool: URL → clean readable text (strip menus, ads, scripts)
 - [ ] Handle failures: timeouts, blocked sites, PDFs, non-English pages

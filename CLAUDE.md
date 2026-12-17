@@ -15,7 +15,10 @@ An AI research agent: give it a topic, it researches the web, writes a sourced r
 ## Folder structure (D-016)
 - `research_agent/` — the Python package: `tools/` (P1), `agent/` (P2), `report/` (P3), `knowledge/` (P4), `qa/` (P5), `api/` (P6).
 - `tests/` — pytest tests. `reports/` — saved reports. `data/` — runtime data, git-ignored. `frontend/` — React app (P6).
+- `research_agent/config.py` — all settings (paths, model names) and `get_api_key()`. Import settings from here.
+- `scripts/` — small runnable learning/maintenance tools, run with `.\.venv\Scripts\python.exe -m scripts.<name>`.
 - Run commands from the project root.
+- Gemini models (D-018): main `gemini-3.8-flash` (can be slow / 503 when busy), fallback `gemini-2.5-flash`. 2.5-pro and 2.5-flash-lite are not available to this key.
 
 ## About the user
 - The user is **learning Agentic AI and RAG** and knows **basic Python** (functions, classes, pip, virtual environments).

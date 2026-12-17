@@ -174,6 +174,24 @@ Records important choices: what was decided, what else was considered, and why. 
 - **Reasons:** Built into Python, no extra tools to install or learn, and the most common setup in tutorials. Pinning keeps behaviour identical across machines.
 - **Consequences:** Upgrading a library is a deliberate edit to `requirements.txt` followed by re-running the tests.
 
+## D-018: Gemini model: `gemini-3.8-flash`, fallback `gemini-2.5-flash`
+- **Date:** 2026-12-17
+- **Status:** Decided
+- **Context:** Our free key can see 29 models, but a real test showed only some work for new users (CHALLENGES C-004).
+- **Options considered:** `gemini-2.5-flash` (fast and reliable today, but older and likely to be retired for new users like 2.5-pro/flash-lite); `gemini-3.8-flash` (newest, recommended by Google, but slow/busy at times); "pro" models (not available to new free users).
+- **Decision:** Main `gemini-3.8-flash`, fallback `gemini-2.5-flash`. Both names live only in `research_agent/config.py`.
+- **Reasons:** Newest recommended model for quality and longevity; the fallback covers busy periods.
+- **Consequences:** The Phase 1 LLM client needs retry + fallback. Google's error message also recommends its newer "Interactions API"; we keep the `google-genai` `generate_content` call, which works, and will ask before switching APIs.
+
+## D-019: `config.py` for settings and `scripts/` for small runnable tools
+- **Date:** 2026-12-17
+- **Status:** Decided (adds to D-016)
+- **Context:** The Hello LLM task needed a place for settings (paths, model names, keys) and a place for a runnable learning script that is not part of the agent.
+- **Options considered:** settings hard-coded in each file; a `config.py` module; a YAML/TOML settings file. Script inside `research_agent/` vs a separate `scripts/` folder.
+- **Decision:** `research_agent/config.py` holds settings as plain Python constants plus `get_api_key()`. Small tools live in `scripts/` and run with `python -m scripts.<name>` from the project root.
+- **Reasons:** Plain Python is the simplest to read and needs no extra library; a settings file can come later if needed (Phase 8). Keeping scripts out of the package keeps the agent code clean.
+- **Consequences:** Other modules import settings from `research_agent.config`. Running scripts as `python scripts/x.py` will not work (the package would not be found); use `-m`.
+
 ---
 
 ## Open questions (need the user's approval — NOT decided)

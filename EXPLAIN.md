@@ -4,7 +4,7 @@ This file explains the whole project in simple language: what we are building, t
 
 It is updated after every completed task. Sections for phases that are not built yet say so; nothing here describes code that does not exist.
 
-> **Current status (2026-12-17):** Planning done, tech stack chosen, local git set up, Python 3.14 compatibility confirmed, folder structure created, virtual environment and tests set up, API keys working. No application logic written yet.
+> **Current status (2026-12-17):** **Phase 0 (setup) complete** — git, folders, virtual environment, tests, API keys, settings file and the first real call to Gemini all work. Next: Phase 1 (core tools).
 
 ---
 
@@ -315,7 +315,80 @@ GROQ_API_KEY=        backup LLM, optional, empty for now
 
 **Good habit we followed:** if an API error message happened to contain the key, our check replaced it with `***` before printing.
 
-- _Remaining Phase 0 setup ("Hello LLM" — the first real LLM call) not built yet._
+#### Task: "Hello LLM" — the first real call to Gemini (done 2026-12-17)
+
+Two new files: a settings file the whole project will use, and a small script that talks to Gemini.
+
+##### `research_agent/config.py` — all settings in one place
+```python
+PROJECT_ROOT = Path(__file__).resolve().parent.parent
+ENV_FILE = PROJECT_ROOT / ".env"
+load_dotenv(ENV_FILE)
+
+GEMINI_MODEL = "gemini-3.8-flash"
+GEMINI_FALLBACK_MODEL = "gemini-2.5-flash"
+
+def get_api_key(name: str) -> str: ...
+```
+- **`Path(__file__)`** is the location of `config.py` itself. `.parent.parent` goes up two folders (`research_agent/` → project root). Every path is built from there, so the program finds `.env` and `reports/` no matter which folder you start it from.
+- **`load_dotenv(ENV_FILE)`** reads your keys from `.env` once, when `config` is first imported. We give it the exact path (lesson from C-002).
+- **Model names** are written here and nowhere else. Switching models = editing one line.
+- **`get_api_key(name)`** returns the key, or raises `MissingAPIKeyError` with a message telling you exactly which line to add to `.env`. A clear message now beats a confusing "401 unauthorized" from Google later. `.strip()` removes accidental spaces from copy-pasting.
+
+##### `scripts/hello_llm.py` — send one prompt, print the reply
+The core is three lines:
+```python
+client = genai.Client(api_key=config.get_api_key("GEMINI_API_KEY"))
+response = client.models.generate_content(model=model, contents=prompt)
+return response.text
+```
+1. Create a **client** — an object that knows your key and how to talk to Google's servers.
+2. **`generate_content`** sends the prompt to the model over the internet and waits for the answer.
+3. **`response.text`** is the reply. The response also has `usage_metadata`: how many **tokens** were used.
+
+**What is a token?** LLMs read text in small pieces called tokens — roughly ¾ of a word each. "Hello world" ≈ 2–3 tokens. Free tiers limit tokens per minute and per day, so the script prints them. Our test used 16 tokens for the prompt and 39 for the reply.
+
+**Error handling.** If the key is missing, you get the setup message. If the API fails (busy, network down), the error is printed with the key replaced by `***`, and the script exits with code `1` (meaning "failed") instead of crashing with a long traceback.
+
+**Why `python -m scripts.hello_llm`?** The `-m` flag runs a file *as a module* from the project root, so `from research_agent import config` works. Running `python scripts/hello_llm.py` would look for `research_agent` inside `scripts/` and fail.
+
+Try it yourself (each run uses a few hundred tokens of your free quota at most):
+```powershell
+.\.venv\Scripts\python.exe -m scripts.hello_llm
+.\.venv\Scripts\python.exe -m scripts.hello_llm "What is RAG in one sentence?"
+```
+
+**The real run:**
+```
+[model]  gemini-3.8-flash
+[prompt] In two short sentences, explain what an AI agent is to a beginner.
+[tokens] prompt: 16, reply: 39
+[time]   24.8s
+
+An AI agent is a smart computer program that works on its own to achieve a specific goal.
+Instead of just answering questions, it can actively make decisions and take actions to
+complete tasks for you.
+```
+
+##### Choosing the model (C-004, D-018)
+Before writing the script we sent "Reply with one word: ready" to five models:
+
+| Model | Result |
+|---|---|
+| `gemini-2.5-flash` | ✅ 1.0 s |
+| `gemini-2.5-flash-lite`, `gemini-2.5-pro` | ❌ 404 — no longer available to new users |
+| `gemini-3.5-flash`, `gemini-3.8-flash` | ⚠️ 503 "high demand", then 3.8-flash answered in 12 s on retry |
+
+So a model being *listed* does not mean you may *use* it. We chose `gemini-3.8-flash` (Google's recommendation) with `gemini-2.5-flash` as the fallback. Slowness and "busy" errors are normal for free tiers; the Phase 1 LLM client will retry automatically and switch to the fallback.
+
+##### New tests: `tests/test_config.py`
+Six tests check that `PROJECT_ROOT` really is the project folder, that model names are set, and that `get_api_key` strips spaces and raises a helpful error for a missing/empty key. They use **`monkeypatch`**, a pytest helper that sets a *fake* environment variable for one test only, so the tests never touch your real keys or use any quota.
+
+**Result:** `20 passed` (14 setup + 6 config).
+
+---
+
+**Phase 0 is complete.** We have: version control, a clean folder layout, an isolated Python environment, pinned libraries, working tests, safe API keys, a settings file, and proof that the LLM answers.
 
 ### Phase 1 — Core tools (LLM client, search, page fetcher)
 _Not built yet._

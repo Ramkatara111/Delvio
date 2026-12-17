@@ -51,3 +51,16 @@ Copy this template, give it the next number, and fill it in:
 - **Verification:** Key accepted; 29 models available.
 - **Lesson:** Validate API keys with a real (free) API call, not by guessing their format.
 - **Status:** Fixed (no change needed to the key)
+
+## C-004: Some Gemini models unavailable, and the newest ones are slow or busy
+- **Date:** 2026-12-17
+- **Phase / task:** Phase 0 — "Hello LLM"
+- **Symptom:** Sending a one-word test prompt to five models:
+  - `gemini-2.5-flash` → OK in 1.0 s
+  - `gemini-2.5-flash-lite`, `gemini-2.5-pro` → `404 NOT_FOUND`: "no longer available to new users"
+  - `gemini-3.5-flash`, `gemini-3.8-flash` → `503 UNAVAILABLE`: "experiencing high demand"; on retry `gemini-3.8-flash` answered in 12 s; the Hello LLM run took 24.8 s
+- **Cause:** Google retires older models for new accounts, and free-tier requests to the newest models are served last when demand is high. The model list (29 models) shows models that exist, not which ones a new free key may use.
+- **Solution:** Chose `gemini-3.8-flash` (Google's own recommendation in the 404 message) as the main model and `gemini-2.5-flash` as fallback, both in `config.py` (D-018).
+- **Verification:** `scripts/hello_llm.py` got a correct reply from `gemini-3.8-flash` (exit code 0).
+- **Lesson:** The Phase 1 LLM client must retry on 503 with waiting, fall back to the other model, and use timeouts. Test model availability with a real call, not the model list.
+- **Status:** Worked around; full fix planned in Phase 1 (LLM client).
