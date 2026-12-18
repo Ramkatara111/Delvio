@@ -852,10 +852,18 @@ Records important choices: what was decided, what else was considered, and why. 
 - **A measured run is a sandbox:** run, pages and report go to a temporary folder and an in-memory knowledge base, so measuring never adds research to the user's library. The Gemini calls and searches are real and count towards the quota.
 - **Waits are counted apart** from Gemini's own working time, because they need different cures (fewer requests at once vs. faster requests).
 
+## D-088: Faster research: a sub-question's pages at once, 3 Gemini requests at a time, report sections at once
+- **Date:** 2026-12-18 (task 9c.4, the user's choice)
+- **Context:** a normal run takes ~8 minutes; 86 % is Gemini working or waiting (D-087). Everything runs one at a time, at ~7 Gemini requests a minute, while the free tier allows 15. Gemini spends no "thinking" tokens (checked with one call), so the gain must come from doing things at the same time.
+- **Options:** (A) a sub-question's pages at once (~8 → ~5 min); (B) two sub-questions at once (~8 → ~4.5 min; progress of two questions mixed on screen, shared budget and source numbering need locks); (C) both (~3.5 min in theory; most complex, hits the per-minute limit and "busy" more often); (D) only small fixes (~10 %).
+- **Choice:** **A**, with **at most 3 Gemini requests at once** (matches the default 3 pages per question) and the **report's sections at once** too.
+- **Reasons:** most of the gain for the smallest change; progress stays question by question ("[2/5] …"), so the website, the log and the order of sources stay as readable as now; the reflection step ("enough?") still sees all of a round's pages.
+- **One shared limiter** (to build): at most 3 requests in flight and at most 14 started in any minute, so the free limit of 15 is never crossed even when Google answers fast.
+- **Quality check afterwards:** the same topics before and after: time, sources, citations, unverified numbers, and the answer evaluation (D-073).
+
 ## Open questions (need the user's approval — NOT decided)
 
 Phase 9 (D-080), each asked with options and pros/cons when its task starts:
-- **9c — parallel design:** which steps run at the same time (pages, sub-questions, or both) and how the per-minute limit is shared.
 - **9d — login method:** e.g. email + password, or "sign in with Google/GitHub".
 - **9d — user database:** where users and their data are stored, and how each user's knowledge base is kept separate.
 - **9d — hosting:** a free host with no card that runs the agent and keeps its data.

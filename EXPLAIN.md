@@ -2829,6 +2829,14 @@ Nine earlier runs (from their logs) tell the same story: note-taking 46 %, downl
 
 Each of these needs one shared **limiter** that keeps the total under 15 requests a minute. The honest ceiling: about 35 Gemini answers at 15 a minute is at least 2.5 minutes, plus waits, so roughly **8 → 4 minutes** is realistic, not 8 → 1. And the report's quality must stay the same: that's checked by repeating the same topics afterwards.
 
+#### Your choice: how research runs in parallel (D-088)
+
+- **A sub-question's pages are read at the same time.** Today the agent downloads page 1, waits for Gemini's notes, then page 2, then page 3. Soon all three are downloaded and sent to Gemini together, and the "enough?" reflection waits until all three are back. Sub-questions still come one after another, so progress stays "Question 2 of 5".
+- **At most 3 Gemini requests at once**, and **the report's sections are written at the same time** too.
+- **A limiter** will guard the free tier: like a doorman letting in at most 3 people at once and at most 14 per minute, whoever is asking. That keeps us under Google's 15 a minute.
+- **Expected:** about 8 → 5 minutes. It will be measured, and the report quality compared, on the same topics afterwards.
+- **Checked before choosing:** Gemini does no hidden "thinking" before answering (one test call showed 0 thinking tokens), so that isn't the slow part. A note call that works first time takes ~5 s; the slow ones are retries and the slower fallback model.
+
 Two facts that shape the plan:
 - **One key for everyone.** On a public site, every user's research uses Ram's single free Gemini and Tavily quota (500 Gemini calls a day, 1,000 searches a month for the whole site). Since a research run uses about 20–50 calls, the per-user daily limits will be small.
 - **Faster has a ceiling.** Gemini's free tier allows 15 requests a minute, so a run of ~50 calls needs about 3–4 minutes of Gemini time no matter how cleverly we run things in parallel. That's why 9c measures where the time goes before changing anything.
