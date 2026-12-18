@@ -196,3 +196,15 @@ def get_api_key(name: str) -> str:
             f"'{name}=your-key' (see .env.example)."
         )
     return value
+
+
+# --- Your own settings (settings.toml, D-076) ------------------------------------
+# A few settings above can be changed in settings.toml (see settings.example.toml)
+# without editing this file. This runs when config is first imported, so every
+# module sees the changed values. RESEARCH_AGENT_SETTINGS can point to another
+# file: the tests use it so your own settings.toml never changes their results.
+from research_agent.settings_file import apply_settings   # noqa: E402
+
+SETTINGS_FILE: Path = Path(os.environ.get("RESEARCH_AGENT_SETTINGS") or PROJECT_ROOT / "settings.toml")
+CHANGED_SETTINGS: dict[str, tuple[object, object]] = apply_settings(globals(), SETTINGS_FILE)  # name -> (default, yours)
+

@@ -3,6 +3,7 @@ import threading
 
 from fastapi.testclient import TestClient
 
+from research_agent import config
 from research_agent.api.app import create_app
 from research_agent.api.jobs import DONE, FAILED, RUNNING, JobManager
 from research_agent.progress import start_stage
@@ -28,7 +29,8 @@ def client_with(runner, run_in_thread=False):
 
 def test_health() -> None:
     client, _ = client_with(fake_runner)
-    assert client.get("/api/health").json() == {"status": "ok"}
+    assert client.get("/api/health").json() == {"status": "ok", "max_questions": config.PLAN_MAX_QUESTIONS,
+                                                "max_pages": config.RESEARCH_PAGES_PER_QUESTION}
 
 
 def test_start_research_returns_the_job_with_its_progress_and_result() -> None:

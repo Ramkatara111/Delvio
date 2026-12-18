@@ -2484,3 +2484,32 @@ _Not built yet._
 
 **How it was checked:** instructions that were never followed are often wrong. So I built a **brand-new** Python environment in a temporary folder, using exactly the README's steps (`py -3.14 -m venv`, then `pip install -r requirements.txt`), and ran the whole test suite in it: **461 passed**. That proves `requirements.txt` lists everything the code needs, and nothing depends on something installed by hand earlier. The website's packages also installed cleanly from `package-lock.json` (`npm ci`, 159 packages). The sizes it mentions were measured: the environment is 1.6 GB and the embedding model 88 MB.
 
+#### Task: Your own settings, settings.toml (done 2026-12-18)
+
+All 74 settings live in [config.py](research_agent/config.py), each with the reason for its value. Changing one meant editing Python code, where a typo can break the program. Now the settings a user might want to change can go in a small text file instead (decision D-076, your choice).
+
+**How to use it:**
+```powershell
+Copy-Item settings.example.toml settings.toml
+```
+Then open `settings.toml`, remove the `#` in front of a setting, and change it:
+```toml
+[research]
+questions = 3            # sub-questions per research (default 5)
+pages_per_question = 2   # pages read per search round (default 3)
+```
+Check what's in effect with `.\agent settings`: it lists all 16 settings and marks yours, e.g. `questions = 3   <- yours (default 5)`.
+
+**TOML** is a simple format made for settings: `[sections]` and `key = value`. Text goes in quotes, numbers don't. Python reads it with `tomllib`, which is built in, so no new package was needed.
+
+**How it works:**
+- [settings_file.py](research_agent/settings_file.py) has a table of the 16 settings: their name in the file, the `config.py` name they change, a type and an allowed range (e.g. `research.questions` → `PLAN_MAX_QUESTIONS`, a whole number from 1 to 10).
+- At the end of `config.py`, the file is read once, when the program starts, and the chosen values replace the defaults. Every other module reads its settings from `config` after that, so they all see your values.
+- **Mistakes are never ignored.** A silently ignored typo is the worst kind of bug ("why is it still doing 5 questions?"), so the program stops with a clear message:
+  ```
+  Settings problem: settings.toml: unknown setting 'research.qestions'. Did you mean 'research.questions'?
+  ```
+- **Tests don't read your file.** `tests/conftest.py` runs before any test and points the agent at a settings file that doesn't exist, so the tests give the same results on every machine.
+
+**A problem found by testing in the browser:** the website had its own fixed limits (at most 5 sub-questions and 3 pages). With `questions = 2` in the settings, its form would still have asked for 5, and the server would have refused. Now the server sends its limits with the health check (`/api/health`), and the form offers only what the server allows. Checked in the browser: with 2 and 2 in the settings, the form offered 1–2 of each.
+

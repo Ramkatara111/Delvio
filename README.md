@@ -90,6 +90,7 @@ cd ..
 | `.\agent show 2` | prints the report of research no. 2 (or use words from its topic) |
 | `.\agent show 2 --write` | writes a new report for it first |
 | `.\agent usage` | the free quota used today and this month |
+| `.\agent settings` | the settings you can change, and their values now |
 | `.\agent serve` | starts the web server for the website |
 
 You can also just type a question or a topic to `.\agent ask`. The agent decides whether to answer from what it knows or to offer new research. **Research always asks you first**, because it uses free quota.
@@ -107,6 +108,10 @@ cd frontend; npm run dev
 ```
 
 Then open **http://localhost:5173**. On the **Research** tab you start research and watch its progress live. On the **Ask** tab you chat with your saved research. The sidebar lists past research and opens their reports.
+
+## Changing settings
+
+Copy `settings.example.toml` to `settings.toml`, then remove the `#` in front of a setting and change it, for example `questions = 3` under `[research]`. You can change the Gemini models, the research size and limits, how many passages answers use, and the server port. `.\agent settings` shows what's in effect. A typo stops the agent with a clear message, instead of being silently ignored.
 
 ## Free limits
 

@@ -109,7 +109,10 @@ def create_app(jobs: JobManager | None = None, poll_seconds: float = 0.5,
 
     @app.get("/api/health")
     def health() -> dict:
-        return {"status": "ok"}
+        # The research size limits come from config, which settings.toml can
+        # change (D-076); the website reads them here instead of fixing its own.
+        return {"status": "ok", "max_questions": config.PLAN_MAX_QUESTIONS,
+                "max_pages": config.RESEARCH_PAGES_PER_QUESTION}
 
     @app.post("/api/research", status_code=202)
     def start_research(request: ResearchRequest) -> dict:

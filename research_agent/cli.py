@@ -52,6 +52,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     commands.add_parser("list", help="list past research and their reports")
     commands.add_parser("usage", help="show the free quota used today and this month")
+    commands.add_parser("settings", help="show the settings you can change in settings.toml")
     serve = commands.add_parser("serve", help="start the web server (for the React app)")
     serve.add_argument("--port", type=int, default=config.API_PORT, help=f"default {config.API_PORT}")
     show = commands.add_parser("show", help="print the report of one past research")
@@ -87,6 +88,8 @@ def main(argv: list[str] | None = None, say: Say = print, ask_user: Callable[[st
         return list_command(say)
     if args.command == "usage":
         return usage_command(say)
+    if args.command == "settings":
+        return settings_command(say)
     if args.command == "show" and not args.write:
         return show_command(args.choice, False, say)
     log_file = setup_logging(args.command)
@@ -170,6 +173,29 @@ def write_report_for(item, reports_dir, say: Say):
         say(f"Writing the report failed: {error}")
         return None
     return save_report(render_markdown(report), report.topic, folder=reports_dir, name=item.name)
+
+
+# --- settings -------------------------------------------------------------------------
+
+def settings_command(say: Say) -> int:
+    """Print every setting that settings.toml can change, with its value now."""
+    from research_agent.settings_file import SETTINGS
+    file = config.SETTINGS_FILE
+    say(f"Settings file: {file} ({'found' if file.exists() else 'not found: every value is the default'})")
+    say("Copy settings.example.toml to settings.toml and change what you need.\n")
+    section = ""
+    for key, setting in SETTINGS.items():
+        group, name = key.split(".")
+        if group != section:
+            say(f"[{group}]")
+            section = group
+        value = getattr(config, setting.name)
+        mark = ""
+        if setting.name in config.CHANGED_SETTINGS:
+            mark = f"   <- yours (default {config.CHANGED_SETTINGS[setting.name][0]!r})"
+        say(f"  {name} = {value!r}{mark}")
+        say(f"      {setting.help}")
+    return 0
 
 
 # --- usage ----------------------------------------------------------------------------

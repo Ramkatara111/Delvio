@@ -1,5 +1,14 @@
 import { useEffect, useState } from 'react'
-import { API_URL, getHealth, getTopics, type ResearchOffer, type TopicSummary } from './api'
+import {
+  API_URL,
+  getHealth,
+  getTopics,
+  MAX_PAGES,
+  MAX_QUESTIONS,
+  type ResearchLimits,
+  type ResearchOffer,
+  type TopicSummary,
+} from './api'
 import ChatPage from './components/ChatPage'
 import ReportView from './components/ReportView'
 import ResearchPage from './components/ResearchPage'
@@ -10,14 +19,15 @@ import { useResearchJob } from './useResearchJob'
 /** The connection check: is the agent's server reachable, and what has been researched? */
 type Status =
   | { state: 'checking' }
-  | { state: 'connected'; topics: TopicSummary[] }
+  | { state: 'connected'; topics: TopicSummary[]; limits: ResearchLimits }
   | { state: 'offline'; message: string }
 
 /** Ask the server whether it is up, and for the saved research. */
 async function loadStatus(): Promise<Status> {
   try {
-    await getHealth()
-    return { state: 'connected', topics: await getTopics() }
+    const health = await getHealth()
+    const limits = { maxQuestions: health.max_questions ?? MAX_QUESTIONS, maxPages: health.max_pages ?? MAX_PAGES }
+    return { state: 'connected', topics: await getTopics(), limits }
   } catch (error) {
     return { state: 'offline', message: error instanceof Error ? error.message : String(error) }
   }
@@ -159,7 +169,7 @@ export default function App() {
                 <ChatPage onResearch={researchOffer} hasResearch={status.topics.length > 0} />
               </div>
               <div className={showingTab && tab === 'research' ? '' : 'hidden'}>
-                <ResearchPage research={research} onOpenReport={setOpenReport} />
+                <ResearchPage research={research} onOpenReport={setOpenReport} limits={status.limits} />
               </div>
             </div>
           </div>

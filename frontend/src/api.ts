@@ -53,6 +53,8 @@ export function errorMessage(status: number, data: { detail?: unknown }): string
 
 export interface Health {
   status: string
+  max_questions: number // the research size limits, from config / settings.toml (D-076)
+  max_pages: number
 }
 
 /** One saved research, from GET /api/topics (api/library.py). */
@@ -113,9 +115,14 @@ export interface Job {
   result: ResearchResult | null
 }
 
-/** The most the server accepts (config.PLAN_MAX_QUESTIONS / RESEARCH_PAGES_PER_QUESTION). */
+/** The research size limits until the server has said its own (GET /api/health). */
 export const MAX_QUESTIONS = 5
 export const MAX_PAGES = 3
+
+export interface ResearchLimits {
+  maxQuestions: number
+  maxPages: number
+}
 
 /** Start research; the server answers at once with the job (409 if another one is running). */
 export const startResearch = (topic: string, questions: number, pages: number) =>

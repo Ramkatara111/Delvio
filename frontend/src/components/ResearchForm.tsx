@@ -1,16 +1,22 @@
 import { useState, type FormEvent } from 'react'
-import { MAX_PAGES, MAX_QUESTIONS } from '../api'
+import { MAX_PAGES, MAX_QUESTIONS, type ResearchLimits } from '../api'
 
 interface Props {
   disabled: boolean
+  limits?: ResearchLimits // the server's limits (settings.toml can change them)
   onStart: (topic: string, questions: number, pages: number) => void
 }
 
 /** Topic box, research size, and the Research button. */
-export default function ResearchForm({ disabled, onStart }: Props) {
+export default function ResearchForm({ disabled, limits, onStart }: Props) {
   const [topic, setTopic] = useState('')
-  const [questions, setQuestions] = useState(MAX_QUESTIONS)
-  const [pages, setPages] = useState(MAX_PAGES)
+  const maxQuestions = limits?.maxQuestions ?? MAX_QUESTIONS
+  const maxPages = limits?.maxPages ?? MAX_PAGES
+  // null = not chosen yet: use the server's limit, which may arrive after the form appears.
+  const [chosenQuestions, setQuestions] = useState<number | null>(null)
+  const [chosenPages, setPages] = useState<number | null>(null)
+  const questions = Math.min(chosenQuestions ?? maxQuestions, maxQuestions)
+  const pages = Math.min(chosenPages ?? maxPages, maxPages)
   const tooShort = topic.trim().length < 3
 
   function submit(event: FormEvent) {
@@ -42,8 +48,8 @@ export default function ResearchForm({ disabled, onStart }: Props) {
         </button>
       </div>
       <div className="mt-3 flex flex-wrap items-center gap-4 text-sm text-slate-600">
-        <NumberChoice label="Sub-questions" value={questions} max={MAX_QUESTIONS} onChange={setQuestions} disabled={disabled} />
-        <NumberChoice label="Pages per question" value={pages} max={MAX_PAGES} onChange={setPages} disabled={disabled} />
+        <NumberChoice label="Sub-questions" value={questions} max={maxQuestions} onChange={setQuestions} disabled={disabled} />
+        <NumberChoice label="Pages per question" value={pages} max={maxPages} onChange={setPages} disabled={disabled} />
         {/* Rough cost, from the agent's limits: 1-3 searches per question (at most 12 per run);
             1 Gemini call per page read, 1 reflection and 1 report section per question, +1 summary. */}
         <span className="text-slate-400">

@@ -7,6 +7,8 @@
 .env
 .env.*
 !.env.example
+# Your own settings (D-076); settings.example.toml is the committed template.
+settings.toml
 
 # --- Python ---
 # Virtual environment: can be rebuilt from requirements, and is large.

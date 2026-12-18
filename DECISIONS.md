@@ -712,6 +712,15 @@ Records important choices: what was decided, what else was considered, and why. 
 - **Reasons:** No new package and no second copy of the same pages; the saved files already hold everything a run needs (text, title, date, language). 7 days keeps news reasonably fresh while still covering re-research of a topic in the same week.
 - **Consequences:** Only pages that gave notes are saved, so a page that was read but not useful is downloaded again next time. A reused page keeps its first `fetched_at`, so citations say when the text was really read. Failed pages (blocked, non-English) are not remembered between runs: the logs showed no repeated failures. Tests with a fake fetcher never touch the real folder unless they pass `page_cache=`.
 
+## D-076: Your own settings in settings.toml
+- **Date:** 2026-12-18
+- **Status:** Decided (the user's choice)
+- **Context:** Phase 8 asks for a configuration file for models, limits and number of sources. All 74 settings live in `config.py`, with their reasons; changing one meant editing Python code.
+- **Options:** (a) an optional `settings.toml`; (b) extra lines in `.env`; (c) keep editing `config.py`.
+- **Decision:** (a), the user's choice. Only 16 settings worth changing can be set there (the rest are measured tuning that should change only with a new measurement), each with a type and an allowed range. `config.py` keeps every default and explanation; at import it reads `settings.toml` with the built-in `tomllib` and replaces the chosen values, so every module, including default arguments, sees them. `settings.example.toml` (committed) lists them all, commented out; `settings.toml` is git-ignored like `.env`.
+- **Reasons:** TOML is made for settings and readable by people, and Python reads it without a new package. Keeps secrets (`.env`) and settings apart, and numbers stay numbers.
+- **Consequences:** A typo or bad value stops the program with a clear message instead of being ignored. Tests point `RESEARCH_AGENT_SETTINGS` at a missing file, so they give the same results on every machine. The website no longer fixes its own research size limits: it reads them from `/api/health`.
+
 ---
 
 ## Open questions (need the user's approval — NOT decided)

@@ -1,0 +1,38 @@
+# settings.example.toml — the settings you can change without editing Python code (D-076).
+#
+# To use it: copy this file to "settings.toml" (same folder), remove the "#" in
+# front of a setting, and change its value. Only lines without "#" are read.
+# settings.toml is your own file: git ignores it, like .env.
+#
+# Every value below is the default. "..." in quotes is text; numbers have no quotes.
+# Check what is in effect with:  .\agent settings
+# All defaults, with the reasons behind them, are in research_agent/config.py.
+
+
+[gemini]
+# model = "gemini-2.5-flash"    # main Gemini model
+# fallback_model = "gemini-3.8-flash"    # used when the main model is busy or out of quota
+# daily_limit = 500    # free Gemini calls per day (for the quota check) (1-100000)
+
+[research]
+# questions = 5    # sub-questions per research (1-10)
+# pages_per_question = 3    # pages read per search round (1-10)
+# max_rounds_per_question = 3    # search rounds per sub-question (1-5)
+# min_sources_per_question = 2    # sources needed before a sub-question counts as answered (1-10)
+# max_searches = 12    # web searches per run, at most (1-100)
+# max_llm_calls = 45    # Gemini calls per run for research, at most (1-300)
+
+[search]
+# results_per_query = 5    # results per web search (1-20)
+# monthly_limit = 1000    # free web searches per month (for the quota check) (1-1e+06)
+
+[knowledge]
+# top_k = 8    # passages found for a question (2-30)
+# page_cache_days = 7    # reuse a saved page if younger than this (0 = always download) (0-365)
+
+[answers]
+# research_questions = 3    # sub-questions of the small research offered by ask (1-10)
+# research_pages = 2    # pages per round of that small research (1-10)
+
+[server]
+# port = 8000    # port of .\agent serve (1024-65535)

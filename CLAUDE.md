@@ -15,7 +15,7 @@ An AI research agent: give it a topic, it researches the web, writes a sourced r
 ## Folder structure (D-016)
 - `research_agent/` — the Python package: `tools/` (P1), `agent/` (P2), `report/` (P3), `knowledge/` (P4), `qa/` (P5), `api/` (P6).
 - `tests/` — pytest tests. `reports/` — saved reports. `data/` — runtime data, git-ignored. `frontend/` — React app (P6).
-- `research_agent/config.py` — all settings (paths, model names) and `get_api_key()`. Import settings from here.
+- `research_agent/config.py` — all settings (paths, model names) and `get_api_key()`. Import settings from here. The 16 settings in `settings_file.SETTINGS` can be changed in an optional, git-ignored `settings.toml` (template `settings.example.toml`, D-076); read at import, typos raise `SettingsError`; `.\agent settings`. Tests ignore it (`tests/conftest.py` sets `RESEARCH_AGENT_SETTINGS`). Adding a user setting: add it to `SETTINGS` and to `settings.example.toml` (a test checks they match).
 - `research_agent/llm.py` — `LLMClient.generate()`: the ONLY place that calls Gemini (retries, fallback, timeouts; D-020; cool-down second pass and out-of-quota tracking, `LLMQuotaError`, `out_of_quota()`; D-034). Every 429 is logged with the quota Google names (C-016).
 - `research_agent/tools/search.py` — `WebSearch.search(query)` → `list[SearchResult]` via Tavily (D-023). Each real search costs 1 free credit; keep live tests minimal.
 - `research_agent/agent/planner.py` — `make_plan(topic)` → `ResearchPlan(topic, sub_questions=[SubQuestion(question, search_query)])` via structured JSON output (D-027). Pass `today=` and a fake `llm=` in tests.
