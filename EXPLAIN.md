@@ -2615,6 +2615,14 @@ _How it got here:_ the first version had three buttons (Light, Dark, Auto). Afte
 
 **Not seen yet:** the live progress log and the red error boxes in dark mode, because they only appear during a research run or when the server stops. They follow the same rule, and task 4 checks them, together with phone width.
 
+#### Task 9a.4: the final check of both themes (done 2026-12-18) — 9a is complete
+
+**Seeing the parts that only appear sometimes.** The progress log and the error boxes only show up during a research run or when the server stops. A real run costs about 30 Gemini calls, and stopping your server would interrupt you. So the check used a **fake research job**: the real web server code, but the research is a stand-in that prints made-up progress slowly and uses no quota. It ran on its own port (8010) with its own copy of the website (5174), so your running servers and saved research were never touched. Stopping and restarting that test server brought up every error box: "server stopped answering", "trying again", and "lost contact with this research". The same contrast measurement as in task 3 found 0 faint texts in both themes.
+
+**A real problem at phone width.** On a 375-pixel-wide phone, the header had become too crowded since the theme button was added: the "server connected" badge was cut off at the edge. The fix uses `flex-wrap`: when a row of items doesn't fit, it continues on a second line, like words in a paragraph. On a phone the header is now two lines (title and tabs, then the theme button and badge), and on a laptop it stays one line.
+
+**Lesson:** checking "readable" isn't only about colours. Adding even one small button can push something else off a small screen, so every layout change gets a look at phone width too.
+
 Two facts that shape the plan:
 - **One key for everyone.** On a public site, every user's research uses Ram's single free Gemini and Tavily quota (500 Gemini calls a day, 1,000 searches a month for the whole site). Since a research run uses about 20–50 calls, the per-user daily limits will be small.
 - **Faster has a ceiling.** Gemini's free tier allows 15 requests a minute, so a run of ~50 calls needs about 3–4 minutes of Gemini time no matter how cleverly we run things in parallel. That's why 9c measures where the time goes before changing anything.

@@ -103,8 +103,8 @@ export default function App() {
   return (
     <div className="min-h-screen bg-slate-50 text-slate-800 dark:bg-slate-950 dark:text-slate-200">
       <header className="border-b border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
-        <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-6 py-4">
-          <h1 className="text-xl font-semibold">AI Research Agent</h1>
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 py-3 md:px-6 md:py-4">
+          <h1 className="whitespace-nowrap text-xl font-semibold">AI Research Agent</h1>
           <nav className="flex gap-1 text-sm">
             {(['research', 'ask'] as const).map((name) => (
               <button
@@ -194,7 +194,7 @@ function StatusBadge({ state }: { state: Status['state'] }) {
     offline: 'bg-red-100 dark:bg-red-900/40 text-red-800 dark:text-red-300',
   }[state]
   return (
-    <span className={`rounded-full px-3 py-1 text-xs font-medium ${look}`} title={API_URL}>
+    <span className={`whitespace-nowrap rounded-full px-3 py-1 text-xs font-medium ${look}`} title={API_URL}>
       {state === 'connected' ? 'server connected' : state === 'offline' ? 'server offline' : 'checking…'}
     </span>
   )
