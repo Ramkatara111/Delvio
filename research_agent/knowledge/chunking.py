@@ -108,7 +108,15 @@ def load_local_first(load: Callable[[bool], T], what: str) -> T:
         return load(True)
     except (OSError, ValueError) as error:      # not downloaded yet
         logger.info("%s is not downloaded yet (%s): downloading it once", what, type(error).__name__)
+    try:
         return load(False)
+    except (OSError, ValueError) as error:
+        logger.error("could not download %s: %s", what, error)
+        raise config.ModelDownloadError(
+            f"{what[:1].upper()}{what[1:]} isn't on this computer yet and couldn't be downloaded "
+            f"({type(error).__name__}). Check your internet connection: it is downloaded "
+            "once (about 90 MB), on first use."
+        ) from error
 
 
 @functools.cache

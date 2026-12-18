@@ -23,7 +23,7 @@ import threading
 
 from fastapi import FastAPI, Header, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import StreamingResponse
+from fastapi.responses import JSONResponse, StreamingResponse
 from pydantic import BaseModel, Field
 
 from research_agent import config
@@ -98,6 +98,11 @@ def create_app(jobs: JobManager | None = None, poll_seconds: float = 0.5,
     reports_dir = reports_dir or config.REPORTS_DIR
     app = FastAPI(title="AI Research Agent", version="0.1",
                   description="Research topics on the web, then ask questions about them.")
+
+    @app.exception_handler(config.SetupError)
+    def setup_problem(request, error: config.SetupError) -> JSONResponse:
+        # Not a crash: the server's setup is incomplete. 503 = "service unavailable", with the fix.
+        return JSONResponse(status_code=503, content={"detail": str(error)})
     # CORS (D-063): browsers only let a page from another address read our answers if we
     # say so. Only the React app's address is allowed - not every website on the internet.
     app.add_middleware(

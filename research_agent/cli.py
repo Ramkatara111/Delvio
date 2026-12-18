@@ -94,6 +94,15 @@ def main(argv: list[str] | None = None, say: Say = print, ask_user: Callable[[st
         return show_command(args.choice, False, say)
     log_file = setup_logging(args.command)
     say(f"Log file: {log_file}\n")
+    try:
+        return run_command(args, say, ask_user)
+    except config.SetupError as error:          # a missing key, a model that can't be downloaded
+        say(f"Setup problem: {error}")
+        return 2
+
+
+def run_command(args, say: Say, ask_user: Callable[[str], str]) -> int:
+    """The commands that may need API keys (show --write, serve, research, ask)."""
     if args.command == "show":
         return show_command(args.choice, True, say)
     if args.command == "serve":
@@ -105,11 +114,28 @@ def main(argv: list[str] | None = None, say: Say = print, ask_user: Callable[[st
 
 # --- serve ----------------------------------------------------------------------------
 
+def port_is_free(host: str, port: int) -> bool:
+    """True if a server could listen on host:port right now."""
+    import socket
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as probe:
+        try:
+            probe.bind((host, port))
+        except OSError:
+            return False
+    return True
+
+
 def serve_command(port: int, say: Say) -> int:
     """Run the FastAPI server until Ctrl+C (only reachable from this computer)."""
     import uvicorn
     from research_agent.api.app import create_app
 
+    if not port_is_free(config.API_HOST, port):
+        say(f"Port {port} is already in use, so the server can't start. Probably the agent's server is "
+            f"already running (another '.\\agent serve' window?): use that one, or stop it first. "
+            f"Or start this one on another port: .\\agent serve --port {port + 1} "
+            f"(the website then needs VITE_API_URL=http://127.0.0.1:{port + 1} in frontend/.env.local).")
+        return 1
     say(f"Web server: http://{config.API_HOST}:{port}  (API docs: http://{config.API_HOST}:{port}/docs)  Ctrl+C to stop")
     uvicorn.run(create_app(), host=config.API_HOST, port=port, log_level="warning")
     return 0
@@ -231,6 +257,7 @@ def research_command(topic: str, questions: int, pages: int, kb, say: Say) -> bo
     from research_agent.agent.planner import PlanError
     from research_agent.llm import LLMError
     from research_agent.progress import ProgressTracker
+    from research_agent.tools.search import SearchError
     from research_agent.usage import NotEnoughQuota
 
     start = time.time()
@@ -240,7 +267,7 @@ def research_command(topic: str, questions: int, pages: int, kb, say: Say) -> bo
     except NotEnoughQuota as error:
         say(f"Research not started: {error}")
         return False
-    except (PlanError, LLMError) as error:
+    except (PlanError, LLMError, SearchError, config.MissingAPIKeyError) as error:
         say(f"Research failed: {error}")
         return False
     added = done.outcome.added
@@ -374,6 +401,7 @@ class Asker:
         from research_agent.agent.planner import PlanError
         from research_agent.llm import LLMError
         from research_agent.qa.answer import Answer, answer_question, format_answer
+        from research_agent.tools.search import SearchError
         from research_agent.usage import NotEnoughQuota
 
         try:
@@ -382,7 +410,7 @@ class Asker:
         except NotEnoughQuota as error:
             self.say(f"Research not started: {error}")
             return Answer(question=question)
-        except (PlanError, LLMError) as error:
+        except (PlanError, LLMError, SearchError, config.MissingAPIKeyError) as error:
             self.say(f"Research failed: {error}")
             return Answer(question=question)
         added = outcome.added

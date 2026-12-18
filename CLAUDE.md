@@ -88,7 +88,7 @@ An AI research agent: give it a topic, it researches the web, writes a sourced r
 - Type hints on function signatures.
 - One module per responsibility (LLM client, search, fetch, agent, knowledge base, Q&A, interface).
 - Configuration (model names, limits, top-k) in one config place, not scattered as magic numbers.
-- Handle errors at the edges (network, API, parsing) with clear messages; do not hide errors silently.
+- Handle errors at the edges (network, API, parsing) with clear messages; do not hide errors silently. Problems only the user can fix are named errors (D-077): `config.SetupError` (`MissingAPIKeyError`, `ModelDownloadError`) → "Setup problem: …" in the CLI and 503 on the server; `SearchSetupError` (wrong Tavily key, no searches left) stops a research run; `LLMConnectionError` after `CONNECT_TRIES` (2) connection failures. Don't catch-all: real bugs keep their traceback.
 - Always set limits on the agent loop (max steps, max sources, max tokens) to control cost and free-tier usage.
 - Default research size: about 5 sub-questions and 10–15 pages per topic (configurable).
 - Every fact in a report or answer must carry its source URL.

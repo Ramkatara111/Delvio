@@ -60,6 +60,8 @@ def research_topic(
     (checked for real runs, or when a `usage` ledger is passed in; D-074).
     """
     started = now_utc()
+    if plan_maker is make_plan:
+        config.require_research_keys()       # a missing key: stop now, not half-way
     if usage is not None or plan_maker is make_plan:
         check_quota(questions, pages, usage)
     # Stages are announced for live progress (D-057); a ProgressTracker turns them into events.

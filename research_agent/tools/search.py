@@ -28,6 +28,11 @@ class SearchError(RuntimeError):
     """Raised when a search cannot be completed."""
 
 
+class SearchSetupError(SearchError):
+    """Every search will fail until the user fixes something (wrong key, monthly
+    limit used up), so research stops instead of trying every query (Phase 8)."""
+
+
 @dataclass
 class SearchResult:
     """One search hit."""
@@ -109,11 +114,12 @@ class WebSearch:
                     timeout=self.timeout_seconds,
                 )
             except tavily_errors.InvalidAPIKeyError as error:
-                raise SearchError(
-                    "Tavily rejected the API key. Check TAVILY_API_KEY in .env."
+                raise SearchSetupError(
+                    "Tavily rejected the API key. Check TAVILY_API_KEY in .env "
+                    "(a free key comes from https://app.tavily.com)."
                 ) from error
             except tavily_errors.UsageLimitExceededError as error:
-                raise SearchError(
+                raise SearchSetupError(
                     "Tavily's free monthly search limit is used up. "
                     "Wait for next month's credits or check your Tavily dashboard."
                 ) from error

@@ -721,6 +721,15 @@ Records important choices: what was decided, what else was considered, and why. 
 - **Reasons:** TOML is made for settings and readable by people, and Python reads it without a new package. Keeps secrets (`.env`) and settings apart, and numbers stay numbers.
 - **Consequences:** A typo or bad value stops the program with a clear message instead of being ignored. Tests point `RESEARCH_AGENT_SETTINGS` at a missing file, so they give the same results on every machine. The website no longer fixes its own research size limits: it reads them from `/api/health`.
 
+## D-077: Setup problems stop early with one clear line
+- **Date:** 2026-12-18
+- **Status:** Decided
+- **Context:** Phase 8 asks for clean error messages. Breaking things on purpose showed tracebacks for missing keys, 1.5 minutes of retries with no internet, a research run that kept going with a wrong search key, and a misleading message for a busy port.
+- **Options:** (a) catch every exception at the top and print it; (b) name the problems a user can fix (setup errors) and stop at the first sign of them, with a message that says what to do; keep tracebacks in the log for real bugs.
+- **Decision:** (b). `SetupError` (missing key, model can't be downloaded) becomes "Setup problem: …" in the command line and a 503 with the fix on the web server. A wrong Tavily key or no searches left (`SearchSetupError`) stops the research run; two connection failures in a row (`LLMConnectionError`) mean no internet, because both Gemini models are on the same servers. Research checks both keys before planning. `serve` checks the port first.
+- **Reasons:** Catching everything would also hide real bugs behind friendly words. The problems above can only be fixed by the user, so retrying or continuing only wastes time and free quota; stopping early with the fix is kinder.
+- **Consequences:** The rule "one failure never stops a run" now has a named exception: failures that will repeat on every call (setup errors). A timeout or a single failed search is still retried or skipped as before. A short internet drop longer than ~2 seconds now fails a call instead of being retried for minutes; running the command again is enough.
+
 ---
 
 ## Open questions (need the user's approval — NOT decided)

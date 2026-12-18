@@ -44,8 +44,26 @@ SKIP_MODEL_STATUS_CODES = {404}
 # is a problem with our request or key: we stop immediately.
 
 
+# Tries that can't even connect before we decide there is no internet.
+CONNECT_TRIES = 2
+
+
+def refusal_message(error: errors.APIError) -> str:
+    """A clear sentence for an error that retrying can't fix (e.g. a wrong API key)."""
+    text = (error.message or "").strip().rstrip(".")
+    if "API key not valid" in text or "API_KEY_INVALID" in text:
+        return ("Gemini rejected the API key. Check GEMINI_API_KEY in .env "
+                "(a free key comes from https://aistudio.google.com).")
+    return (f"Gemini refused the request ({error.code} {error.status}): {text}. "
+            "Retrying will not help; check the API key and the request.")
+
+
 class LLMError(RuntimeError):
     """Raised when no model could produce an answer."""
+
+
+class LLMConnectionError(LLMError):
+    """Gemini's servers can't be reached at all: most likely no internet (Phase 8)."""
 
 
 class LLMQuotaError(LLMError):
@@ -156,6 +174,7 @@ class LLMClient:
         start = time.time()
         attempts = 0
         failures: list[str] = []  # short notes on each failure, for the error message
+        connect_failures = 0      # tries that could not even connect (no internet?)
         purpose = response_schema.__name__ if response_schema else "text"
 
         for pass_number in range(1, self.passes + 1):
@@ -185,11 +204,7 @@ class LLMClient:
                         if error.code in SKIP_MODEL_STATUS_CODES:
                             break  # this model is unavailable: go to the next model
                         if error.code not in RETRYABLE_STATUS_CODES:
-                            raise LLMError(
-                                f"Gemini refused the request ({error.code} {error.status}): "
-                                f"{error.message}. Retrying will not help; check the API key "
-                                "and the request."
-                            ) from error
+                            raise LLMError(refusal_message(error)) from error
                         if error.code == 429:
                             wait = retry_delay_seconds(error)
                             # Which limit was hit (per day? per minute? tokens?) - C-016.
@@ -211,6 +226,16 @@ class LLMClient:
                         # Network problems, including our timeout. Usually temporary.
                         failures.append(f"{model} try {attempt}: network {type(error).__name__}")
                         logger.warning("LLM %s try %d failed: network %s", model, attempt, type(error).__name__)
+                        if isinstance(error, httpx2.ConnectError):
+                            # Not even a connection. Every model lives on the same
+                            # servers, so after a second try stop, instead of
+                            # retrying for minutes (Phase 8).
+                            connect_failures += 1
+                            if connect_failures >= CONNECT_TRIES:
+                                raise LLMConnectionError(
+                                    "Can't reach Gemini: there is no connection to Google's servers. "
+                                    "Check your internet connection, then try again."
+                                ) from error
                     else:
                         answer = self._to_response(response, model, start, attempts, failures)
                         logger.debug(

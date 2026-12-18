@@ -2513,3 +2513,27 @@ Check what's in effect with `.\agent settings`: it lists all 16 settings and mar
 
 **A problem found by testing in the browser:** the website had its own fixed limits (at most 5 sub-questions and 3 pages). With `questions = 2` in the settings, its form would still have asked for 5, and the server would have refused. Now the server sends its limits with the health check (`/api/health`), and the form offers only what the server allows. Checked in the browser: with 2 and 2 in the settings, the form offered 1–2 of each.
 
+#### Task: Clean error messages (done 2026-12-18)
+
+When something is set up wrong, you should get **one sentence that says what happened and what to do**, not a page of Python internals. To find what really happened, I first **broke things on purpose** (removed keys, used wrong keys, cut the internet off, took the server's port), and recorded what you'd see (decision D-077).
+
+| Problem | Before | Now |
+|---|---|---|
+| A key missing in `.env` | a *traceback* (Python's long internal error report) with the message at the end | `Setup problem: GEMINI_API_KEY is not set. Open …\.env and add a line like 'GEMINI_API_KEY=your-key' … Get a free key at https://aistudio.google.com` |
+| Tavily key missing | noticed only after planning had used Gemini | both keys are checked before anything is spent |
+| Wrong Gemini key | a clear but technical sentence, with ".." | `Gemini rejected the API key. Check GEMINI_API_KEY in .env …` |
+| Wrong Tavily key | the research **kept going**: 3 failed searches, 3 Gemini calls, an empty run saved | stops at the first search: `Research failed: Tavily rejected the API key …` |
+| No internet | **81–110 s** of retries, then a list of every attempt | stops after 2 failed connections (18 s for a research): `Can't reach Gemini: … Check your internet connection` |
+| Port 8000 already taken | "Web server: http://…" and then a Windows error code | `Port 8000 is already in use … Probably the agent's server is already running … Or: .\agent serve --port 8001` |
+| First run, no internet, model not downloaded | traceback | `Setup problem: The embedding model … isn't on this computer yet and couldn't be downloaded … Check your internet connection` |
+
+**The idea behind it: two kinds of errors.**
+- **Problems only you can fix** (a key, the internet, a busy port) will fail again on every try. Retrying or carrying on only wastes time and free quota, so the agent stops at once and says what to do. In the code these are `SetupError`, `SearchSetupError` and `LLMConnectionError`.
+- **Temporary problems** (Gemini busy, a slow answer, one website that blocks us) are still retried or skipped as before. A research run still survives one failed search or page.
+
+**Why not just catch every error and print it nicely?** Because that would also hide real bugs behind friendly words. Real bugs still show a traceback, and the log file always has the full details.
+
+**How "no internet" is recognised:** a *connection error* means the computer couldn't even reach Google's servers, unlike a timeout, where the server is just slow. Both Gemini models live on those same servers, so after two connection errors in a row (about 2 seconds) there's no point trying the other model.
+
+The website gets the same messages: the server answers a setup problem with status **503** ("service unavailable") plus the explanation, and the website shows the explanation instead of "the server had a problem".
+

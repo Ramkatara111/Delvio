@@ -26,3 +26,13 @@ describe('runningJob', () => {
     expect(runningJob([])).toBeNull()
   })
 })
+
+describe('errorMessage for setup problems', () => {
+  it("shows the server's explanation when it is not set up (503)", () => {
+    const detail = 'GEMINI_API_KEY is not set. Open .env and add a line like GEMINI_API_KEY=your-key.'
+    expect(errorMessage(503, { detail })).toBe(detail)
+  })
+  it('still points to the logs for a real crash (500)', () => {
+    expect(errorMessage(500, { detail: 'Internal Server Error' })).toContain('logs/')
+  })
+})

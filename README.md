@@ -113,6 +113,16 @@ Then open **http://localhost:5173**. On the **Research** tab you start research 
 
 Copy `settings.example.toml` to `settings.toml`, then remove the `#` in front of a setting and change it, for example `questions = 3` under `[research]`. You can change the Gemini models, the research size and limits, how many passages answers use, and the server port. `.\agent settings` shows what's in effect. A typo stops the agent with a clear message, instead of being silently ignored.
 
+## When something goes wrong
+
+The agent says what happened and what to do, for example:
+- `Setup problem: GEMINI_API_KEY is not set …`: add the key to `.env` (step 3 of the setup).
+- `Can't reach Gemini … Check your internet connection`: the internet is down; run the command again later.
+- `Port 8000 is already in use`: the server is probably already running in another window.
+- `Could not answer right now`: Gemini is busy or the daily quota is used up; try again later (`.\agent usage` shows the quota).
+
+For anything else, the newest file in `logs/` has the full details.
+
 ## Free limits
 
 | Service | Free limit | One research run |

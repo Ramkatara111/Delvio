@@ -31,7 +31,7 @@ from research_agent.agent.page_store import load_fresh_page
 from research_agent.agent.planner import ResearchPlan, SubQuestion
 from research_agent.llm import LLMClient, LLMError, LLMQuotaError
 from research_agent.tools.fetch import FetchError, Page, PageFetcher, now_utc_iso, page_address
-from research_agent.tools.search import SearchError, WebSearch
+from research_agent.tools.search import SearchError, SearchSetupError, WebSearch
 
 logger = logging.getLogger(__name__)
 
@@ -490,6 +490,8 @@ class Researcher:
         self.budget.searches += 1
         try:
             results = self.search.search(query)
+        except SearchSetupError:
+            raise           # a wrong key or no searches left: every search would fail, so stop the run
         except SearchError as error:
             findings.skipped.append(f"search failed: {error}")
             self._progress(f"   search failed: {error}")

@@ -179,8 +179,17 @@ GEMINI_DAILY_LIMIT: int = 500        # main model's free requests per day (C-016
 TAVILY_MONTHLY_LIMIT: int = 1000     # free Tavily searches (credits) per month
 
 
-class MissingAPIKeyError(RuntimeError):
+class SetupError(RuntimeError):
+    """Something on this computer must be set up before the agent can work
+    (a key, a model download). Shown as one clear line, not a traceback (Phase 8)."""
+
+
+class MissingAPIKeyError(SetupError):
     """Raised when a required API key is not set in .env."""
+
+
+class ModelDownloadError(SetupError):
+    """The local embedding model isn't downloaded yet and can't be downloaded now."""
 
 
 def get_api_key(name: str) -> str:
@@ -191,11 +200,27 @@ def get_api_key(name: str) -> str:
     """
     value = os.environ.get(name, "").strip()
     if not value:
+        where = KEY_SOURCES.get(name, "")
         raise MissingAPIKeyError(
             f"{name} is not set. Open {ENV_FILE} and add a line like "
-            f"'{name}=your-key' (see .env.example)."
+            f"'{name}=your-key' (see .env.example and README.md)."
+            + (f" Get a free key at {where}." if where else "")
         )
     return value
+
+
+# Where each free key comes from, for the "key is missing" message.
+KEY_SOURCES: dict[str, str] = {
+    "GEMINI_API_KEY": "https://aistudio.google.com (Get API key)",
+    "TAVILY_API_KEY": "https://app.tavily.com",
+}
+
+
+def require_research_keys() -> None:
+    """Raise MissingAPIKeyError before research starts if a key it needs is missing,
+    instead of failing half-way (Gemini plans first, Tavily searches next)."""
+    for name in ("GEMINI_API_KEY", "TAVILY_API_KEY"):
+        get_api_key(name)
 
 
 # --- Your own settings (settings.toml, D-076) ------------------------------------

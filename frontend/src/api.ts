@@ -45,6 +45,7 @@ export function errorMessage(status: number, data: { detail?: unknown }): string
   }
   const text = typeof detail === 'string' && detail ? detail.charAt(0).toUpperCase() + detail.slice(1) : ''
   if (status === 409) return `Only one research can run at a time. ${text}`.trim()
+  if (status === 503 && text) return text // e.g. "GEMINI_API_KEY is not set. Open ...\.env ..."
   if (status >= 500) return `The agent's server had a problem (error ${status}). The newest file in logs/ has the details.`
   return text || `The server answered with error ${status}.`
 }
