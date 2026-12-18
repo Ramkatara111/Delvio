@@ -49,6 +49,9 @@ LLM_MAX_RATE_LIMIT_WAIT_SECONDS: float = 60.0
 # Parallel research (D-088): a shared limiter for every Gemini request of this program.
 GEMINI_MAX_AT_ONCE: int = 3          # requests waiting for Gemini at the same time
 GEMINI_MAX_PER_MINUTE: int = 14      # requests started in any 60 s (the free tier allows 15)
+# One page's note-taking may take this long in total, all tries included (D-089):
+# then the page is skipped, so one stuck page can't hold up its whole question (C-031).
+NOTES_TIME_LIMIT_SECONDS: float = 60.0
 
 
 # --- Web search (Tavily) -------------------------------------------------------

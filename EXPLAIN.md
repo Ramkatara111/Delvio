@@ -2864,6 +2864,21 @@ One page that gets stuck shouldn't hold up its whole question. So each page gets
 
 It works like a kitchen timer passed into the LLM client: before each new try it checks the timer, and it never waits longer than the time left. That's needed because a thread can't be stopped from outside; the call itself has to notice that time is up.
 
+#### Task: build the time limit (done 2026-12-19)
+
+**In the LLM client:** `generate(prompt, ..., time_limit=60)` notes the moment the call must be done (the *deadline*) and checks it at three places:
+1. **Before each try:** if less than 2 s are left, it stops; a request that can't finish isn't worth sending.
+2. **Each try's own timeout** is cut to the time left. Normally one try may hang for 120 s; with 8 s left it may hang for only 8 s.
+3. **Before each pause between tries:** if the pause would end at or after the deadline, it stops instead of waiting.
+
+When time is up it raises `LLMTimeLimitError`. That's a kind of `LLMError`, so code that already handles Gemini errors keeps working.
+
+**In the researcher:** each page's notes get `time_limit=60` (`NOTES_TIME_LIMIT_SECONDS` in config). When it runs out, the progress says *"took too long (over 60 s), skipped: <page title>"*, the reason is kept with the question's skipped pages, and the question carries on with the pages that did answer.
+
+**Tested without waiting:** a fake Gemini "gets stuck" by moving a **fake clock** forward, and the fake sleep moves it too, so a test can check minutes of waiting in a split second. The tests check that a try gets only the time left (50 s used → the next try gets 8 s), that no pause runs past the deadline, that the slow fallback model gets only the remaining seconds, and that the researcher keeps the other pages. One test first failed because my fake ignored the per-try timeout, which the real library enforces; making the fake behave like the real thing fixed it. **600 tests pass, 3 runs in a row.**
+
+**Not seen yet:** a real stuck page. Google's busy spells come and go, so the before/after comparison will show whether it works on real runs.
+
 Two facts that shape the plan:
 - **One key for everyone.** On a public site, every user's research uses Ram's single free Gemini and Tavily quota (500 Gemini calls a day, 1,000 searches a month for the whole site). Since a research run uses about 20–50 calls, the per-user daily limits will be small.
 - **Faster has a ceiling.** Gemini's free tier allows 15 requests a minute, so a run of ~50 calls needs about 3–4 minutes of Gemini time no matter how cleverly we run things in parallel. That's why 9c measures where the time goes before changing anything.

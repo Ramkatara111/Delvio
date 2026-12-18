@@ -12,6 +12,7 @@ gives us one place to handle the messy parts of using a free cloud API:
 * Bad API key or bad request  -> stop at once with a clear error
                                  (retrying would never fix these).
 * Call hangs                  -> timeout, then treat it like "busy".
+* Caller's time limit is up   -> LLMTimeLimitError (D-089: e.g. 60 s for one page's notes).
 
 Every wait is announced to whoever is listening (9c): wrap work in
 `with report_waits(listener):` and the listener gets an LLMWait, e.g.
@@ -129,6 +130,14 @@ class LLMConnectionError(LLMError):
     """Gemini's servers can't be reached at all: most likely no internet (Phase 8)."""
 
 
+# Within a time limit, a try that would have less than this long isn't started.
+MIN_TRY_SECONDS = 2.0
+
+
+class LLMTimeLimitError(LLMError):
+    """The caller's `time_limit` ran out before Gemini answered (D-089)."""
+
+
 class LLMQuotaError(LLMError):
     """Raised when every model's free quota is used up (e.g. for the day).
 
@@ -188,6 +197,7 @@ class LLMClient:
         self.models = models or [config.GEMINI_MODEL, config.GEMINI_FALLBACK_MODEL]
         self.attempts_per_model = attempts_per_model
         self.retry_base_delay = retry_base_delay
+        self.timeout_seconds = timeout_seconds   # one try gives up after this long
         self.passes = passes
         self.cooldown_seconds = cooldown_seconds
         self.max_rate_limit_wait = max_rate_limit_wait
@@ -217,6 +227,7 @@ class LLMClient:
         system: str | None = None,
         temperature: float | None = None,
         response_schema: type | None = None,
+        time_limit: float | None = None,
     ) -> LLMResponse:
         """Send `prompt` to the LLM and return its answer.
 
@@ -230,8 +241,13 @@ class LLMClient:
                 model must reply with JSON in exactly that shape
                 ("structured output"); parse it with
                 `MyModel.model_validate_json(answer.text)`.
+            time_limit: optional seconds for the whole call, all tries and
+                waits included (D-089). No new try starts after it, each try's
+                timeout and each wait are cut to the time left. A thread can't
+                be stopped from outside, so the call itself watches the time.
 
         Raises:
+            LLMTimeLimitError: if `time_limit` ran out first.
             LLMError: if every model failed, or the error cannot be fixed by
                 retrying (e.g. invalid API key).
         """
@@ -246,6 +262,29 @@ class LLMClient:
         failures: list[str] = []  # short notes on each failure, for the error message
         connect_failures = 0      # tries that could not even connect (no internet?)
         purpose = response_schema.__name__ if response_schema else "text"
+        deadline = None if time_limit is None else self._clock() + time_limit
+
+        def time_up() -> LLMTimeLimitError:
+            logger.warning("LLM call (%s) gave up: no answer within its %.0fs time limit (%s)",
+                           purpose, time_limit, "; ".join(failures) or "no failure yet")
+            return LLMTimeLimitError(f"No answer from Gemini within {time_limit:.0f} s.")
+
+        def wait(seconds: float, reason: str, attempt: str) -> None:
+            # Never wait past the deadline: if the next try couldn't start in time, stop now.
+            if deadline is not None and self._clock() + seconds >= deadline:
+                raise time_up()
+            self._wait(seconds, reason, attempt)
+
+        def try_config() -> types.GenerateContentConfig:
+            # Within a time limit, one try may only wait for the time that is left.
+            if deadline is None:
+                return generation_config
+            left = deadline - self._clock()
+            if left <= MIN_TRY_SECONDS:
+                raise time_up()
+            timeout = min(self.timeout_seconds, left)
+            return generation_config.model_copy(
+                update={"http_options": types.HttpOptions(timeout=int(timeout * 1000))})
 
         for pass_number in range(1, self.passes + 1):
             models = self._available_models()
@@ -259,7 +298,7 @@ class LLMClient:
                     "LLM call (%s): all models busy, waiting %.0fs before pass %d",
                     purpose, self.cooldown_seconds, pass_number,
                 )
-                self._wait(self.cooldown_seconds, ALL_BUSY, f"round {pass_number} of {self.passes}")
+                wait(self.cooldown_seconds, ALL_BUSY, f"round {pass_number} of {self.passes}")
 
             for model in models:
                 # Which try comes next, in words: "try 2 of 3" (", fallback model" after switching).
@@ -270,10 +309,11 @@ class LLMClient:
                 for attempt in range(1, self.attempts_per_model + 1):
                     attempts += 1
                     reason = BUSY
+                    config_for_try = try_config()      # raises LLMTimeLimitError if time is up
                     try:
                         with self._slot():          # waits if 3 are running or 14 started this minute
                             response = self._client.models.generate_content(
-                                model=model, contents=prompt, config=generation_config
+                                model=model, contents=prompt, config=config_for_try
                             )
                     except errors.APIError as error:
                         failures.append(f"{model} try {attempt}: {error.code} {error.status}")
@@ -284,21 +324,21 @@ class LLMClient:
                             raise LLMError(refusal_message(error)) from error
                         reason = _reason_for(error.code)
                         if error.code == 429:
-                            wait = retry_delay_seconds(error)
+                            retry_wait = retry_delay_seconds(error)
                             # Which limit was hit (per day? per minute? tokens?) - C-016.
                             logger.warning(
                                 "LLM %s quota details: %s; retry delay: %s", model,
                                 quota_details(error),
-                                "not given" if wait is None else describe_duration(wait),
+                                "not given" if retry_wait is None else describe_duration(retry_wait),
                             )
-                            if wait is not None and wait > self.max_rate_limit_wait:
+                            if retry_wait is not None and retry_wait > self.max_rate_limit_wait:
                                 # e.g. "retry in 18h": the daily free quota is used
                                 # up. Skip this model now and in later calls.
-                                self._mark_out_of_quota(model, wait)
+                                self._mark_out_of_quota(model, retry_wait)
                                 break
-                            if wait is not None and attempt < self.attempts_per_model:
+                            if retry_wait is not None and attempt < self.attempts_per_model:
                                 # A short limit (per minute): wait as told, then retry.
-                                self._wait(wait, RATE_LIMITED, next_try(attempt))
+                                wait(retry_wait, RATE_LIMITED, next_try(attempt))
                                 continue
                     except httpx2.TransportError as error:
                         # Network problems, including our timeout. Usually temporary.
@@ -330,7 +370,7 @@ class LLMClient:
                     # Wait before retrying the same model, longer each time
                     # ("exponential backoff"): 2 s, 4 s, 8 s ...
                     if attempt < self.attempts_per_model:
-                        self._wait(self.retry_base_delay * 2 ** (attempt - 1), reason, next_try(attempt))
+                        wait(self.retry_base_delay * 2 ** (attempt - 1), reason, next_try(attempt))
 
         if not self._available_models():
             raise self._quota_error(purpose)

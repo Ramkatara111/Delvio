@@ -31,7 +31,7 @@ from research_agent import config
 from research_agent.agent.page_store import load_fresh_page
 from research_agent.agent.planner import ResearchPlan, SubQuestion
 from research_agent.concurrency import run_at_once
-from research_agent.llm import LLMClient, LLMError, LLMQuotaError
+from research_agent.llm import LLMClient, LLMError, LLMQuotaError, LLMTimeLimitError
 from research_agent.tools.fetch import FetchError, Page, PageFetcher, now_utc_iso, page_address
 from research_agent.tools.search import SearchError, SearchSetupError, WebSearch
 
@@ -373,6 +373,7 @@ class Researcher:
         today: date | None = None,
         page_cache: Path | None = None,
         at_once: int = config.GEMINI_MAX_AT_ONCE,
+        notes_time_limit: float = config.NOTES_TIME_LIMIT_SECONDS,
     ) -> None:
         # Pages saved by earlier runs are reused from `page_cache` (D-075). By
         # default only with the real fetcher: tests with a fake fetcher never
@@ -390,6 +391,7 @@ class Researcher:
         self.max_searches = max_searches
         self.max_llm_calls = max_llm_calls
         self.at_once = at_once     # pages of one sub-question read at the same time (D-088)
+        self.notes_time_limit = notes_time_limit   # seconds for one page's notes (D-089)
         show = progress or (lambda message: None)
 
         def report(message: str) -> None:
@@ -602,11 +604,17 @@ class Researcher:
                 system=NOTES_SYSTEM_INSTRUCTION,
                 temperature=config.NOTES_TEMPERATURE,
                 response_schema=_LLMNotes,
+                time_limit=self.notes_time_limit,
             )
             self.budget.add_tokens(answer.prompt_tokens, answer.reply_tokens)
             llm_notes = _LLMNotes.model_validate_json(answer.text)
         except LLMQuotaError as error:
             self._stop_llm(error, findings)
+            return None
+        except LLMTimeLimitError:
+            # One stuck page mustn't hold up the question's other pages (D-089, C-031).
+            findings.skipped.append(f"took too long (over {self.notes_time_limit:.0f} s): {page.final_url}")
+            self._progress(f"   took too long (over {self.notes_time_limit:.0f} s), skipped: {page.title[:50]}")
             return None
         except (LLMError, ValidationError) as error:
             findings.skipped.append(f"notes failed for {page.final_url}: {error}")

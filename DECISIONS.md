@@ -874,6 +874,7 @@ Records important choices: what was decided, what else was considered, and why. 
 - **How:** a *deadline* passed into the LLM client: no new try starts after it, and each try's waiting (timeout and pause) is cut to the time left. A thread can't be stopped from outside, so the call itself must notice the deadline.
 - **Reasons:** a question can never wait more than about a minute for one page, whatever the cause; nothing else changes. Pros of the others: B is smaller but still allows ~3-minute pages and makes long answers fail everywhere; C keeps every page but decides "enough?" without all the notes; D leaves busy days slow.
 - **Cost:** a page that would have answered after a minute is lost. 60 s keeps almost every page seen so far.
+- **Built (2026-12-19):** `generate(..., time_limit=)` in the LLM client; a try with under 2 s left isn't started (`MIN_TRY_SECONDS`), so no request is sent that can't finish. Only note-taking uses it for now: the report and Ask keep their old behaviour. The limiter's own per-minute wait isn't cut (it is short and rare).
 
 ## Open questions (need the user's approval — NOT decided)
 
