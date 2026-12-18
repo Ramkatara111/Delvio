@@ -25,7 +25,7 @@ You can use it from the **command line** or from a **website** (React) in your b
 - **Windows 11** (tested; the commands below are for PowerShell)
 - **Python 3.14**
 - **Node.js 22**, only for the website
-- About **2 GB of disk space** (mostly PyTorch) and an internet connection
+- About **2 GB of disk space** (mostly PyTorch, kept only for some tests) and an internet connection
 - Two free API keys (step 3 below). No credit card is needed.
 
 No graphics card is needed: everything runs on the CPU.
@@ -168,7 +168,7 @@ The first is free. The second checks the answers to 23 questions with known answ
 - **Python 3.14**, plain code with no agent framework, so every step can be read and understood.
 - **Gemini** for planning, notes, reports and answers. All calls go through one place, `research_agent/llm.py`, which handles retries and limits.
 - **Tavily** for search; **trafilatura** and **pypdf** to read pages and PDFs.
-- **sentence-transformers** (`all-MiniLM-L6-v2`) for embeddings, and **ChromaDB** as the vector database, both on your laptop.
+- The **all-MiniLM-L6-v2** embedding model, run with **ONNX Runtime**, and **ChromaDB** as the vector database, both on your laptop.
 - **FastAPI** for the web server; **React + TypeScript + Vite + Tailwind CSS** for the website.
 
 ## Learn more

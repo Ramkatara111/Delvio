@@ -114,7 +114,7 @@ def test_overlap_is_dropped_when_a_long_sentence_would_not_fit_next_to_it() -> N
 
 
 def test_models_load_from_the_local_copy_and_download_only_if_missing() -> None:
-    from research_agent.knowledge.chunking import load_local_first
+    from research_agent.knowledge.local_model import load_local_first
 
     tries = []
 

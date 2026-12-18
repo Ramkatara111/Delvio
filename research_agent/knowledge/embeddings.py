@@ -10,20 +10,21 @@ embedding per chunk or note and compares a question's embedding with them.
     question = embedder.embed_one("Who started DeepSeek?")
     similarity(question, vectors[0])        # 1.0 = same meaning, ~0 = unrelated
 
-Runs on the CPU, offline after the first download; costs no API quota.
+Runs on the CPU with ONNX Runtime (local_model.py, C-027), offline after the
+first download; costs no API quota.
 """
 import logging
 from collections.abc import Callable
 from typing import Any
 
 from research_agent import config
-from research_agent.knowledge.chunking import load_local_first, model_token_counter
+from research_agent.knowledge.local_model import load_embedding_model, model_token_counter
 
 logger = logging.getLogger(__name__)
 
 
 class Embedder:
-    """Embeds texts with a sentence-transformers model, in batches.
+    """Embeds texts with the local embedding model, in batches.
 
     `model` and `count_tokens` can be passed in (tests use fakes); by default
     the real model is loaded the first time it is needed (a few seconds).
@@ -45,13 +46,8 @@ class Embedder:
     def model(self) -> Any:
         """The sentence-transformers model, loaded on first use."""
         if self._model is None:
-            from sentence_transformers import SentenceTransformer   # slow import: only when needed
-
             logger.info("loading embedding model %s", self.model_name)
-            self._model = load_local_first(
-                lambda local_only: SentenceTransformer(self.model_name, device="cpu", local_files_only=local_only),
-                f"the embedding model {self.model_name}",
-            )
+            self._model = load_embedding_model(self.model_name)
         return self._model
 
     @property
@@ -65,13 +61,7 @@ class Embedder:
         if not texts:
             return []
         self._warn_if_too_long(texts)
-        vectors = self.model.encode(
-            texts,
-            batch_size=self.batch_size,
-            normalize_embeddings=True,
-            convert_to_numpy=True,
-            show_progress_bar=False,
-        )
+        vectors = self.model.encode(texts, batch_size=self.batch_size)
         return [[float(x) for x in vector] for vector in vectors]
 
     def embed_one(self, text: str) -> list[float]:

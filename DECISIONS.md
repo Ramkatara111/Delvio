@@ -732,6 +732,20 @@ Records important choices: what was decided, what else was considered, and why. 
 
 ---
 
+## D-078: Run the embedding model with ONNX Runtime instead of PyTorch
+- **Date:** 2026-12-18
+- **Status:** Decided (the user's choice)
+- **Context:** C-027: every first question waited ~23 s, almost all of it importing PyTorch and sentence-transformers. The model itself loads in under 3 s.
+- **Options:**
+  - A. **ONNX Runtime**: the same model in the ONNX format, run with `onnxruntime` + `tokenizers` (already installed for ChromaDB). ~1 s to load; a one-time 90 MB download; we write the pooling step ourselves (~10 lines).
+  - B. **Load PyTorch in the background** while the knowledge base opens and the user types. No new files, but a single `.\agent ask "…"` would still wait ~20 s.
+  - C. Keep it as it was.
+- **Decision:** A, with the **same model** (`all-MiniLM-L6-v2`), so the stored vectors stay valid. First proved on all 4,744 stored texts: identical vectors (similarity 1.000000) and identical token counts. Code: `research_agent/knowledge/local_model.py` (`load_embedding_model()`, `model_token_counter()`, `load_local_first()` moved there from `chunking.py`).
+- **Consequences:**
+  - The first question takes ~7 s instead of ~23 s; embedding is slightly faster too.
+  - The agent no longer uses `torch`, `transformers` or `sentence-transformers`. They stay in `requirements.txt` for now: live tests compare the ONNX vectors and token counts with them. Removing them later would make the install ~1 GB smaller.
+  - Changing to another model now means checking it has an ONNX file and uses mean pooling (`OnnxEmbeddingModel` refuses other pooling).
+
 ## Open questions (need the user's approval — NOT decided)
 
 None at the moment (final review, 2026-12-18). Both earlier open questions were decided: the React tooling in D-065 and the embedding model (`all-MiniLM-L6-v2`) in D-006/D-043.

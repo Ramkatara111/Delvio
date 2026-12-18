@@ -25,9 +25,15 @@ pypdf==7.4.0            # reads the text of PDF files, e.g. research papers (D-0
 py3langid==0.4.0        # detects a page's language; non-English pages are skipped (D-026)
 
 # --- Knowledge base / RAG (Phase 4) ---
-torch==2.16.0+cpu       # maths engine used by sentence-transformers (CPU build)
-sentence-transformers==6.3.0 # local embedding model (D-006)
+onnxruntime==1.32.0     # runs the local embedding model, loads in ~1 s (C-027, D-078)
+tokenizers==0.23.3      # the embedding model's tokenizer (splitting text into tokens)
+huggingface-hub==2.7.0  # downloads the model's files once, from Hugging Face
+numpy==2.5.5            # number arrays: averaging the model's token vectors
 chromadb==1.5.9         # local vector database (D-007)
+# No longer used by the agent since D-078, kept for now (the live tests
+# compare the ONNX vectors with them); they make the install ~1 GB bigger:
+torch==2.16.0+cpu       # maths engine used by sentence-transformers (CPU build)
+sentence-transformers==6.3.0 # the PyTorch way of running the embedding model (D-006)
 
 # --- Configuration ---
 python-dotenv==1.2.4    # loads API keys from the .env file

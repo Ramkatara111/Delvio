@@ -9,7 +9,7 @@ from research_agent.knowledge.embeddings import Embedder, similarity
 
 
 class FakeModel:
-    """Like SentenceTransformer: 'embeds' a text as [number of a's, number of b's, 1], normalised."""
+    """Like the real model: 'embeds' a text as [number of a's, number of b's, 1], normalised."""
 
     max_seq_length = 10
 
@@ -19,8 +19,8 @@ class FakeModel:
     def get_sentence_embedding_dimension(self) -> int:
         return 3
 
-    def encode(self, texts, batch_size, normalize_embeddings, convert_to_numpy, show_progress_bar):
-        self.calls.append({"texts": list(texts), "batch_size": batch_size, "normalize": normalize_embeddings})
+    def encode(self, texts, batch_size):
+        self.calls.append({"texts": list(texts), "batch_size": batch_size})
         vectors = []
         for text in texts:
             v = [text.count("a"), text.count("b"), 1.0]
@@ -39,7 +39,7 @@ def test_one_embedding_per_text_in_order() -> None:
     vectors = emb.embed(["aaa", "bbb", "ab"])
     assert len(vectors) == 3 and all(len(v) == 3 for v in vectors)
     assert vectors[0][0] > vectors[0][1] and vectors[1][1] > vectors[1][0]
-    assert model.calls == [{"texts": ["aaa", "bbb", "ab"], "batch_size": 4, "normalize": True}]
+    assert model.calls == [{"texts": ["aaa", "bbb", "ab"], "batch_size": 4}]
 
 
 def test_embeddings_are_plain_floats_with_length_one() -> None:

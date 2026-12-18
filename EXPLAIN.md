@@ -2529,6 +2529,36 @@ The three learning documents grew task by task over two days: 77 decisions, 27 c
 - **DECISIONS.md:** D-004 (Groq never needed), D-011 (Python 3.12 never needed) and D-012 (the size can now be set in `settings.toml`) say so. "Open questions" listed two questions decided long ago; it now lists what really waits for you: the GitHub push and other languages.
 - **Three real problems from today weren't recorded:** C-025 (a cost count missing calls in a run's first second), C-026 (the website's own copy of the limits) and C-027 (the first question takes about 30 seconds). For C-027 I measured where the time goes: importing the embedding library (it loads PyTorch) takes 26 s on this laptop. It's recorded as open, not fixed.
 
+#### Task: A faster first question (C-027, done 2026-12-18)
+
+**The problem:** the first question after starting the agent waited about 23 seconds; later ones took a fraction of a second.
+
+**Measuring first.** Python can report how long each import takes (`python -X importtime`). The answer was surprising: the model itself loaded in under 3 s. The time went into *importing libraries*: PyTorch (7–9 s), `transformers` (6 s), and sentence-transformers' extras, such as training tools and scikit-learn (11 s). The agent uses none of those; it only turns text into vectors.
+
+**The fix: the same model, run by a lighter program** (your choice, D-078). A model is just a file of numbers plus a recipe. **ONNX** is a standard file format for models, and **ONNX Runtime** is a small program that runs such files. The model's authors publish an ONNX copy of all-MiniLM-L6-v2, and ONNX Runtime was already installed, because ChromaDB uses it.
+
+sentence-transformers used to do four steps for us. Now [local_model.py](research_agent/knowledge/local_model.py) does them:
+1. **Tokenize:** split each text into token numbers (at most 256), with the model's own tokenizer file.
+2. **Run the model:** it gives one vector of 384 numbers *per token*.
+3. **Mean pooling:** the text's vector is the average of its tokens' vectors. Padding tokens, added so a batch of texts has equal lengths, are left out of the average.
+4. **Normalise:** scale the vector to length 1, so similarity is a simple dot product.
+
+**Proving it's the same model:** I embedded all 4,744 texts in the knowledge base again with ONNX and compared each with the stored vector: similarity **1.000000** for every one. Token counts were identical too. So nothing had to be re-embedded, and the retrieval evaluation gives exactly the same numbers as before (hit@1 74%, hit@8 100%, MRR 0.80).
+
+**Result:**
+
+| | Before | After |
+|---|---|---|
+| `.\agent ask "…" --passages` (first question) | 23–24 s | **6–7 s** |
+| a full answer with Gemini | not measured | **9.8 s** |
+| embedding 600 texts | 12.7 s | 10.7 s |
+
+The remaining seconds are ChromaDB and the Gemini library starting up.
+
+**Tests:** 5 offline tests (the pooling maths, local-first loading, refusing an unknown pooling) and 3 live ones: the ONNX vectors equal PyTorch's, the token counts equal the old tokenizer's, and answering a question does not import `torch` at all.
+
+**Still installed but unused:** PyTorch and sentence-transformers stay in `requirements.txt` for now, because the live tests compare against them. Removing them would make a fresh install about 1 GB smaller.
+
 ---
 
 ## 6. Glossary

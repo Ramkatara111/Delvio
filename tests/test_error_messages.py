@@ -151,7 +151,7 @@ def test_the_web_server_answers_a_missing_key_with_503_and_the_fix(monkeypatch) 
 
 
 def test_a_model_that_cannot_be_downloaded_gives_a_setup_error() -> None:
-    from research_agent.knowledge.chunking import load_local_first
+    from research_agent.knowledge.local_model import load_local_first
     tries: list[bool] = []
 
     def load(local_only: bool):

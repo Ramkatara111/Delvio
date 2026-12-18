@@ -283,6 +283,13 @@ Copy this template, give it the next number, and fill it in:
 - **Date:** 2026-12-18
 - **Symptom:** The first `.\agent ask` (or the first question after `.\agent serve` starts) waits about 30 seconds before searching; later questions take a fraction of a second. Noticed again while checking error messages: the log showed 28 s between choosing "answer" and loading the embedding model.
 - **Cause (measured):** `import sentence_transformers` alone took **26.4 s** on this laptop: it loads PyTorch and many other libraries. Opening the knowledge base took 6.0 s, loading the model 2.7 s; a search after that takes 0.27 s.
-- **Solution:** None yet. Ideas: start loading the library in the background while the user is still typing, or keep the web server running (it pays the cost once). Measuring first would show how much each helps; the import time can also depend on the antivirus scanning the files.
-- **Status:** Open
+- **Cause, measured more closely:** it was slow on every start, not only the first after a reboot (two runs in a row: 27 s and 26 s). PyTorch took 7–9 s, `transformers` 6 s, and sentence-transformers' own extras 11 s (training tools, quantisation, scikit-learn), none of which the agent uses: it only turns text into vectors.
+- **Solution (the user chose ONNX Runtime, D-078):** run the **same model** with ONNX Runtime and the `tokenizers` library, both already installed because ChromaDB uses them. The model's authors publish an ONNX copy of it (`onnx/model.onnx`, 90.4 MB, downloaded once). New module `research_agent/knowledge/local_model.py` does the four steps sentence-transformers did for us: tokenize, run the model, average the token vectors (mean pooling), scale to length 1. Token counting for chunks (C-017) uses the same tokenizer file.
+- **Verification:**
+  - **Same vectors:** all 4,744 texts in the knowledge base embedded again with ONNX: similarity to the stored (PyTorch) vector 1.000000 for every one, so nothing had to be re-embedded. Token counts: identical for all 4,744 texts.
+  - **Same retrieval:** the 23-question evaluation gives exactly the same numbers with ONNX and with PyTorch (hit@1 74%, hit@8 100%, MRR 0.80).
+  - **Faster:** `.\agent ask "Who founded DeepSeek?" --passages` took 24.0 s and 22.6 s before, **7.2 s and 6.4 s** after; a full answer with Gemini 9.8 s. Embedding 600 texts: 10.7 s with ONNX vs 12.7 s with PyTorch.
+  - A live test checks that answering a question no longer imports `torch` at all. 501 tests pass.
+- **Lesson:** measure *what* is slow before choosing a fix. Here the model was fast (2.7 s); the library around it was the slow part.
+- **Status:** Fixed
 
