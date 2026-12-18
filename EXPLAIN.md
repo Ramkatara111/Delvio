@@ -2557,7 +2557,15 @@ The remaining seconds are ChromaDB and the Gemini library starting up.
 
 **Tests:** 5 offline tests (the pooling maths, local-first loading, refusing an unknown pooling) and 3 live ones: the ONNX vectors equal PyTorch's, the token counts equal the old tokenizer's, and answering a question does not import `torch` at all.
 
-**Still installed but unused:** PyTorch and sentence-transformers stay in `requirements.txt` for now, because the live tests compare against them. Removing them would make a fresh install about 1 GB smaller.
+#### Task: Removing PyTorch (done 2026-12-18)
+
+After the switch, PyTorch, `transformers` and sentence-transformers were still installed but unused, and they were most of the install. You chose to remove them (D-079).
+
+- **Keeping the check:** the live tests compared ONNX with PyTorch. So *before* removing anything, I saved PyTorch's vectors and token counts for 4 test sentences in [embedding_reference.json](tests/data/embedding_reference.json). The tests now compare with that file: a check written down once instead of a 1 GB library kept around.
+- **Removing only what's unused:** a library pulls in other libraries (its *dependencies*). I listed everything the remaining requirements still need and uninstalled only the 18 packages outside that list. Two that looked unused, `httptools` and `watchfiles`, stay: ChromaDB needs them.
+- **A guard:** a new test fails if any agent code imports `torch`, `transformers` or `sentence_transformers` again.
+
+**Result:** the environment shrank from **1.6 GB to 515 MB**. A brand-new environment built only from `requirements.txt` (514 MB, no PyTorch) passes all 502 tests and the live model tests, and the whole test run takes 11 s instead of 33 s.
 
 ---
 

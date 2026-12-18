@@ -23,8 +23,6 @@ PROJECT_PACKAGES = [
 THIRD_PARTY_LIBRARIES = [
     "google.genai",
     "tavily",
-    "torch",
-    "sentence_transformers",
     "chromadb",
     "onnxruntime",
     "tokenizers",
@@ -53,8 +51,9 @@ def test_library_is_installed(name: str) -> None:
     importlib.import_module(name)
 
 
-def test_torch_is_cpu_build() -> None:
-    """We installed the CPU-only PyTorch build on purpose (D-015)."""
-    import torch
-
-    assert "+cpu" in torch.__version__
+@pytest.mark.parametrize("name", ["torch", "transformers", "sentence_transformers"])
+def test_the_agent_does_not_import_pytorch_libraries(name: str) -> None:
+    """They took ~23 s to import (C-027) and were removed (D-079): no code may need them again."""
+    for path in __import__("pathlib").Path("research_agent").rglob("*.py"):
+        text = path.read_text(encoding="utf-8")
+        assert f"import {name}" not in text and f"from {name}" not in text, path

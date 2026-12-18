@@ -25,7 +25,7 @@ You can use it from the **command line** or from a **website** (React) in your b
 - **Windows 11** (tested; the commands below are for PowerShell)
 - **Python 3.14**
 - **Node.js 22**, only for the website
-- About **2 GB of disk space** (mostly PyTorch, kept only for some tests) and an internet connection
+- About **700 MB of disk space** (the libraries ~515 MB, the embedding model ~90 MB) and an internet connection
 - Two free API keys (step 3 below). No credit card is needed.
 
 No graphics card is needed: everything runs on the CPU.
@@ -40,7 +40,7 @@ Run every command from the project folder (the one with this file).
 py -3.14 -m venv .venv
 ```
 
-**2. Install the libraries** (a few minutes the first time; PyTorch is large):
+**2. Install the libraries** (a minute or two the first time):
 
 ```powershell
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt

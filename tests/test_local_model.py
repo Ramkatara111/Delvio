@@ -2,6 +2,7 @@
 import json
 import subprocess
 import sys
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -67,38 +68,32 @@ def test_a_model_with_another_pooling_is_refused(tmp_path) -> None:
 
 # --- Live: the real model (no API quota; needs the model files) ---------------
 
-SENTENCES = [
-    "DeepSeek was founded in July 2023 by Liang Wenfeng.",
-    "Who started DeepSeek?",
-    "Python 3.14 makes the free-threaded build officially supported, with __annotate__ functions.",
-    "Lithium-ion batteries power most electric cars sold in India. " * 30,   # longer than the 256-token window
-]
+# Vectors and token counts saved from sentence-transformers/PyTorch before they
+# were removed (D-079): the same model run by ONNX Runtime must match them.
+REFERENCE = json.loads((Path(__file__).parent / "data" / "embedding_reference.json").read_text(encoding="utf-8"))
+SENTENCES = [item["text"] for item in REFERENCE["items"]]   # the last one is longer than the 256-token window
+
+
+def test_the_reference_file_is_for_our_model() -> None:
+    from research_agent import config
+
+    assert REFERENCE["model"] == config.EMBEDDING_MODEL
+    assert len(SENTENCES) == 4 and all(len(item["vector"]) == 384 for item in REFERENCE["items"])
 
 
 @pytest.mark.live
-def test_onnx_vectors_equal_the_pytorch_ones() -> None:
+def test_onnx_vectors_equal_the_saved_pytorch_ones() -> None:
     """The same model run two ways must give the same vectors (C-027)."""
-    pytest.importorskip("sentence_transformers")
-    from sentence_transformers import SentenceTransformer
-
-    onnx = local_model.load_embedding_model()
-    torch_model = SentenceTransformer(str(model_folder()), device="cpu")
-    ours = np.array(onnx.encode(SENTENCES))
-    theirs = torch_model.encode(SENTENCES, normalize_embeddings=True)
+    ours = np.array(local_model.load_embedding_model().encode(SENTENCES))
+    theirs = np.array([item["vector"] for item in REFERENCE["items"]])
     assert ours.shape == (4, 384)
     assert (ours * theirs).sum(axis=1) == pytest.approx([1.0] * 4, abs=1e-5)
 
 
 @pytest.mark.live
-def test_token_counts_equal_the_transformers_tokenizer() -> None:
-    pytest.importorskip("transformers")
-    from transformers import AutoTokenizer
-
+def test_token_counts_equal_the_saved_ones() -> None:
     count = local_model.model_token_counter()
-    reference = AutoTokenizer.from_pretrained(str(model_folder()))
-    reference.model_max_length = 10**9
-    for text in SENTENCES:
-        assert count(text) == len(reference(text, add_special_tokens=False)["input_ids"])
+    assert [count(text) for text in SENTENCES] == [item["tokens"] for item in REFERENCE["items"]]
 
 
 @pytest.mark.live

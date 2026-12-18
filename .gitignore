@@ -27,7 +27,8 @@ htmlcov/
 # --- Project data generated at runtime ---
 # ChromaDB knowledge base, downloaded-page cache and logs.
 # They can be large and are rebuilt by running the agent.
-data/
+# Only the project root's data folder: tests/data holds test files (D-079).
+/data/
 logs/
 *.log
 

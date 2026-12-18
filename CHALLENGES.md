@@ -290,6 +290,16 @@ Copy this template, give it the next number, and fill it in:
   - **Same retrieval:** the 23-question evaluation gives exactly the same numbers with ONNX and with PyTorch (hit@1 74%, hit@8 100%, MRR 0.80).
   - **Faster:** `.\agent ask "Who founded DeepSeek?" --passages` took 24.0 s and 22.6 s before, **7.2 s and 6.4 s** after; a full answer with Gemini 9.8 s. Embedding 600 texts: 10.7 s with ONNX vs 12.7 s with PyTorch.
   - A live test checks that answering a question no longer imports `torch` at all. 501 tests pass.
+  - Afterwards PyTorch and sentence-transformers were removed altogether (D-079): the environment went from 1.6 GB to 515 MB.
 - **Lesson:** measure *what* is slow before choosing a fix. Here the model was fast (2.7 s); the library around it was the slow part.
 - **Status:** Fixed
 
+
+## C-028: A new test file was silently ignored by git
+- **Date:** 2026-12-18
+- **Symptom:** After saving `tests/data/embedding_reference.json` (D-079), `git status` did not list it as a new file.
+- **Cause:** `.gitignore` had the rule `data/`, meant for the project's runtime folder (knowledge base, pages, runs). Without a leading `/`, a rule matches a folder of that name **anywhere**, so `tests/data/` was hidden too. Committed like that, a fresh copy of the project would have lacked the file, and its tests would fail.
+- **Solution:** the rule is now `/data/` (only the root folder). A first try put a comment on the same line, which git does not allow: the whole line became the pattern, and the real `data/` folder showed up as untracked for a moment. Caught by `git status` before committing; the comment now has its own line.
+- **Verification:** `git check-ignore` reports `data/usage.jsonl` ignored and `tests/data/embedding_reference.json` not ignored; nothing from `data/` is in the commit.
+- **Lesson:** read `git status` after adding files and after changing `.gitignore`: an ignore rule fails silently in both directions.
+- **Status:** Fixed

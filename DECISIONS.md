@@ -66,7 +66,7 @@ Records important choices: what was decided, what else was considered, and why. 
 
 ## D-006: Local sentence-transformers model for embeddings
 - **Date:** 2026-12-17
-- **Status:** Decided
+- **Status:** Decided; the model (all-MiniLM-L6-v2) is unchanged, but since D-078 it runs with ONNX Runtime, and sentence-transformers was removed (D-079)
 - **Context:** RAG needs embeddings to find text by meaning.
 - **Options considered:** local sentence-transformers model; paid embedding APIs.
 - **Decision:** Local sentence-transformers model (specific model chosen in Phase 4).
@@ -149,7 +149,7 @@ Records important choices: what was decided, what else was considered, and why. 
 
 ## D-015: Install the CPU-only build of PyTorch
 - **Date:** 2026-12-17
-- **Status:** Decided
+- **Status:** Superseded by D-079: PyTorch was removed (2026-12-18)
 - **Context:** sentence-transformers needs PyTorch. PyTorch has GPU (CUDA) builds, which are much larger, and CPU-only builds. The laptop has no NVIDIA GPU.
 - **Options considered:** default PyTorch install; CPU-only build from PyTorch's CPU package index.
 - **Decision:** Install `torch` from `https://download.pytorch.org/whl/cpu`.
@@ -743,8 +743,19 @@ Records important choices: what was decided, what else was considered, and why. 
 - **Decision:** A, with the **same model** (`all-MiniLM-L6-v2`), so the stored vectors stay valid. First proved on all 4,744 stored texts: identical vectors (similarity 1.000000) and identical token counts. Code: `research_agent/knowledge/local_model.py` (`load_embedding_model()`, `model_token_counter()`, `load_local_first()` moved there from `chunking.py`).
 - **Consequences:**
   - The first question takes ~7 s instead of ~23 s; embedding is slightly faster too.
-  - The agent no longer uses `torch`, `transformers` or `sentence-transformers`. They stay in `requirements.txt` for now: live tests compare the ONNX vectors and token counts with them. Removing them later would make the install ~1 GB smaller.
+  - The agent no longer uses `torch`, `transformers` or `sentence-transformers`; they were removed the same day (D-079).
   - Changing to another model now means checking it has an ONNX file and uses mean pooling (`OnnxEmbeddingModel` refuses other pooling).
+
+## D-079: Remove PyTorch, transformers and sentence-transformers
+- **Date:** 2026-12-18
+- **Status:** Decided (the user's choice)
+- **Context:** After D-078 the agent no longer used them; only two live tests compared the ONNX results with them. They were most of the install (~1 GB).
+- **Options:** keep them for the comparison tests, or save the comparison's expected results once and remove them.
+- **Decision:** Remove them. First, the PyTorch vectors and token counts for 4 test sentences (one longer than the model's window) were saved in `tests/data/embedding_reference.json`; the live tests now compare with that file. Then `torch`, `sentence-transformers` and the 16 packages only they needed (`transformers`, `scikit-learn`, `scipy`, `sympy`, …) were uninstalled, worked out from what the remaining requirements need (ChromaDB still needs `httptools` and `watchfiles`, so they stay). The PyTorch download address (`--extra-index-url`, D-015) left `requirements.txt` too.
+- **Consequences:**
+  - The environment: 1.6 GB → 515 MB. A brand-new one built from `requirements.txt`: 514 MB, no PyTorch, all 502 tests and the 3 live model tests pass. The test run takes 11 s instead of 33 s.
+  - A test fails if any agent code imports `torch`, `transformers` or `sentence_transformers` again.
+  - Trying a different embedding model later needs an ONNX copy of it (and a new reference file); the old way is gone.
 
 ## Open questions (need the user's approval — NOT decided)
 
