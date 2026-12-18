@@ -165,7 +165,7 @@ Legend: `[ ]` not started · `[~]` in progress · `[x]` done and tested
 
 ### Phase 7 — Quality, testing and evaluation
 - [x] Automated tests for tools, chunking, retrieval and Q&A — most were written with each task (424 tests); coverage measured the rest: tools, knowledge base and Q&A were at 95%. 7 new tests for the real gaps: the evaluation runner and its report (61% → 100%), a long sentence that can't fit next to the overlap, a filter ChromaDB rejects, an empty sentence from Gemini, a password-protected PDF, a long PDF that stops reading early. Now 98% for these modules, 97% overall, 431 passing. Left untested on purpose: loading the real embedding model and tokenizer, and creating real ChromaDB / Gemini / requests clients (slow or need keys; covered by the live tests and real runs)
-- [ ] Small evaluation set: questions with known answers to measure accuracy
+- [x] Small evaluation set: questions with known answers to measure accuracy — `qa/evaluation.py` + `python -m scripts.eval_answers [--limit N]` (D-073): the 23 known questions of the retrieval set plus 3 near-topic and 4 far-off unanswerable ones, run through the real Q&A; an answer is *correct* if it states the gold fact and *grounded* if its cited passages contain it too; results saved in `data/evals/`. Live 2026-12-18 (~26 Gemini calls per run): answerable **23/23 correct and grounded** (twice), 0 sentences marked "check"; near-topic 3/3 and unanswerable 4/4 "I don't know". Two near-topic questions I first picked (GPT-4 training cost, DeepSeek's employees) turned out to be answered by the saved research, correctly (C-024)
 - [ ] Measure and limit cost (tokens, number of searches per run)
 - [ ] Caching so the same page is not fetched twice
 

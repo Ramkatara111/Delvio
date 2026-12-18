@@ -2363,6 +2363,43 @@ The tools, knowledge base and Q&A modules were already at **95%**. The report's 
 
 **Result:** these modules went from 95% to **98%**, and the whole agent is at **97%**. **431 tests pass.** As in Phase 6b: 98% means almost every line *ran* in some test, not that every line is *right*. The next task, measuring answer accuracy on known questions, checks the second part.
 
+#### Task: Evaluation set: measuring answer accuracy (done 2026-12-18)
+
+The retrieval test (Phase 4) asks: *is the right passage found?* This one asks the question a user cares about: **is the answer right?** (decision D-073)
+
+**The questions** (in [eval_questions.json](research_agent/knowledge/eval_questions.json)):
+- **23 answerable** ones from the retrieval test, each with its "gold" words, e.g. `["v3", "5.576"]` for the V3 training cost;
+- **3 near-topic** ones the research doesn't answer, although it has related passages: "CEO of OpenAI?", "Python 3.15?", "DeepSeek's revenue in 2025?";
+- **4 far-off** ones, e.g. "What is the capital of Australia?".
+
+**How each answer is scored** ([qa/evaluation.py](research_agent/qa/evaluation.py)):
+- **correct:** the answer contains the gold words;
+- **grounded:** the passages the answer *cites* contain them too. A correct answer that isn't grounded would mean Gemini knew it from its own memory (or got lucky), which our "only from the saved research" rule forbids;
+- **"I don't know":** for the near-topic and far-off questions, no answer is the right answer;
+- **Gemini failures** (busy, out of quota) are counted separately, because they say nothing about accuracy.
+
+Run it (about 26 Gemini calls, 2 minutes; results also saved in `data/evals/`):
+```powershell
+.\.venv\Scripts\python.exe -m scripts.eval_answers
+.\.venv\Scripts\python.exe -m scripts.eval_answers --limit 0    # only the "I don't know" questions (3 calls)
+```
+
+**Results (2026-12-18):**
+```
+answerable (23): correct 100%, grounded in the cited passages 100%, sentences marked 'check' 0
+near-topic (3): "I don't know" 100%
+unanswerable (4): "I don't know" 100%
+```
+The 23 answers were correct and grounded in **two separate runs**.
+
+**The interesting part: the test was wrong, not the agent (C-024).** Twice, a question I had labelled "unanswerable" was answered, and correctly:
+- "How much did it cost to train GPT-4?" got *"$100 million plus"*, from a note comparing R1's cost with GPT-4's;
+- "How many employees does DeepSeek have?" got *"approximately 270 researchers and engineers"*, from another note.
+
+I had searched the passages for a few keywords instead of reading them. The fix is a rule: read **every** passage (`--passages`, free) before calling a question unanswerable. The third candidate, DeepSeek's revenue, is a fair trap: the passages mention a valuation and funding rounds but no revenue, and the agent correctly said "I don't know".
+
+**Honest limits:** 30 questions that I wrote myself are a small set. A perfect score shows nothing obvious is broken, not that every answer will be right. The checks are strict word matches, so a correct answer in very different words would count as a miss. That's why the report prints each miss for a person to read. Ideas like an "LLM as judge" (a second AI grading the answers) would cost a call per question and could themselves be wrong.
+
 ### Phase 8 — Polish and documentation
 _Not built yet._
 

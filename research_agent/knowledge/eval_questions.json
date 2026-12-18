@@ -413,5 +413,11 @@
       ]
     }
   ],
-  "about_follow_ups": "Follow-up questions that only make sense after `previous`; `standalone` is what a perfect rewrite would give (D-054)."
+  "about_follow_ups": "Follow-up questions that only make sense after `previous`; `standalone` is what a perfect rewrite would give (D-054).",
+  "near_topic": [
+    "Who is the CEO of OpenAI?",
+    "What is new in Python 3.15?",
+    "What was DeepSeek's revenue in 2025?"
+  ],
+  "about_near_topic": "Questions close to the saved research but not answered by it (D-073): retrieval finds related passages (similarity like answerable questions), so only the answer step can say \"I don't know\". Used by the answer evaluation, not by the retrieval one."
 }

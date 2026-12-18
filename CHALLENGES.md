@@ -253,3 +253,11 @@ Copy this template, give it the next number, and fill it in:
 - **Verification:** a test checks both paths (local copy found → no download; missing → downloaded once). Live, without any environment setting: `.\agent ask "…"` prints only the agent's lines (log file, question, answer, sources).
 - **Status:** Fixed
 
+## C-024: "Unanswerable" test questions that the research could answer
+- **Date:** 2026-12-18
+- **Symptom:** In the first answer evaluation, the agent "failed" a near-topic question: asked "How much did it cost to train GPT-4?", it answered *"According to one source, … approximately $100 million plus."* The replacement question, "How many employees does DeepSeek have?", failed the same way: *"approximately 270 researchers and engineers"*.
+- **Cause:** Both answers were right: the saved DeepSeek research has a note comparing R1's cost with "an estimated $100 million plus for GPT-4", and a note about "approximately 270 researchers and engineers". The mistake was mine: I had checked the passages by searching for a few keywords ("employee", "staff"), not by reading them.
+- **Solution:** a question is only labelled unanswerable after reading **every** passage the agent would see (`.\agent ask "…" --passages`, free). The third candidate, "What was DeepSeek's revenue in 2025?", passed that check: the passages mention a valuation and funding rounds, but no revenue. That also makes it a fair trap, and the agent answered "I don't know".
+- **Lesson:** An evaluation set can be wrong too. When the agent "fails", check the test before the agent.
+- **Status:** Fixed
+

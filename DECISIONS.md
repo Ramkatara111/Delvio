@@ -685,6 +685,15 @@ Records important choices: what was decided, what else was considered, and why. 
 - **Reasons:** (a) was tried and made it worse (Gemini began naming reliability levels); the count is a fact the code knows exactly. (c) would change every sentence's wording and the report's tone; (b) only corrects the one part that can be wrong.
 - **Consequences:** Gemini's other phrasings ("Other sources state …") are left alone; they don't name a number, so they can't be wrong about it.
 
+## D-073: How answer accuracy is measured
+- **Date:** 2026-12-18
+- **Status:** Decided
+- **Context:** Phase 7 asks for questions with known answers to measure accuracy. The retrieval evaluation (D-048) only checks that the right passage is *found*.
+- **Options:** (a) gold words in the answer (free to check, strict); (b) a second LLM grades each answer ("LLM as judge": handles paraphrases, but costs a call per question and can itself be wrong); (c) a person grades by hand.
+- **Decision:** (a), reusing the 23 questions and their gold words from `eval_questions.json`, with two checks per answer: *correct* (the answer states the gold fact) and *grounded* (the passages it cites contain it, so it isn't right by luck or from Gemini's own memory). Plus three groups the agent should refuse: 3 near-topic questions (`near_topic`, new) and the 4 far-off ones. Gemini failures are counted apart, so a busy day doesn't look like wrong answers.
+- **Reasons:** Free to score, the same every time, and easy to follow. The gold words already accept different spellings ("5.576" or "5.6m").
+- **Consequences:** A right answer worded very differently would count as a miss; the misses list prints the answer so a person can check. 23 + 7 questions are a small set, written by me: good for catching a change that makes things worse, not a proof of accuracy in general. A full run costs about 26 Gemini calls.
+
 ---
 
 ## Open questions (need the user's approval — NOT decided)

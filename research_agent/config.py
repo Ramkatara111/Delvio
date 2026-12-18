@@ -129,6 +129,9 @@ KEY_TERM_BONUS: float = 0.15
 # chunks can't push every note out (C-020, D-050).
 RETRIEVAL_MIN_NOTES: int = 2   # measured: hit@8 96% -> 100%, nothing worse (D-050)
 
+# --- Answer evaluation (Phase 7, D-073) ---------------------------------------------
+EVALS_DIR: Path = DATA_DIR / "evals"   # saved answer-evaluation results (JSON), git-ignored with data/
+
 # --- Follow-up questions (Phase 5, D-051) -------------------------------------------------
 QA_TEMPERATURE: float = 0.2     # answer from the passages, little freedom to rephrase
 QA_MAX_PASSAGES: int = 16       # retrieved results + their attached near-duplicates
