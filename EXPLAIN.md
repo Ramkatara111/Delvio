@@ -2579,20 +2579,26 @@ _Planned 2026-12-18 (D-080). Nothing below is built yet; each part gets its full
 | **9c. Show waiting, then faster** | A countdown instead of a frozen screen when Gemini is busy; research done partly in parallel | rate limits (requests per minute); doing several things at once (concurrency) without breaking a limit |
 | **9d. User accounts** | Sign up and log in; each person sees only their own research; daily limits; a public address | password hashing; sessions; checking who owns what on every request; hosting a website for free |
 
-#### Task 9a.1: the Light / Dark / Auto switch (done 2026-12-18)
+#### Tasks 9a.1 and 9a.2: the sun/moon button, remembered (done 2026-12-18)
 
-**What you see:** three small buttons in the header. Light and Dark always show that theme; **Auto** follows your computer's own setting (on Windows: Settings → Personalisation → Colours), and changes by itself when the computer switches, for example at sunset. For now only the page's background and header change: the cards, sidebar and reports get their dark styles in task 3, and the page starts on Light until then.
+**What you see:** one small icon in the header. In light mode it's a **sun**; in dark mode a **half-moon**. Click it to switch. Hovering shows what it does ("Switch to dark mode"). The icons are plain outlines drawn in the text colour: near-black on the light page, light grey on the dark one. Only the page's background and header have dark styles so far; the cards, sidebar and reports follow in task 3.
 
-**How the browser knows your computer's setting:** a *media query* is a question the page can ask the browser about its surroundings. `(prefers-color-scheme: dark)` answers "is the computer set to dark?", and `matchMedia()` lets the code ask it, and be told when the answer changes.
+_How it got here:_ the first version had three buttons (Light, Dark, Auto). After reviewing it you asked for one icon instead (D-082), so that's what's built now.
 
-**How the colours change:** Tailwind classes can have a `dark:` version, e.g. `bg-white dark:bg-slate-900` means "white, but dark slate in dark mode". We told Tailwind (one line in `index.css`) that "dark mode" means "the `<html>` element has the class `dark`". So switching the theme is just adding or removing one class, and every `dark:` class on the page follows.
+**Which theme you get:**
+- **First visit:** your computer's own setting (on Windows: Settings → Personalisation → Colours). The browser answers the question `(prefers-color-scheme: dark)`, a *media query*, and tells the page if the setting changes, for example at sunset.
+- **After you click:** your choice is saved in the browser's **localStorage**, a small notebook each website gets in your browser, which survives closing the tab. From then on the page uses your choice and ignores the computer.
 
-**The code** (decision D-081):
-- [theme.ts](frontend/src/theme.ts): two small pure functions. `resolveTheme(choice, systemPrefersDark)` turns Light/Dark/Auto plus the computer's setting into light or dark. `applyTheme(root, theme)` sets the class, and `color-scheme`, so the browser's own scrollbars and form controls match.
-- [useTheme.ts](frontend/src/useTheme.ts): a React hook that remembers the choice and applies it. With Auto it subscribes to the computer's setting changing, and unsubscribes when you pick Light or Dark, so a computer change can't override your choice.
-- [ThemeSwitch.tsx](frontend/src/components/ThemeSwitch.tsx): the three buttons. `aria-pressed` tells screen readers which one is on.
+**How the colours change:** Tailwind classes can have a `dark:` version, e.g. `bg-white dark:bg-slate-900` means "white, but dark slate in dark mode". We told Tailwind (one line in `index.css`) that "dark mode" means "the `<html>` element has the class `dark`". So switching the theme is just adding or removing one class.
 
-**Checked in the browser,** with the computer's setting emulated both ways: Light and Dark ignore it, and Auto follows it when it changes. 4 new tests (28 in the website).
+**No flash on reload:** React starts only after the page has loaded. If React set the theme, a dark-mode user would see a white flash on every reload. So a few lines of plain script in `index.html` set the class first, before anything is drawn, using the same rule. A test checks both places use the same storage key.
+
+**The code** (decisions D-081, D-082):
+- [theme.ts](frontend/src/theme.ts): small pure functions, each with one job: `readSavedTheme` / `saveTheme` (they never crash if the browser refuses storage), `initialTheme(saved, computerIsDark)`, `otherTheme`, `toggleLabel`, and `applyTheme`, which sets the class and `color-scheme` so the browser's own scrollbars and form controls match.
+- [useTheme.ts](frontend/src/useTheme.ts): a React hook that combines them. It follows the computer until you click, then saves your choice.
+- [ThemeSwitch.tsx](frontend/src/components/ThemeSwitch.tsx): the button, with the two icons drawn as small SVG pictures. `stroke="currentColor"` means "draw the lines in the text colour", which is how the icon turns light grey in dark mode without a second picture.
+
+**Checked in the browser,** with the computer's setting emulated: first visit light → sun, near-black; first visit dark → moon, light grey; a click saves the choice and it survives a reload even against the computer's setting; a computer change is ignored after a click. 12 theme tests (34 in the website).
 
 Two facts that shape the plan:
 - **One key for everyone.** On a public site, every user's research uses Ram's single free Gemini and Tavily quota (500 Gemini calls a day, 1,000 searches a month for the whole site). Since a research run uses about 20–50 calls, the per-user daily limits will be small.

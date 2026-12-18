@@ -762,7 +762,7 @@ Records important choices: what was decided, what else was considered, and why. 
 - **Status:** Decided (the user's list and order); the plan waits for the user's OK before building
 - **Context:** Before the GitHub push, the user asked for four changes: a day/night theme, deleting saved research, always showing what's happening plus faster research, and user accounts for a public website.
 - **Decision:** a new Phase 9 in `PLAN.md`, in the user's order 9a → 9d, each part split into small tasks. The accounts come last because they change the architecture most (local, single user → public, many users). The rules the user set:
-  - Theme: Light, Dark and Auto (follows the computer), remembered after reload, readable everywhere.
+  - Theme: Light, Dark and Auto (follows the computer), remembered after reload, readable everywhere. (Changed by the user after task 9a.1 to one sun/moon button, D-082.)
   - Deleting: confirm first; remove the run, its report and its knowledge-base passages so Ask can't answer from it; keep what another saved research still uses.
   - Waiting on Gemini (503, 429) is always shown, with a countdown; speed comes only after measuring, inside the free per-minute limit, and report quality must stay the same (compared before and after).
   - Accounts: passwords only hashed; each user sees and deletes only their own research; the user's existing research stays theirs only; daily limits per user; free hosting without a card that keeps data; **never enable billing**.
@@ -774,7 +774,7 @@ Records important choices: what was decided, what else was considered, and why. 
 
 ## D-081: The theme is a `dark` class on the page, set from the user's choice
 - **Date:** 2026-12-18
-- **Status:** Decided (task 9a.1)
+- **Status:** Decided (task 9a.1); the three-button switch and the Light starting choice were replaced by D-082, the `dark` class approach stays
 - **Context:** The user wants Light, Dark and Auto (D-080). Tailwind's `dark:` classes normally follow only the computer's setting, so a "Light" or "Dark" choice couldn't override it.
 - **Options:**
   - A. Tailwind's default (the `prefers-color-scheme` media query): no code, but no Light/Dark choice.
@@ -782,6 +782,18 @@ Records important choices: what was decided, what else was considered, and why. 
   - C. Separate CSS files per theme, or CSS variables for every colour: more control, but every component's colours would move out of its Tailwind classes.
 - **Decision:** B. `theme.ts` holds the pure logic (`resolveTheme(choice, systemPrefersDark)`, `applyTheme(root, theme)`, which also sets `color-scheme` so scrollbars and form controls match); `useTheme()` applies it and, in Auto, listens for the computer's setting changing; `ThemeSwitch` is the three buttons in the header (`aria-pressed` marks the current one).
 - **Consequences:** every component gets `dark:` classes next to its normal ones. Until all of them have them (task 9a.3), the starting choice is Light, because Auto on a computer set to dark would show a half-dark page.
+
+## D-082: One sun/moon button instead of Light / Dark / Auto (the user's change)
+- **Date:** 2026-12-18
+- **Status:** Decided (the user's choice, after reviewing task 9a.1)
+- **Context:** Task 9a.1 put three buttons (Light, Dark, Auto) in the header. The user preferred one small icon.
+- **Decision (the user's specification):**
+  - One button: a **sun** in light mode, a **half-moon** in dark mode; a click switches to the other theme.
+  - Plain outline icons in the text colour, never yellow: near-black (`text-slate-900`) in light mode, light grey (`dark:text-slate-200`) in dark mode, so the moon stays visible on the dark background. Inline SVG drawn with `stroke="currentColor"`, so no icon library is needed.
+  - Tooltip and accessible label: "Switch to dark mode" / "Switch to light mode".
+  - No Auto button. A **first visit** starts with the computer's setting (and follows it while the user hasn't clicked); after a click, the choice is saved in `localStorage` (key `research-agent-theme`) and used after reload, whatever the computer says.
+  - A few lines of script in `index.html` apply the saved or computer theme **before** the page draws, so a reload never flashes the wrong colours. They repeat the rule in `theme.ts` (`initialTheme`); a test checks both use the same key.
+- **Consequences:** the "Light until task 3" starting choice of D-081 is gone: as the user asked, a first visit on a computer set to dark opens dark, which looks half-finished until the dark styles of task 9a.3. If the browser refuses storage (strict privacy settings), the button still works but the choice isn't remembered.
 
 ## Open questions (need the user's approval — NOT decided)
 

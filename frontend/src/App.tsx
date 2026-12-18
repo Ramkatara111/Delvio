@@ -37,7 +37,7 @@ async function loadStatus(): Promise<Status> {
 
 export default function App() {
   const [status, setStatus] = useState<Status>({ state: 'checking' })
-  const [theme, setTheme] = useTheme()
+  const [theme, toggleTheme] = useTheme()
 
   // Each "Try again" click bumps this number, which runs the connection check again.
   const [attempt, setAttempt] = useState(0)
@@ -117,7 +117,7 @@ export default function App() {
             ))}
           </nav>
           <div className="flex items-center gap-3">
-            <ThemeSwitch choice={theme} onChange={setTheme} />
+            <ThemeSwitch theme={theme} onToggle={toggleTheme} />
             <StatusBadge state={status.state === 'connected' && !serverUp ? 'offline' : status.state} />
           </div>
         </div>
