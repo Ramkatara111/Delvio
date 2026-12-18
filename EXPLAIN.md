@@ -2678,6 +2678,23 @@ It shows what will be deleted (topic, date, sources, reports), then asks *"Are y
 
 **Restart your server** (`.\agent serve`) before using the button: the server you started earlier doesn't have the delete endpoint yet.
 
+#### Task 9b.5: the live check (done 2026-12-18): 9b is complete
+
+The tests used fakes; this used the real thing (real web pages, Gemini, the knowledge base) through your running server, exactly as the website calls it, on two small researches made only for the test:
+
+| Step | What Ask said about "How tall is the Burj Khalifa?" |
+|---|---|
+| Before the test | not in the saved research |
+| Research A ("How tall is the Burj Khalifa?") and B ("Burj Khalifa height in metres") made; they shared 3 of their pages | 828 m, citing 3 pages, one of them (dubaitweeks.com) read only by A |
+| A deleted: 10 notes, 19 passages, 2 page files removed; 28 items and the 3 shared pages **kept** for B | still 828 m, from B's pages; dubaitweeks.com no longer cited |
+| B deleted: everything left removed | not in the saved research, as before |
+
+So deleting does what it promises: what only the deleted research had is gone, and what another research still uses stays. Cost: 18 Gemini calls and 4 web searches.
+
+**Two lessons from doing it for real:**
+- **A restart has to really happen.** The first two "restarts" left the old server running (a new `.\agent serve` stops at once if port 8000 is taken). Asking the server itself whether it allows DELETE, and when its program started, showed which code was really answering, before anything was spent.
+- **The server log records every delete** (`logs/<time>_serve.log`): which research, how many notes, passages and pages. That's how we could see exactly when a research was deleted and what went with it. A delete can't be undone, so this record matters.
+
 Two facts that shape the plan:
 - **One key for everyone.** On a public site, every user's research uses Ram's single free Gemini and Tavily quota (500 Gemini calls a day, 1,000 searches a month for the whole site). Since a research run uses about 20–50 calls, the per-user daily limits will be small.
 - **Faster has a ceiling.** Gemini's free tier allows 15 requests a minute, so a run of ~50 calls needs about 3–4 minutes of Gemini time no matter how cleverly we run things in parallel. That's why 9c measures where the time goes before changing anything.
