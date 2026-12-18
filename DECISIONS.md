@@ -844,6 +844,14 @@ Records important choices: what was decided, what else was considered, and why. 
 - **The countdown** is counted in the browser from `until` (the time the next try starts), so it keeps ticking between messages and works after a reload.
 - **Not chosen:** catching listener errors inside the LLM client (a broken listener is a bug and should show).
 
+## D-087: Measure research time by wrapping the real functions, in a sandbox
+- **Date:** 2026-12-18 (task 9c.3)
+- **Context:** before making research faster (D-080), we need to know where its time goes, with numbers per part, from real runs.
+- **Options:** (A) add timing code inside the agent's functions; (B) read the times the logs already contain; (C) during a measured run, temporarily *wrap* the real functions (Gemini calls, searches, downloads, knowledge-base add) with a stopwatch, the same trick tests use to replace them.
+- **Choice:** C for new measurements (exact, and the agent's code stays free of timing code), plus B for earlier runs (free; old logs can't separate waiting from Gemini's work). The only change to the agent itself: each wait for Gemini is now also written to the log (`LLM waiting 2.0s: …`), so future logs separate it too.
+- **A measured run is a sandbox:** run, pages and report go to a temporary folder and an in-memory knowledge base, so measuring never adds research to the user's library. The Gemini calls and searches are real and count towards the quota.
+- **Waits are counted apart** from Gemini's own working time, because they need different cures (fewer requests at once vs. faster requests).
+
 ## Open questions (need the user's approval — NOT decided)
 
 Phase 9 (D-080), each asked with options and pros/cons when its task starts:

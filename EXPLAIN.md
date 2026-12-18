@@ -2794,6 +2794,41 @@ All Gemini models are busy, waiting… retrying in 20 s (round 2 of 2)
 
 **A hiccup on the way (C-030):** your website briefly showed a blank page, because its dev server had read a new file at the moment it was still empty. Rewriting the file fixed it.
 
+#### Task: measure where research time goes (done 2026-12-18)
+
+Before making something faster, **measure it**: otherwise you may spend a day speeding up a part that takes 2 % of the time. (Engineers call this *profiling*.)
+
+**How it's measured** (decision D-087): `python -m scripts.measure_research "topic"` runs a real research in a **sandbox** (temporary folder, in-memory knowledge base, so nothing is added to your library) and puts a **stopwatch** around every Gemini call, web search, page download and knowledge-base add. It does that by temporarily *wrapping* the real functions, the same trick the tests use to replace them with fakes, so the agent's code needs no timing code. Waits for a busy Gemini are counted separately from Gemini's own working time. With `--logs logs\*.log` it reads the same numbers from earlier runs' log files, for free.
+
+**One fresh run** ("How do noise-cancelling headphones work?", 4 sub-questions, 21 sources, with its report): **474 s, about 8 minutes.**
+
+| Part | Count | Seconds | Share |
+|---|---|---|---|
+| Gemini taking notes on a page | 22 calls | 246 | **52 %** |
+| Waiting for a busy Gemini | 21 waits | 72 | **15 %** |
+| Gemini reflecting ("enough?") | 7 calls | 58 | 12 % |
+| Downloading pages | 30 pages | 48 | 10 % |
+| Gemini writing the report | 5 calls | 26 | 5 % |
+| Web searches | 8 | 9 | 2 % |
+| Knowledge base (chunks + embeddings) | 1 | 7 | 1 % |
+| Planning | 1 call | 6 | 1 % |
+
+Nine earlier runs (from their logs) tell the same story: note-taking 46 %, downloads 19 %, reflection 12 %, searches 4 %.
+
+**What the numbers say:**
+- **Gemini is the bottleneck: 86 % of the time** is Gemini working or waiting for Gemini. Downloads and searches are only 12 %.
+- **Everything happens one after another.** While Gemini reads one page, nothing else is going on: the next page isn't being downloaded, and the other sub-questions wait their turn. A note-taking call takes about 11 s on average.
+- **We are far from the speed limit.** The run sent 58 requests to Gemini (35 answered, 23 failed tries) in 7.9 minutes: about **7 a minute**, while the free tier allows **15 a minute**. So doing about two things at once would still stay under the limit.
+- **Google's "busy" answers are common** (21 waits). They come from Google being overloaded, not from us; sending more at once won't cure them and could meet more of them.
+
+**Where speed could come from** (the next task asks you to choose):
+1. **Several pages at once:** take notes on 2–3 pages of a sub-question at the same time instead of one by one.
+2. **Several sub-questions at once:** research 2 sub-questions side by side.
+3. **The report's sections at once:** each section is written separately, so they could run side by side (the report is only 7 % of the time, though).
+4. **Download the next page while Gemini reads this one** (downloads are 10 %).
+
+Each of these needs one shared **limiter** that keeps the total under 15 requests a minute. The honest ceiling: about 35 Gemini answers at 15 a minute is at least 2.5 minutes, plus waits, so roughly **8 → 4 minutes** is realistic, not 8 → 1. And the report's quality must stay the same: that's checked by repeating the same topics afterwards.
+
 Two facts that shape the plan:
 - **One key for everyone.** On a public site, every user's research uses Ram's single free Gemini and Tavily quota (500 Gemini calls a day, 1,000 searches a month for the whole site). Since a research run uses about 20–50 calls, the per-user daily limits will be small.
 - **Faster has a ceiling.** Gemini's free tier allows 15 requests a minute, so a run of ~50 calls needs about 3–4 minutes of Gemini time no matter how cleverly we run things in parallel. That's why 9c measures where the time goes before changing anything.

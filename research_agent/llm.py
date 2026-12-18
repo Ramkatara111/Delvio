@@ -331,9 +331,11 @@ class LLMClient:
 
     def _wait(self, seconds: float, reason: str, attempt: str) -> None:
         """Wait before trying again, after telling the listener (if any) why and for how long."""
+        info = LLMWait(reason, seconds, attempt, until=self._clock() + seconds)
+        logger.info("LLM waiting %.1fs: %s", seconds, info.message)   # timing.py reads this from logs
         listener = _wait_listener.get()
         if listener is not None:
-            listener(LLMWait(reason, seconds, attempt, until=self._clock() + seconds))
+            listener(info)
         self._sleep(seconds)
 
     # --- Quota bookkeeping ---------------------------------------------------------
