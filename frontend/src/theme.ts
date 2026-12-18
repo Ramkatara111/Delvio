@@ -60,6 +60,11 @@ export function toggleLabel(theme: Theme): string {
   return theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'
 }
 
+/** The short yellow highlight on a source after clicking its [n]: a pale yellow on the
+ * light page, a dim yellow on the dark one (pale yellow behind light text is unreadable).
+ * Added from code (classList), so both classes are listed here for Tailwind to find. */
+export const HIGHLIGHT_CLASSES = ['bg-yellow-100', 'dark:bg-yellow-400/20']
+
 /** The part of the <html> element we change (an interface, so tests can pass a stand-in). */
 export interface ThemeRoot {
   classList: { toggle(name: string, on: boolean): unknown }

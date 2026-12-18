@@ -124,10 +124,10 @@ export default function App() {
       </header>
 
       <main className="mx-auto max-w-6xl px-6 py-8">
-        {status.state === 'checking' && <p className="text-slate-500">Connecting to the agent's server…</p>}
+        {status.state === 'checking' && <p className="text-slate-500 dark:text-slate-400">Connecting to the agent's server…</p>}
 
         {status.state === 'offline' && (
-          <div className="rounded-lg border border-red-200 bg-red-50 p-4 text-red-800">
+          <div className="rounded-lg border border-red-200 dark:border-red-900 bg-red-50 dark:bg-red-950/40 p-4 text-red-800 dark:text-red-300">
             <p className="font-medium">Not connected</p>
             <p className="mt-1 text-sm">{status.message}</p>
             <button
@@ -140,14 +140,14 @@ export default function App() {
         )}
 
         {status.state === 'connected' && !serverUp && (
-          <p className="mb-4 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800">
+          <p className="mb-4 rounded-md border border-red-200 dark:border-red-900 bg-red-50 dark:bg-red-950/40 px-3 py-2 text-sm text-red-800 dark:text-red-300">
             The agent's server stopped answering. Start it again with <code>.\agent serve</code>: this page keeps what it
             shows and reconnects by itself.
           </p>
         )}
 
         {status.state === 'connected' && status.topics.length === 0 && (
-          <p className="mb-4 rounded-md border border-blue-200 bg-blue-50 px-3 py-2 text-sm text-blue-900">
+          <p className="mb-4 rounded-md border border-blue-200 dark:border-blue-900 bg-blue-50 dark:bg-blue-950/40 px-3 py-2 text-sm text-blue-900 dark:text-blue-200">
             Nothing has been researched yet. Enter a topic on the Research tab: questions on the Ask tab are answered
             from what research saved.
           </p>
@@ -189,9 +189,9 @@ const HEARTBEAT_SECONDS = 15
 
 function StatusBadge({ state }: { state: Status['state'] }) {
   const look = {
-    checking: 'bg-slate-100 text-slate-600',
-    connected: 'bg-green-100 text-green-800',
-    offline: 'bg-red-100 text-red-800',
+    checking: 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400',
+    connected: 'bg-green-100 dark:bg-green-900/40 text-green-800 dark:text-green-300',
+    offline: 'bg-red-100 dark:bg-red-900/40 text-red-800 dark:text-red-300',
   }[state]
   return (
     <span className={`rounded-full px-3 py-1 text-xs font-medium ${look}`} title={API_URL}>

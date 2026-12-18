@@ -795,6 +795,19 @@ Records important choices: what was decided, what else was considered, and why. 
   - A few lines of script in `index.html` apply the saved or computer theme **before** the page draws, so a reload never flashes the wrong colours. They repeat the rule in `theme.ts` (`initialTheme`); a test checks both use the same key.
 - **Consequences:** the "Light until task 3" starting choice of D-081 is gone: as the user asked, a first visit on a computer set to dark opens dark, which looks half-finished until the dark styles of task 9a.3. If the browser refuses storage (strict privacy settings), the button still works but the choice isn't remembered.
 
+## D-083: One rule for every dark colour
+- **Date:** 2026-12-18
+- **Status:** Decided (task 9a.3)
+- **Context:** The website used about 45 different colour classes in 10 components. Picking a dark colour for each by eye would give an uneven page and is easy to get wrong.
+- **Decision:** every colour gets its dark partner by one rule:
+  - Grey (slate) flips across the scale: white → `slate-900`, light greys → dark greys, dark text → light text (e.g. `text-slate-800` → `dark:text-slate-200`), and faint text stays slightly faint (`text-slate-500/600` → `dark:text-slate-400`).
+  - Coloured boxes (errors red, warnings amber, notices blue, success green) keep their colour: a very dark, see-through background (`bg-red-50` → `dark:bg-red-950/40`), a dark border, and light text of the same colour (`text-red-800` → `dark:text-red-300`).
+  - Solid buttons (blue, green, red with white text) stay the same: they're readable on both backgrounds.
+  - Reports: Tailwind Typography's own dark version, `dark:prose-invert`.
+  - The short highlight after clicking a citation: a dim yellow (`dark:bg-yellow-400/20`), because pale yellow behind light text can't be read. Both classes live in one place, `HIGHLIGHT_CLASSES` in `theme.ts`.
+- **Checked by measuring, not by eye:** a small script in the browser computes the contrast of every visible text against its real background (the WCAG rule: at least 4.5 : 1, or 3 : 1 for large text). Disabled buttons are allowed to be faint.
+- **Rule for later:** every new coloured element gets its `dark:` partner by the same rule (CLAUDE.md).
+
 ## Open questions (need the user's approval — NOT decided)
 
 Phase 9 (D-080), each asked with options and pros/cons when its task starts:

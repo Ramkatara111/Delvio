@@ -14,17 +14,17 @@ export default function Sidebar({ topics, selected, onSelect }: Props) {
   const [open, setOpen] = useState(false)
   return (
     <aside className="md:sticky md:top-4 md:max-h-[calc(100vh-2rem)] md:overflow-y-auto">
-      <h2 className="hidden px-2 text-xs font-semibold uppercase tracking-wide text-slate-500 md:block">
+      <h2 className="hidden px-2 text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400 md:block">
         Saved research ({topics.length})
       </h2>
       <button
         onClick={() => setOpen(!open)}
         aria-expanded={open}
-        className="w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-left text-sm font-medium md:hidden"
+        className="w-full rounded-md border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 px-3 py-2 text-left text-sm font-medium md:hidden"
       >
         Saved research ({topics.length}) {open ? '▴' : '▾'}
       </button>
-      {topics.length === 0 && <p className="mt-2 px-2 text-sm text-slate-500">Nothing researched yet.</p>}
+      {topics.length === 0 && <p className="mt-2 px-2 text-sm text-slate-500 dark:text-slate-400">Nothing researched yet.</p>}
       <ul className={`mt-2 space-y-0.5 ${open ? '' : 'hidden'} md:block`}>
         {topics.map((topic) => (
           <li key={topic.name}>
@@ -34,10 +34,10 @@ export default function Sidebar({ topics, selected, onSelect }: Props) {
                 onSelect(topic.name)
               }}
               aria-current={topic.name === selected ? 'page' : undefined}
-              className={`w-full rounded-md px-2 py-1.5 text-left ${topic.name === selected ? 'bg-blue-100 text-blue-900' : 'hover:bg-slate-100'}`}
+              className={`w-full rounded-md px-2 py-1.5 text-left ${topic.name === selected ? 'bg-blue-100 dark:bg-blue-900/40 text-blue-900 dark:text-blue-200' : 'hover:bg-slate-100 dark:hover:bg-slate-800'}`}
             >
               <span className="line-clamp-2 text-sm font-medium">{topic.topic}</span>
-              <span className="block text-xs text-slate-500">
+              <span className="block text-xs text-slate-600 dark:text-slate-400">
                 {formatWhen(topic.when).slice(0, 10)} · {topic.sources} sources{topic.latest_report ? ' · report' : ''}
               </span>
             </button>

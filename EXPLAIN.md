@@ -2600,6 +2600,21 @@ _How it got here:_ the first version had three buttons (Light, Dark, Auto). Afte
 
 **Checked in the browser,** with the computer's setting emulated: first visit light → sun, near-black; first visit dark → moon, light grey; a click saves the choice and it survives a reload even against the computer's setting; a computer change is ignored after a click. 12 theme tests (34 in the website).
 
+#### Task 9a.3: dark styles everywhere (done 2026-12-18)
+
+**What changed:** every part of the website now has a dark version: sidebar, forms, progress log, chat answers and sources, research details, reports, and the coloured boxes for errors, warnings and notices.
+
+**One rule instead of 45 choices** (D-083). Picking a dark colour for each of the ~45 colour classes by eye would give an uneven page. So each colour gets its partner by one rule:
+- Greys flip: a white card becomes dark slate, dark text becomes light text, and faint text stays a little faint.
+- Coloured boxes keep their meaning: an error box stays red, but with a very dark, see-through red background and light red text.
+- Solid buttons (blue with white text) look fine on both backgrounds, so they stay as they are.
+- Reports use the Typography plugin's ready-made dark version, `dark:prose-invert`: one class for headings, links, lists, tables and code.
+- The yellow flash after clicking a citation becomes a dim yellow, because pale yellow behind light text can't be read.
+
+**Measuring readability instead of guessing.** "Readable" has a standard number: the *contrast ratio* between text and its background, from 1 : 1 (invisible) to 21 : 1 (black on white). Web accessibility guidelines (WCAG) ask for at least 4.5 : 1 for normal text. A small script in the browser measured it for every visible text on the page, in both themes. It found two faint texts, both fixed: the "Uses free quota" hint (in both themes) and the dates under the selected sidebar entry (light mode, already faint before this task). Disabled buttons are meant to look faint, so they don't count.
+
+**Not seen yet:** the live progress log and the red error boxes in dark mode, because they only appear during a research run or when the server stops. They follow the same rule, and task 4 checks them, together with phone width.
+
 Two facts that shape the plan:
 - **One key for everyone.** On a public site, every user's research uses Ram's single free Gemini and Tavily quota (500 Gemini calls a day, 1,000 searches a month for the whole site). Since a research run uses about 20–50 calls, the per-user daily limits will be small.
 - **Faster has a ceiling.** Gemini's free tier allows 15 requests a minute, so a run of ~50 calls needs about 3–4 minutes of Gemini time no matter how cleverly we run things in parallel. That's why 9c measures where the time goes before changing anything.

@@ -3,6 +3,7 @@ import Markdown from 'react-markdown'
 import rehypeRaw from 'rehype-raw'
 import rehypeSanitize from 'rehype-sanitize'
 import { jumpTarget } from '../reportLinks'
+import { HIGHLIGHT_CLASSES } from '../theme'
 
 /*
  * A report is Markdown written by our agent, but it contains text from web pages (page
@@ -25,8 +26,8 @@ function ReportLink({ href, id, children }: { href?: string; id?: string; childr
       const element = document.getElementById(target)
       const item = element?.closest('li') ?? element
       item?.scrollIntoView({ block: 'center' }) // instant: smooth scrolling can stall in a background tab
-      item?.classList.add('bg-yellow-100')
-      setTimeout(() => item?.classList.remove('bg-yellow-100'), 1500)
+      item?.classList.add(...HIGHLIGHT_CLASSES)
+      setTimeout(() => item?.classList.remove(...HIGHLIGHT_CLASSES), 1500)
     }
     return (
       <a href={href} onClick={jump} className="no-underline">
@@ -45,7 +46,7 @@ function ReportLink({ href, id, children }: { href?: string; id?: string; childr
 /** A report's Markdown as a formatted, safe page. */
 export default function ReportMarkdown({ markdown }: { markdown: string }) {
   return (
-    <article className="prose prose-slate max-w-none prose-li:rounded prose-li:transition-colors">
+    <article className="prose prose-slate max-w-none dark:prose-invert prose-li:rounded prose-li:transition-colors">
       <Markdown rehypePlugins={[rehypeRaw, rehypeSanitize]} components={{ a: ReportLink }}>
         {markdown}
       </Markdown>

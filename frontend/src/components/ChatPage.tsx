@@ -47,13 +47,13 @@ export default function ChatPage({ onResearch, hasResearch = true }: Props) {
   return (
     <div className="space-y-4">
       {messages.length === 0 && !hasResearch && (
-        <p className="text-sm text-slate-500">
+        <p className="text-sm text-slate-500 dark:text-slate-400">
           There is no saved research to answer from yet. Research a topic first, or ask anyway: the agent will offer
           to research your question.
         </p>
       )}
       {messages.length === 0 && hasResearch && (
-        <p className="text-sm text-slate-500">
+        <p className="text-sm text-slate-500 dark:text-slate-400">
           Ask anything about the saved research, e.g. “Who founded DeepSeek?”, then follow up (“and where is it
           based?”). Answers use only the saved research, with a source for every sentence.
         </p>
@@ -64,10 +64,10 @@ export default function ChatPage({ onResearch, hasResearch = true }: Props) {
           <p className="ml-auto w-fit max-w-[80%] rounded-lg bg-blue-600 px-3 py-2 text-sm text-white">{message.question}</p>
           {message.reply && <ChatReply reply={message.reply} messageId={message.id} onResearch={onResearch} />}
           {message.error && (
-            <p className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800">{message.error}</p>
+            <p className="rounded-md border border-red-200 dark:border-red-900 bg-red-50 dark:bg-red-950/40 px-3 py-2 text-sm text-red-800 dark:text-red-300">{message.error}</p>
           )}
           {!message.reply && !message.error && (
-            <p className="text-sm text-slate-500">
+            <p className="text-sm text-slate-500 dark:text-slate-400">
               Searching the saved research and answering… (the first question after starting the server can take up to a minute while the search model loads)
             </p>
           )}
@@ -81,17 +81,17 @@ export default function ChatPage({ onResearch, hasResearch = true }: Props) {
           placeholder={messages.length ? 'Ask a follow-up…' : 'Ask a question…'}
           maxLength={500}
           aria-label="Your question"
-          className="min-w-0 flex-1 rounded-md border border-slate-300 px-3 py-2 focus:border-blue-500 focus:outline-none"
+          className="min-w-0 flex-1 rounded-md border border-slate-300 dark:border-slate-600 px-3 py-2 focus:border-blue-500 dark:focus:border-blue-400 focus:outline-none"
         />
         <button
           type="submit"
           disabled={waiting || question.trim().length < 2}
-          className="rounded-md bg-blue-600 px-4 py-2 font-medium text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:bg-slate-300"
+          className="rounded-md bg-blue-600 px-4 py-2 font-medium text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:bg-slate-300 dark:disabled:bg-slate-700"
         >
           Ask
         </button>
         {messages.length > 0 && (
-          <button type="button" onClick={newConversation} className="rounded-md border border-slate-300 px-3 py-2 text-sm hover:bg-slate-50">
+          <button type="button" onClick={newConversation} className="rounded-md border border-slate-300 dark:border-slate-600 px-3 py-2 text-sm hover:bg-slate-50 dark:hover:bg-slate-800/50">
             New conversation
           </button>
         )}
