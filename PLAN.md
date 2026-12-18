@@ -170,7 +170,7 @@ Legend: `[ ]` not started · `[~]` in progress · `[x]` done and tested
 - [x] Caching so the same page is not fetched twice (D-075) — within a run this already existed (Phase 2); now a page saved by an earlier run (`data/pages/`) is reused if it is younger than `PAGE_CACHE_MAX_AGE_DAYS` (7), and pages reached through a redirect are filed under both addresses (12% of saved pages). Measured in the logs: 105 of 375 successful downloads (28%) had downloaded the same page before, mostly while re-running the same topics. Live: a saved copy loads in 2 ms instead of a 2.7 s download, same text. A repeated electric-bike research reused 0 pages, because Gemini planned different searches that found different pages: the cache helps when the same pages come up again, not for every run. 6 new tests, 461 passing
 
 ### Phase 8 — Polish and documentation
-- [ ] `README.md` with setup and usage
+- [x] `README.md` with setup and usage — what the agent does, requirements, setup in 5 steps (venv, libraries, keys, a Gemini check, the website), every command, the website, free limits, where data is saved, tests, and links to the other docs. Checked 2026-12-18: a brand-new environment built with exactly those steps installed cleanly and passed all 461 tests; the website's packages installed with `npm ci` (159 packages)
 - [ ] Configuration file (models, limits, number of sources)
 - [ ] Clean error messages for missing API keys, no internet, etc.
 - [ ] Final review of `CHALLENGES.md`, `DECISIONS.md` and `EXPLAIN.md`

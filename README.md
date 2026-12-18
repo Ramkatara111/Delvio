@@ -1,0 +1,167 @@
+# AI Research Agent
+
+Give it a topic, and it researches the web on its own, writes a detailed report with a source on every fact, and remembers what it learned, so you can ask follow-up questions later.
+
+```text
+.\agent research "Tell me everything about DeepSeek"
+.\agent ask "How much did it cost to train DeepSeek V3?"
+```
+
+It runs on a normal laptop, with **free tools only**: Google Gemini's free tier, Tavily's free search plan, and a small embedding model plus a database that run locally.
+
+## What it does
+
+1. **Plans:** splits a topic into about 5 sub-questions, each with a web search.
+2. **Researches:** searches, reads web pages and PDFs, and takes notes with sources. After each round it decides whether it knows enough or should search again, within strict limits.
+3. **Rates sources:** labels each one (news, research paper, blog…) and how reliable it looks.
+4. **Writes a report:** a summary, a section per sub-question, contradictions between sources, open questions and a numbered source list. Every fact links to its source, and numbers not found in the cited source are marked "check".
+5. **Remembers (RAG):** stores the notes and the pages' full text in a local knowledge base.
+6. **Answers questions** only from that saved research, with citations. It says "I don't know" when the research doesn't cover the question, and offers to research it.
+
+You can use it from the **command line** or from a **website** (React) in your browser.
+
+## Requirements
+
+- **Windows 11** (tested; the commands below are for PowerShell)
+- **Python 3.14**
+- **Node.js 22**, only for the website
+- About **2 GB of disk space** (mostly PyTorch) and an internet connection
+- Two free API keys (step 3 below). No credit card is needed.
+
+No graphics card is needed: everything runs on the CPU.
+
+## Setup
+
+Run every command from the project folder (the one with this file).
+
+**1. Create the virtual environment** (a private set of Python libraries for this project):
+
+```powershell
+py -3.14 -m venv .venv
+```
+
+**2. Install the libraries** (a few minutes the first time; PyTorch is large):
+
+```powershell
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+```
+
+**3. Add your API keys.** Copy the template:
+
+```powershell
+Copy-Item .env.example .env
+```
+
+Then open `.env` and paste your keys right after the `=`:
+- `GEMINI_API_KEY`: from [Google AI Studio](https://aistudio.google.com), under "Get API key".
+- `TAVILY_API_KEY`: from [Tavily](https://app.tavily.com) after signing up.
+- `GROQ_API_KEY` can stay empty.
+
+`.env` is never saved in git. Don't share it.
+
+**4. Check that Gemini answers:**
+
+```powershell
+.\.venv\Scripts\python.exe -m scripts.hello_llm
+```
+
+The first research or question also downloads the embedding model (about 90 MB, once).
+
+**5. The website (optional):**
+
+```powershell
+cd frontend
+npm install
+cd ..
+```
+
+## Using it from the command line
+
+`.\agent` is a shortcut for `.\.venv\Scripts\python.exe -m research_agent`.
+
+| Command | What it does |
+|---|---|
+| `.\agent research "topic"` | researches the topic, stores it, and writes a report to `reports/` (1–4 minutes) |
+| `.\agent research "topic" --questions 2 --pages 2` | a smaller, cheaper research |
+| `.\agent ask "question"` | answers from the saved research, with sources |
+| `.\agent ask --chat` | a conversation: follow-ups like "and how much did it cost?" are understood |
+| `.\agent ask "question" --passages` | shows what the AI would read, without asking it (free) |
+| `.\agent list` | lists past research, newest first |
+| `.\agent show 2` | prints the report of research no. 2 (or use words from its topic) |
+| `.\agent show 2 --write` | writes a new report for it first |
+| `.\agent usage` | the free quota used today and this month |
+| `.\agent serve` | starts the web server for the website |
+
+You can also just type a question or a topic to `.\agent ask`. The agent decides whether to answer from what it knows or to offer new research. **Research always asks you first**, because it uses free quota.
+
+## Using the website
+
+You need two terminals, both in the project folder:
+
+```powershell
+.\agent serve
+```
+
+```powershell
+cd frontend; npm run dev
+```
+
+Then open **http://localhost:5173**. On the **Research** tab you start research and watch its progress live. On the **Ask** tab you chat with your saved research. The sidebar lists past research and opens their reports.
+
+## Free limits
+
+| Service | Free limit | One research run |
+|---|---|---|
+| Gemini (`gemini-2.5-flash`) | 500 calls a day and 15 a minute, reset at midnight Pacific time (about 13:30 IST) | up to about 50 calls |
+| Tavily search | 1,000 searches a month | up to 12 searches |
+
+The agent records what it spends (`.\agent usage`) and won't start research that would run out of quota half-way. A question costs 1–2 Gemini calls; "I don't know" answers often cost none.
+
+## Where things are saved
+
+| Folder | What |
+|---|---|
+| `reports/` | the reports, as Markdown files |
+| `data/runs/` | each research run: sub-questions, notes and sources |
+| `data/pages/` | the full text of the pages read |
+| `data/knowledge/` | the knowledge base (ChromaDB) |
+| `data/usage.jsonl` | what each run spent |
+| `logs/` | a detailed log of every run: read the newest one when something goes wrong |
+
+None of these are saved in git.
+
+## Tests
+
+```powershell
+.\.venv\Scripts\python.exe -m pytest
+```
+
+These tests use fake AI, search and web pages, so they're free and fast. Tests that call the real services are skipped unless you run them with `-m live`. Two measurements use real data:
+
+```powershell
+.\.venv\Scripts\python.exe -m scripts.eval_retrieval
+```
+
+```powershell
+.\.venv\Scripts\python.exe -m scripts.eval_answers
+```
+
+The first is free. The second checks the answers to 23 questions with known answers, and costs about 26 Gemini calls. The website's tests: `cd frontend; npm test`.
+
+## How it's built
+
+- **Python 3.14**, plain code with no agent framework, so every step can be read and understood.
+- **Gemini** for planning, notes, reports and answers. All calls go through one place, `research_agent/llm.py`, which handles retries and limits.
+- **Tavily** for search; **trafilatura** and **pypdf** to read pages and PDFs.
+- **sentence-transformers** (`all-MiniLM-L6-v2`) for embeddings, and **ChromaDB** as the vector database, both on your laptop.
+- **FastAPI** for the web server; **React + TypeScript + Vite + Tailwind CSS** for the website.
+
+## Learn more
+
+This project was built step by step, for learning Agentic AI and RAG:
+
+- [EXPLAIN.md](EXPLAIN.md): how every part works, in simple language
+- [PLAN.md](PLAN.md): the phases and tasks
+- [DECISIONS.md](DECISIONS.md): every technical choice, with alternatives and reasons
+- [CHALLENGES.md](CHALLENGES.md): real problems hit along the way, and how they were solved
+- [CLAUDE.md](CLAUDE.md): working rules and a map of the code

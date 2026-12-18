@@ -2477,3 +2477,10 @@ _Not built yet._
 | **Tool** | A Python function the LLM can ask the agent to run |
 | **Vector database** | A database that finds text by similarity of meaning |
 | **Virtual environment** | A private folder of Python packages just for this project |
+
+#### Task: README.md (done 2026-12-18)
+
+[README.md](README.md) is the project's front page: the first file anyone opens. It explains what the agent does, how to set it up from nothing, and every command, then links to these learning docs for the details.
+
+**How it was checked:** instructions that were never followed are often wrong. So I built a **brand-new** Python environment in a temporary folder, using exactly the README's steps (`py -3.14 -m venv`, then `pip install -r requirements.txt`), and ran the whole test suite in it: **461 passed**. That proves `requirements.txt` lists everything the code needs, and nothing depends on something installed by hand earlier. The website's packages also installed cleanly from `package-lock.json` (`npm ci`, 159 packages). The sizes it mentions were measured: the environment is 1.6 GB and the embedding model 88 MB.
+
