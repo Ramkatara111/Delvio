@@ -48,7 +48,7 @@ Records important choices: what was decided, what else was considered, and why. 
 
 ## D-004: Google Gemini free tier as the main LLM, Groq free tier as backup
 - **Date:** 2026-12-17
-- **Status:** Decided
+- **Status:** Decided; Groq never needed (final review, 2026-12-18): the backup became a second Gemini model (D-022) with retries and quota tracking (D-020, D-034), which was enough. `GROQ_API_KEY` stays empty and unused.
 - **Context:** Need an LLM for planning, reading, analysis, report writing and Q&A, at zero cost.
 - **Options considered:** Claude / OpenAI (paid); Gemini free tier; Groq free tier (open models such as Llama); local model via Ollama.
 - **Decision:** Gemini free tier as main model; Groq free tier as optional fallback.
@@ -112,7 +112,7 @@ Records important choices: what was decided, what else was considered, and why. 
 
 ## D-011: Fallback to Python 3.12 if 3.14 is incompatible
 - **Date:** 2026-12-17
-- **Status:** Decided (user approved)
+- **Status:** Decided (user approved); never needed: Python 3.14 worked with every library (tested 2026-12-17), so 3.12 was not installed.
 - **Context:** Python 3.14 is recent; ChromaDB or sentence-transformers may not support it yet.
 - **Options considered:** wait for library support; switch libraries; install Python 3.12 alongside 3.14 for this project.
 - **Decision:** If needed, install Python 3.12 alongside 3.14 and use it for this project's virtual environment. Tell the user before installing.
@@ -122,7 +122,7 @@ Records important choices: what was decided, what else was considered, and why. 
 
 ## D-012: Default research size
 - **Date:** 2026-12-17
-- **Status:** Decided (user accepted the proposed default)
+- **Status:** Decided (user accepted the proposed default). Since D-076 the size can also be changed in `settings.toml` (`[research] questions`, `pages_per_question`).
 - **Context:** More sources give better reports but are slower and use more free-tier quota.
 - **Options considered:** small (~5 pages), medium (10–15 pages), large (30+ pages).
 - **Decision:** About 5 sub-questions and 10–15 pages per topic, set in config so it can be tuned.
@@ -734,4 +734,8 @@ Records important choices: what was decided, what else was considered, and why. 
 
 ## Open questions (need the user's approval — NOT decided)
 
-React tooling and the specific embedding model will be raised in their phases.
+None at the moment (final review, 2026-12-18). Both earlier open questions were decided: the React tooling in D-065 and the embedding model (`all-MiniLM-L6-v2`) in D-006/D-043.
+
+Waiting for the user, not for a decision now:
+- **GitHub:** where to push, only when the user says the project is final (D-010). This is Ram's project: ask which account and repository; never the user's own.
+- **Hindi or other languages:** only if the user asks (D-013).

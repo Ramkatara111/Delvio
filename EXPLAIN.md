@@ -4,7 +4,7 @@ This file explains the whole project in simple language: what we are building, t
 
 It is updated after every completed task. Sections for phases that are not built yet say so; nothing here describes code that does not exist.
 
-> **Current status (2026-12-17):** Phases 0–4 complete. Phase 5 started: follow-up questions are answered from the knowledge base with code-checked citations (tested offline; the live check waits for Gemini's quota reset).
+> **Current status (2026-12-18):** Phases 0–7 complete; Phase 8 (polish and documentation) nearly done: only the push to GitHub is left, when the project is final. The agent researches topics, writes sourced reports, stores what it learned, and answers follow-up questions, from the command line and from a React website. 492 Python and 24 website tests pass.
 
 ---
 
@@ -111,13 +111,15 @@ Everything is **free** (decision D-002). Full reasoning is in `DECISIONS.md`.
 |---|---|---|
 | Language | **Python 3.14** | Most AI/RAG learning material uses Python |
 | LLM (main) | **Google Gemini, free tier** | Capable and free |
-| LLM (backup) | **Groq, free tier** | Free, fast; used if Gemini hits its limit |
+| LLM (backup) | **A second Gemini model** | Used when the main one is busy or out of quota (D-022). Groq was planned as a backup but never needed (D-004) |
 | Web search | **Tavily, free plan** | Search API built for AI agents |
 | Page reading | **Our own fetcher** | So you learn how pages are downloaded and cleaned |
 | Embeddings | **sentence-transformers** (local) | Free, runs on your laptop's CPU |
 | Knowledge base | **ChromaDB** (local folder) | Free, no server, simple |
 | Framework | **None — plain Python** | You see every step of the agent and RAG |
 | Interface | **CLI → FastAPI → React** | Simple first, then a real web app |
+| Website tools | **Vite + TypeScript + Tailwind CSS** | Your choice (D-065): fast development server, type-checked code, styling with small classes |
+| Settings | **`config.py` + optional `settings.toml`** | Every default with its reason in one file; the ones you may change in a small text file (D-076) |
 
 Why not run the LLM on your laptop? Without a dedicated graphics card, local LLMs run on the CPU: slow, and small models are weak at multi-step planning. A free cloud API is faster and smarter. Embedding models are tiny, so those *do* run locally.
 
@@ -130,7 +132,7 @@ A secret code that identifies your program to a service (Gemini, Tavily). It is 
 
 ```
 React website  ⇄  FastAPI  ⇄  Research Agent (plain Python)
-                                 ├─ Gemini / Groq  → thinking & writing
+                                 ├─ Gemini         → thinking & writing
                                  ├─ Tavily         → web search
                                  ├─ Page fetcher   → read pages
                                  └─ RAG
@@ -1784,7 +1786,7 @@ A third case is kept apart on purpose: if Gemini fails (busy, quota), the answer
 **Checked on the real knowledge base:**
 - `scripts.ask "What is the capital of Australia?"` → "I don't know…" in 6 s, **no Gemini call** (it works even with the quota used up).
 - 6 of 6 off-topic questions get "I don't know" without a call; **all 23** known answers are still among the passages after the cut-off.
-- **Not checked yet:** whether Gemini really refuses the near-topic questions — that needs the quota reset.
+- **Not checked yet:** whether Gemini really refuses the near-topic questions — that needs the quota reset. (Done on 2026-12-18: see "Live checks after the quota reset" in Phase 7.)
 
 **Tests:** 3 new (no call below the cut-off, low passages and their near-duplicates filtered separately, empty knowledge base) and 2 updated. **308 offline tests pass.**
 
@@ -2011,7 +2013,7 @@ In the React app this will be a single line: `new EventSource("/api/research/<id
   ...
   5.4s  end     done
 ```
-A real research job waits for the quota reset.
+A real research job waits for the quota reset. (Done on 2026-12-18: see "Live checks after the quota reset" in Phase 7.)
 
 #### Task: Asking questions from the browser (built 2026-12-18 — live answer pending)
 
@@ -2038,7 +2040,7 @@ The offer already contains the topic and sizes, so the browser can show a "Resea
 | "Who founded DeepSeek?" | 9 passages found, then "Could not answer right now" (quota used up), no offer |
 | "Tell me everything about solar power" | route: research, offer: full research |
 
-A real answer waits for the quota reset.
+A real answer waits for the quota reset. (Done on 2026-12-18: see "Live checks after the quota reset" in Phase 7.)
 
 #### Task: Past research and reports for the browser (done 2026-12-18)
 
@@ -2191,7 +2193,7 @@ the same fields as `api/library.py`. If a page used `topic.source` (no "s"), `np
 - ✅ On the **real** server: *"The research stopped — LLMQuotaError: The free Gemini quota is used up… Try again later."*
 - Noted for the "loading, error and empty states" task: after a page reload, the page forgets the running job (the server still knows it), and the busy message shows a raw "409:".
 
-A successful real run waits for the quota reset.
+A successful real run waits for the quota reset. (Done on 2026-12-18: see "Live checks after the quota reset" in Phase 7.)
 
 #### Task: The report view (done 2026-12-18)
 
@@ -2257,7 +2259,7 @@ on screen: available through an __annotate__ attribute.
   - Clicking the offer switched to Research and started the job. It stopped at planning, before any web search.
   - Switching back to Ask, the chat was still there.
 
-A real answer with citations waits for the quota reset.
+A real answer with citations waits for the quota reset. (Done on 2026-12-18: see "Live checks after the quota reset" in Phase 7.)
 
 #### Task: The sidebar of past research (done 2026-12-18)
 
@@ -2453,30 +2455,6 @@ search result: https://ebikes.example.com/anatomy
 - **But** a second electric-bike research reused **0** pages. Gemini planned different searches ("how e bike pedal assist works" instead of "electric bike pedal assist vs throttle"), which found different pages. So the cache helps when the same pages come up again, such as researching the same topic twice or the chat's small research on a related question, not on every run.
 
 ### Phase 8 — Polish and documentation
-_Not built yet._
-
----
-
-## 6. Glossary
-
-| Term | Simple meaning |
-|---|---|
-| **Agent** | An LLM in a loop that chooses actions and uses tools to reach a goal |
-| **API** | A way for one program to talk to another over the internet |
-| **API key** | Secret code that lets your program use a service |
-| **Chunk** | A small piece of a longer document |
-| **Citation** | A reference showing which source a claim came from |
-| **Context window** | The maximum amount of text an LLM can read at once |
-| **Embedding** | Numbers that represent the meaning of text |
-| **Hallucination** | When an LLM states something false as if it were true |
-| **LLM** | Large Language Model — the AI that reads and writes text |
-| **Metadata** | Extra info stored with a chunk (URL, title, date) |
-| **Prompt** | The text instructions we send to the LLM |
-| **RAG** | Retrieve relevant saved text, then generate an answer from it |
-| **Rate limit** | Max number of requests a free service allows per minute/day |
-| **Tool** | A Python function the LLM can ask the agent to run |
-| **Vector database** | A database that finds text by similarity of meaning |
-| **Virtual environment** | A private folder of Python packages just for this project |
 
 #### Task: README.md (done 2026-12-18)
 
@@ -2537,3 +2515,39 @@ When something is set up wrong, you should get **one sentence that says what hap
 
 The website gets the same messages: the server answers a setup problem with status **503** ("service unavailable") plus the explanation, and the website shows the explanation instead of "the server had a problem".
 
+#### Task: Final review of the documents (done 2026-12-18)
+
+The three learning documents grew task by task over two days: 77 decisions, 27 challenges and about 2,500 lines of explanation. Before calling the project done, I reviewed them in two ways.
+
+**1. Automatic checks** (a short script, not kept): every C- and D- number exists exactly once and in order, every reference to one points to a real entry, every link points to a real file, and every function, setting and script the docs name exists in the code. All passed. The only flags were templates, examples and library functions.
+
+**2. Reading for things that were true once but aren't any more.** Found and fixed:
+- **Phase 8 was in the wrong place:** its sections had been added after the Glossary, while the Phase 8 heading still said "Not built yet". They're now under their heading.
+- **The opening was a day old:** the status line said "Phase 5 started", and the stack table and diagram still named Groq as the backup, although the backup became a second Gemini model and Groq was never used.
+- **Five checks said "waits for the quota reset"**, although all were done on 2026-12-18. Each now points to the results.
+- **Statuses in CHALLENGES.md:** C-001's lesson was applied, C-004 was fixed by C-005, and C-019 now notes that the V3 answer is right even though its retrieval place isn't 1st.
+- **DECISIONS.md:** D-004 (Groq never needed), D-011 (Python 3.12 never needed) and D-012 (the size can now be set in `settings.toml`) say so. "Open questions" listed two questions decided long ago; it now lists what really waits for you: the GitHub push and other languages.
+- **Three real problems from today weren't recorded:** C-025 (a cost count missing calls in a run's first second), C-026 (the website's own copy of the limits) and C-027 (the first question takes about 30 seconds). For C-027 I measured where the time goes: importing the embedding library (it loads PyTorch) takes 26 s on this laptop. It's recorded as open, not fixed.
+
+---
+
+## 6. Glossary
+
+| Term | Simple meaning |
+|---|---|
+| **Agent** | An LLM in a loop that chooses actions and uses tools to reach a goal |
+| **API** | A way for one program to talk to another over the internet |
+| **API key** | Secret code that lets your program use a service |
+| **Chunk** | A small piece of a longer document |
+| **Citation** | A reference showing which source a claim came from |
+| **Context window** | The maximum amount of text an LLM can read at once |
+| **Embedding** | Numbers that represent the meaning of text |
+| **Hallucination** | When an LLM states something false as if it were true |
+| **LLM** | Large Language Model — the AI that reads and writes text |
+| **Metadata** | Extra info stored with a chunk (URL, title, date) |
+| **Prompt** | The text instructions we send to the LLM |
+| **RAG** | Retrieve relevant saved text, then generate an answer from it |
+| **Rate limit** | Max number of requests a free service allows per minute/day |
+| **Tool** | A Python function the LLM can ask the agent to run |
+| **Vector database** | A database that finds text by similarity of meaning |
+| **Virtual environment** | A private folder of Python packages just for this project |

@@ -30,7 +30,7 @@ Copy this template, give it the next number, and fill it in:
 - **Solution:** In the test, used `tempfile.TemporaryDirectory(ignore_cleanup_errors=True)` so the leftover temp folder does not fail the test.
 - **Verification:** Re-ran the test: `RESULT: PASS`, exit code 0.
 - **Lesson:** In our real tests (Phase 4 and 7), do not rely on deleting a ChromaDB folder inside the same Python process on Windows. Use pytest temp folders with tolerant cleanup, or reset the data through ChromaDB itself (e.g. delete the collection) instead of deleting files.
-- **Status:** Fixed (for the check script); lesson to apply in later phases.
+- **Status:** Fixed. The lesson was applied: the knowledge-base tests use an in-memory ChromaDB (`chromadb.EphemeralClient()`, D-044), and no code deletes a ChromaDB folder while it is open (final review, 2026-12-18).
 
 ## C-002: `load_dotenv()` crashed when the script was piped into Python
 - **Date:** 2026-12-17
@@ -63,7 +63,7 @@ Copy this template, give it the next number, and fill it in:
 - **Solution:** Chose `gemini-3.8-flash` (Google's own recommendation in the 404 message) as the main model and `gemini-2.5-flash` as fallback, both in `config.py` (D-018).
 - **Verification:** `scripts/hello_llm.py` got a correct reply from `gemini-3.8-flash` (exit code 0).
 - **Lesson:** The Phase 1 LLM client must retry on 503 with waiting, fall back to the other model, and use timeouts. Test model availability with a real call, not the model list.
-- **Status:** Retry + fallback built in Phase 1 (`research_agent/llm.py`). Speed problem continues in C-005.
+- **Status:** Fixed: retry + fallback built in Phase 1 (`research_agent/llm.py`, D-020); the speed problem continued in C-005, also fixed (models swapped, D-022).
 
 ## C-005: Main model `gemini-3.8-flash` is far too slow on the free tier
 - **Date:** 2026-12-17
@@ -215,7 +215,7 @@ Copy this template, give it the next number, and fill it in:
 - **Solution:** A bonus for results containing the question's key terms (names and numbers such as "V3", D-048): score = similarity + 0.15 × (share of the question's key terms in the text). Fetching 3 × k candidates first lets lower results move up.
 - **Verification:** On the 23-question set the V3 training-cost question moved from place **5 to 2**; overall MRR 0.72 → 0.76, hit@3 74% → 83%. Still 2nd, not 1st: a note mentioning "V3 and R1" ranks above it.
 - **Lesson:** Meaning-based search is weak exactly where names or numbers make the difference; test retrieval with such questions on purpose.
-- **Status:** Improved (not solved: 2nd place)
+- **Status:** Improved (not solved: 2nd place in retrieval). What matters for the user is fine: in the answer evaluation (D-073) the V3 cost question was answered correctly, with $5.576M and not R1's figure, in both full runs.
 
 ## C-020: Long general chunks crowd out a short, specific note
 - **Date:** 2026-12-17
@@ -260,4 +260,29 @@ Copy this template, give it the next number, and fill it in:
 - **Solution:** a question is only labelled unanswerable after reading **every** passage the agent would see (`.\agent ask "…" --passages`, free). The third candidate, "What was DeepSeek's revenue in 2025?", passed that check: the passages mention a valuation and funding rounds, but no revenue. That also makes it a fair trap, and the agent answered "I don't know".
 - **Lesson:** An evaluation set can be wrong too. When the agent "fails", check the test before the agent.
 - **Status:** Fixed
+
+## C-025: A research run's cost missed calls made in its first second
+- **Date:** 2026-12-18
+- **Symptom:** A new test of the cost of a run (Phase 7, D-074) counted 0 Gemini calls although one had been recorded at the start of the run.
+- **Cause:** The usage ledger stores times to the whole second (`09:01:13`), but the run's start time had microseconds (`09:01:13.4`). A call in the run's first second looked *earlier* than the start, so it was left out.
+- **Solution:** Compare whole seconds: the start time is rounded down before comparing (`UsageLedger.between`).
+- **Verification:** The test passes; a live 2×2 research reported 16 Gemini calls, the same as its log, purpose by purpose.
+- **Lesson:** When comparing times stored with different precision, round both to the coarser one.
+- **Status:** Fixed
+
+## C-026: The website asked for more sub-questions than the server allowed
+- **Date:** 2026-12-18
+- **Symptom:** Found while testing `settings.toml` (D-076) in the browser: with `questions = 2`, the website's form still offered (and by default sent) 5 sub-questions and 3 pages; the server, which allows at most the configured number, would refuse the research with a 422 error.
+- **Cause:** The website had the limits written into its own code (`MAX_QUESTIONS = 5`, `MAX_PAGES = 3`), copied from `config.py` when it was built. Once the limits could change, the two copies disagreed.
+- **Solution:** `/api/health` now sends `max_questions` and `max_pages`; the form uses them (and its old numbers only until the server has answered).
+- **Verification:** In the browser with 2 and 2 in `settings.toml`: the form offered 1–2 of each, and the quota estimate followed.
+- **Lesson:** A number written down in two places will one day disagree. Let one side ask the other.
+- **Status:** Fixed
+
+## C-027: The first question after starting takes about 30 seconds
+- **Date:** 2026-12-18
+- **Symptom:** The first `.\agent ask` (or the first question after `.\agent serve` starts) waits about 30 seconds before searching; later questions take a fraction of a second. Noticed again while checking error messages: the log showed 28 s between choosing "answer" and loading the embedding model.
+- **Cause (measured):** `import sentence_transformers` alone took **26.4 s** on this laptop: it loads PyTorch and many other libraries. Opening the knowledge base took 6.0 s, loading the model 2.7 s; a search after that takes 0.27 s.
+- **Solution:** None yet. Ideas: start loading the library in the background while the user is still typing, or keep the web server running (it pays the cost once). Measuring first would show how much each helps; the import time can also depend on the antivirus scanning the files.
+- **Status:** Open
 
