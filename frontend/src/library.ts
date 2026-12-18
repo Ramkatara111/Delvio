@@ -83,3 +83,13 @@ export function titleProblem(title: string): string | null {
   if (clean.length > TITLE_MAX_CHARS) return `The name is too long (at most ${TITLE_MAX_CHARS} characters).`
   return null
 }
+
+/** The sidebar's groups: "Pinned" first (if any), then the rest, each keeping the server's order (D-085). */
+export function sidebarGroups(topics: TopicSummary[]): { label: string | null; pinned: boolean; topics: TopicSummary[] }[] {
+  const pinned = topics.filter((topic) => topic.pinned)
+  const rest = topics.filter((topic) => !topic.pinned)
+  if (pinned.length === 0) return [{ label: null, pinned: false, topics }]
+  const groups = [{ label: 'Pinned', pinned: true, topics: pinned }]
+  if (rest.length > 0) groups.push({ label: 'Other research', pinned: false, topics: rest })
+  return groups
+}

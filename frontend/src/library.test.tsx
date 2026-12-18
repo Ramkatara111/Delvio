@@ -4,7 +4,7 @@ import { withShownName, type TopicSummary } from './api'
 import ConfirmDelete from './components/ConfirmDelete'
 import RenameBox from './components/RenameBox'
 import Sidebar from './components/Sidebar'
-import { cleanTitle, closeAfterDelete, deletedMessage, formatWhen, menuPosition, nextIndex, reportBelongsTo, reportChoices, titleProblem } from './library'
+import { cleanTitle, closeAfterDelete, deletedMessage, formatWhen, menuPosition, nextIndex, reportBelongsTo, reportChoices, sidebarGroups, titleProblem } from './library'
 
 const topic = (name: string, extra: Partial<TopicSummary> = {}): TopicSummary => ({
   number: 1, name, topic: `Topic ${name}`, title: `Topic ${name}`, pinned: false, when: '2026-12-17T19:08', questions: 3, sources: 10,
@@ -88,7 +88,7 @@ describe('deleting from the sidebar', () => {
     const without = renderToStaticMarkup(<Sidebar topics={[topic('a')]} selected={null} onSelect={() => {}} onDelete={() => {}} />)
     expect(without.match(/<button role="menuitem"[^>]*disabled=""/g)).toHaveLength(2)
     const withAll = renderToStaticMarkup(
-      <Sidebar topics={[topic('a')]} selected={null} onSelect={() => {}} onDelete={() => {}} onRename={async () => {}} onTogglePin={() => {}} />,
+      <Sidebar topics={[topic('a')]} selected={null} onSelect={() => {}} onDelete={() => {}} onRename={async () => {}} onTogglePin={async () => {}} />,
     )
     expect(withAll).not.toMatch(/<button role="menuitem"[^>]*disabled=""/)
   })
@@ -155,5 +155,31 @@ describe('an older server', () => {
     const old = { ...topic('a'), title: undefined, pinned: undefined } as unknown as TopicSummary
     expect(withShownName(old)).toMatchObject({ title: 'Topic a', pinned: false })
     expect(withShownName(topic('a', { title: 'Mine', pinned: true }))).toMatchObject({ title: 'Mine', pinned: true })
+  })
+})
+
+describe('pinning', () => {
+  it('puts pinned research in its own group first, keeping the order inside each group', () => {
+    const list = [topic('c', { pinned: true }), topic('b'), topic('a', { pinned: true }), topic('z')]
+    const groups = sidebarGroups(list)
+    expect(groups.map((g) => g.label)).toEqual(['Pinned', 'Other research'])
+    expect(groups[0].topics.map((t) => t.name)).toEqual(['c', 'a'])
+    expect(groups[1].topics.map((t) => t.name)).toEqual(['b', 'z'])
+  })
+  it('has no headings when nothing is pinned, and no empty "Other research" when everything is', () => {
+    expect(sidebarGroups([topic('a'), topic('b')])).toEqual([{ label: null, pinned: false, topics: [topic('a'), topic('b')] }])
+    expect(sidebarGroups([topic('a', { pinned: true })]).map((g) => g.label)).toEqual(['Pinned'])
+  })
+  it('shows the "Pinned" heading and a pin icon on pinned research only', () => {
+    const html = renderToStaticMarkup(
+      <Sidebar topics={[topic('p', { pinned: true }), topic('q')]} selected={null} onSelect={() => {}} onDelete={() => {}} />,
+    )
+    expect(html).toContain('aria-label="Pinned"')
+    expect(html).toContain('Other research')
+    expect(html.match(/data-icon="pin"/g)).toHaveLength(2) // the heading's and p's
+    expect(html.indexOf('Topic p')).toBeLessThan(html.indexOf('Topic q'))
+    const none = renderToStaticMarkup(<Sidebar topics={[topic('q')]} selected={null} onSelect={() => {}} onDelete={() => {}} />)
+    expect(none).not.toContain('Pinned')
+    expect(none).not.toContain('data-icon="pin"')
   })
 })

@@ -102,7 +102,8 @@ export default function App() {
   // Deleting a saved research (9b): the dialog asks first; afterwards the deleted
   // research and its report close, and the list is loaded again.
   const [deleting, setDeleting] = useState<TopicSummary | null>(null)
-  const [deletedNotice, setDeletedNotice] = useState<string | null>(null)
+  // A one-line message above the page after deleting or pinning (red if it failed).
+  const [notice, setNotice] = useState<{ text: string; failed: boolean } | null>(null)
 
   /** Rename (D-085): saved on the server, then the list is loaded again. Throws if the
    *  server refuses, so the rename box can stay open and say why. */
@@ -111,12 +112,24 @@ export default function App() {
     setStatus(await loadStatus())
   }
 
+  /** Pin or unpin (D-085), saved on the server; the list comes back with pinned research first. */
+  async function togglePin(topic: TopicSummary) {
+    try {
+      await updateTopic(topic.name, { pinned: !topic.pinned })
+      setNotice(null)
+      setStatus(await loadStatus())
+    } catch (error) {
+      const what = topic.pinned ? 'Not unpinned' : 'Not pinned'
+      setNotice({ text: `${what}: ${error instanceof Error ? error.message : String(error)}`, failed: true })
+    }
+  }
+
   function afterDelete(done: DeleteSummary) {
     const close = closeAfterDelete(done.name, openTopic, openReport)
     if (close.closeTopic) setOpenTopic(null)
     if (close.closeReport) setOpenReport(null)
     setDeleting(null)
-    setDeletedNotice(deletedMessage({ ...done, topic: deleting?.title ?? done.topic })) // the name it was shown with
+    setNotice({ text: deletedMessage({ ...done, topic: deleting?.title ?? done.topic }), failed: false }) // the name it was shown with
     void loadStatus().then(setStatus)
   }
 
@@ -171,10 +184,13 @@ export default function App() {
           </p>
         )}
 
-        {deletedNotice && (
-          <p className="mb-4 flex items-start justify-between gap-3 rounded-md border border-green-200 bg-green-50 px-3 py-2 text-sm text-green-900 dark:border-green-900 dark:bg-green-950/40 dark:text-green-200">
-            <span>{deletedNotice}</span>
-            <button onClick={() => setDeletedNotice(null)} aria-label="Close this message" className="shrink-0 font-medium">
+        {notice && (
+          <p
+            role={notice.failed ? 'alert' : 'status'}
+            className={`mb-4 flex items-start justify-between gap-3 rounded-md border px-3 py-2 text-sm ${notice.failed ? 'border-red-200 bg-red-50 text-red-800 dark:border-red-900 dark:bg-red-950/40 dark:text-red-300' : 'border-green-200 bg-green-50 text-green-900 dark:border-green-900 dark:bg-green-950/40 dark:text-green-200'}`}
+          >
+            <span>{notice.text}</span>
+            <button onClick={() => setNotice(null)} aria-label="Close this message" className="shrink-0 font-medium">
               ✕
             </button>
           </p>
@@ -200,6 +216,7 @@ export default function App() {
               }}
               onDelete={setDeleting}
               onRename={renameTopic}
+              onTogglePin={togglePin}
             />
 
             <div className="mt-6 min-w-0 md:mt-0">

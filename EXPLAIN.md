@@ -2756,6 +2756,18 @@ Our own code only does three small things: places the menu under its button (`me
 - **The focus got lost after a failed save.** While saving, the box was *disabled*, and a disabled box loses the keyboard focus, so after the error Escape and Enter went nowhere. Now the box is *read-only* while saving, which looks similar but keeps the focus.
 - **Your sidebar names went blank** on your own website. Your server hadn't been restarted, so it didn't send the new `title` field yet, and the sidebar showed "nothing". Now `api.ts` fills in the original title when a server doesn't send one (`withShownName()`). The lesson: the website and the server are updated separately, so the website should cope with a slightly older server.
 
+#### Task: Pin (done 2026-12-18): the sidebar menu is complete
+
+**What you see:** ⋯ → **Pin** moves a research to the top of the sidebar, under a small **📌 Pinned** heading, with a pin icon in front of its name. The others follow under **Other research**. The menu then says **Unpin**, which moves it back to its place by date. While nothing is pinned there are no headings at all, so the list looks exactly as before.
+
+**How it works:** the server already sends pinned research first (last server task). The website only splits the list into groups with one small tested function, `sidebarGroups()` in [library.ts](frontend/src/library.ts), keeping the server's order inside each group. A pin is saved with the same `PATCH` request as a rename, just with `{"pinned": true}`.
+
+**Small details that matter:**
+- The pinned item **moves** to another part of the list, so the keyboard focus is put back on it afterwards (otherwise a keyboard user would be thrown back to the top of the page).
+- If the server can't save the pin, a red line says *"Not pinned: …"* with the reason, and the list doesn't change. The green "Deleted …" line from 9b became one general message line for this (green when something worked, red when it didn't).
+
+**Checked in the browser** on made-up research: pin, reload (still pinned), Unpin, two pinned at once, dark mode at phone width, and a stopped server. Your real `data/library.json` was never created.
+
 Two facts that shape the plan:
 - **One key for everyone.** On a public site, every user's research uses Ram's single free Gemini and Tavily quota (500 Gemini calls a day, 1,000 searches a month for the whole site). Since a research run uses about 20–50 calls, the per-user daily limits will be small.
 - **Faster has a ceiling.** Gemini's free tier allows 15 requests a minute, so a run of ~50 calls needs about 3–4 minutes of Gemini time no matter how cleverly we run things in parallel. That's why 9c measures where the time goes before changing anything.
