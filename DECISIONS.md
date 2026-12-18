@@ -818,6 +818,7 @@ Records important choices: what was decided, what else was considered, and why. 
   - **B. Label every passage with all its researches.** Exact and fast at any size, but a data-format change: every add must keep the list right, and the ~5,000 stored items need a one-time relabel.
   - **C. Rebuild the knowledge base after each delete.** Simplest and always correct, but re-embeds ~5,000 texts (minutes) each time, and the agent can't answer meanwhile.
 - **Reasons:** sharing is rare, the number of runs is small, and A needs no migration and no change to adding research: the least code that is always right.
+- **Built (task 9b.2):** `delete_research()` in `agent/delete.py`, in a fixed order: knowledge base → saved pages → reports → run file (last, so a delete that fails half-way can be repeated). A note is removed if its text belongs to no remaining run; a passage if none of its pages was read by a remaining run. Kept items lose every trace of the deleted research: its run name and topic are replaced by a remaining run's, and pages only it read leave the item's URL list (C-029). If another run file can't be read, nothing is deleted.
 
 ## Open questions (need the user's approval — NOT decided)
 

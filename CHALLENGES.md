@@ -295,6 +295,14 @@ Copy this template, give it the next number, and fill it in:
 - **Status:** Fixed
 
 
+## C-029: A kept passage could still cite a page of the deleted research
+- **Date:** 2026-12-18 (task 9b.2)
+- **Symptom:** a delete test: after deleting "Coffee", one passage was kept (correctly: "Tea" had a page with exactly the same text), but it still showed coffee.com as its source and Coffee's page title. Ask would have cited a page from a research you had deleted.
+- **Cause:** an exact copy is stored once, under the URL of the first page it was found on, with the other pages in `other_urls` (D-045). Keeping the item kept its first URL too.
+- **Solution:** a kept item drops every page only the deleted research read from its URL list, puts a page a remaining research read first (that becomes the cited source) and takes that page's title (`_without_run` in `store.py`).
+- **Verified:** tests for a shared exact note and for shared pages check the kept item's URL, title, run and topic.
+- **Status:** Fixed. (The test data had hidden it at first: the test helper gave every page identical text, so everything was "shared". The delete tests now give each page its own text.)
+
 ## C-028: A new test file was silently ignored by git
 - **Date:** 2026-12-18
 - **Symptom:** After saving `tests/data/embedding_reference.json` (D-079), `git status` did not list it as a new file.

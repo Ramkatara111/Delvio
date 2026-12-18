@@ -124,6 +124,39 @@ def run_items(
     return items, result
 
 
+@dataclass
+class RunUsage:
+    """What some saved runs use (D-084): their notes (by `text_key`) and the
+    pages they read (by URL), each with the name and topic of a run using it."""
+
+    notes: dict[str, tuple[str, str]] = field(default_factory=dict)   # text_key -> (run name, topic)
+    urls: dict[str, tuple[str, str]] = field(default_factory=dict)    # page URL -> (run name, topic)
+    titles: dict[str, str] = field(default_factory=dict)              # page URL -> its title
+
+
+def run_usage(runs: list[tuple[str, ResearchResult]]) -> RunUsage:
+    """What these (run name, run) pairs use. The first run to use something is its owner."""
+    usage = RunUsage()
+    for name, run in runs:
+        for findings in run.findings:
+            for page in findings.pages:
+                usage.urls.setdefault(page.url, (name, run.topic))
+                usage.titles.setdefault(page.url, page.title)
+                for note in page.notes:
+                    usage.notes.setdefault(text_key(note), (name, run.topic))
+    return usage
+
+
+@dataclass
+class ForgetResult:
+    """What forget_run removed and kept."""
+
+    notes: int = 0          # notes removed
+    chunks: int = 0         # chunks (page passages) removed
+    kept: int = 0           # items of the deleted run that another run still uses
+    relabelled: int = 0     # kept items whose labels changed (run, topic, or a page only the deleted run read)
+
+
 def stored_ids(stored: dict[str, tuple[str, dict]]) -> set[str]:
     return {item_id for item_id, _ in stored.values()}
 
@@ -430,6 +463,71 @@ class KnowledgeBase:
             for text, meta, distance, vector in zip(
                 found["documents"][0], found["metadatas"][0], found["distances"][0], found["embeddings"][0])
         ]
+
+    def forget_run(self, run_name: str, deleted: RunUsage, remaining: RunUsage) -> ForgetResult:
+        """Remove the notes and page passages of a deleted run, keeping what
+        the remaining runs still use (D-084).
+
+        A note is removed when its text belongs to the deleted run and to no
+        remaining run. A passage (chunk) is removed when one of its pages was
+        read by the deleted run and none by a remaining run.
+
+        A kept item loses every trace of the deleted run: pages only it read
+        leave the item's URL list (the answer then cites a page a remaining
+        research read), and the item takes the name and topic of a run that
+        still uses it, so a topic filter no longer finds the deleted topic.
+        """
+        result = ForgetResult()
+        stored = self.collection.get(include=["metadatas"])
+        to_delete: list[str] = []
+        relabel: dict[str, dict] = {}
+        for item_id, meta in zip(stored["ids"], stored["metadatas"]):
+            if meta.get("type") == "note":
+                key = str(meta.get("text_key", ""))
+                if key not in deleted.notes:
+                    continue                          # not the deleted run's note
+                owner = remaining.notes.get(key)
+            else:
+                urls = [str(meta.get("url", ""))] + url_list(str(meta.get("other_urls", "")))
+                if not any(url in deleted.urls for url in urls):
+                    continue                          # not a page the deleted run read
+                owner = next((remaining.urls[url] for url in urls if url in remaining.urls), None)
+            if owner is None:
+                to_delete.append(item_id)
+                if meta.get("type") == "note":
+                    result.notes += 1
+                else:
+                    result.chunks += 1
+                continue
+            result.kept += 1
+            new_meta = self._without_run(meta, run_name, owner, deleted, remaining)
+            if new_meta != meta:
+                relabel[item_id] = new_meta
+        for start in range(0, len(to_delete), UPSERT_BATCH):
+            self.collection.delete(ids=to_delete[start:start + UPSERT_BATCH])
+        if relabel:
+            self.collection.update(ids=list(relabel), metadatas=list(relabel.values()))
+        result.relabelled = len(relabel)
+        logger.info("knowledge base: run %r forgotten: %d notes and %d chunks removed, %d kept "
+                    "(used by another run), %d relabelled", run_name, result.notes, result.chunks,
+                    result.kept, result.relabelled)
+        return result
+
+    @staticmethod
+    def _without_run(meta: dict, run_name: str, owner: tuple[str, str],
+                     deleted: RunUsage, remaining: RunUsage) -> dict:
+        """A kept item's labels with the deleted run taken out (see forget_run)."""
+        meta = dict(meta)
+        urls = [str(meta.get("url", ""))] + url_list(str(meta.get("other_urls", "")))
+        kept_urls = [url for url in urls if url not in deleted.urls or url in remaining.urls]
+        if kept_urls and kept_urls != urls:
+            # Put a page a remaining research read first: it becomes the cited source.
+            kept_urls.sort(key=lambda url: url not in remaining.urls)
+            meta["url"], meta["other_urls"] = kept_urls[0], " ".join(kept_urls[1:])
+            meta["title"] = remaining.titles.get(kept_urls[0], meta.get("title", ""))
+        if meta.get("run") == run_name:
+            meta["run"], meta["topic"] = owner
+        return meta
 
     def count(self) -> int:
         """How many items (chunks + notes) are stored."""

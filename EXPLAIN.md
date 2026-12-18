@@ -2631,6 +2631,23 @@ _How it got here:_ the first version had three buttons (Light, Dark, Auto). Afte
 
 **Your choice (D-084): check the other researches at delete time.** Each saved research has its run file, which lists every page it read and every note it took. When you delete one, the agent reads the *other* run files and keeps anything they still use; the rest goes. Like clearing out a shared fridge: before throwing a jar away, you check whether anyone else's name is on the shopping list for it. The stored data doesn't change shape, and adding research works exactly as before.
 
+#### Task 9b.2: deleting in the agent (done 2026-12-18)
+
+**What a research leaves behind,** and what `delete_research()` in [delete.py](research_agent/agent/delete.py) removes:
+1. its notes and page passages in the knowledge base (this is what Ask answers from),
+2. the full text of the pages it read (`data/pages/`),
+3. its reports (`reports/`),
+4. its run file (`data/runs/`).
+
+**Keeping what others share** (your choice, D-084). Before removing anything, the agent reads every *other* saved run and lists what they use (`run_usage()` in [store.py](research_agent/knowledge/store.py)): their notes, by a fingerprint of the text, and the pages they read, by address. Then `KnowledgeBase.forget_run()` goes through the stored items:
+- a **note** is removed if its text belongs to the deleted research and to no other;
+- a **passage** is removed if its page was read by the deleted research and by no other;
+- anything else is **kept**, but loses every trace of the deleted research: it takes the name and topic of a research that still uses it, and pages only the deleted research read leave its list of sources. (A test caught that last part missing, C-029: a kept passage still cited the deleted research's page.)
+
+**Why this order:** knowledge base, pages, reports, and the run file **last**. If something fails half-way, the research is still listed, and deleting it again finishes the job: every step can safely be repeated. And if another run file can't be read, nothing is deleted at all, because the agent can't tell what that research still needs.
+
+**Tested only on made-up research** (7 tests in `tests/test_delete.py`): a research sharing nothing, a page shared either way round, a shared exact note, a redirected page saved under two addresses, an unreadable run file, and deleting the last research. Then a **read-only dry run** on your 16 real researches showed what each delete would remove: only the two DeepSeek runs share anything (one page, which would be kept). Nothing real was deleted; the command and the trash button come in the next tasks.
+
 Two facts that shape the plan:
 - **One key for everyone.** On a public site, every user's research uses Ram's single free Gemini and Tavily quota (500 Gemini calls a day, 1,000 searches a month for the whole site). Since a research run uses about 20–50 calls, the per-user daily limits will be small.
 - **Faster has a ceiling.** Gemini's free tier allows 15 requests a minute, so a run of ~50 calls needs about 3–4 minutes of Gemini time no matter how cleverly we run things in parallel. That's why 9c measures where the time goes before changing anything.
