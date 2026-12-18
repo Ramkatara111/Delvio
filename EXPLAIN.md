@@ -2768,6 +2768,32 @@ Our own code only does three small things: places the menu under its button (`me
 
 **Checked in the browser** on made-up research: pin, reload (still pinned), Unpin, two pinned at once, dark mode at phone width, and a stopped server. Your real `data/library.json` was never created.
 
+### 9c. Always show what is happening
+
+#### Task: live wait messages (done 2026-12-18)
+
+**Before:** when Gemini answered "busy" (503) or "too many requests" (429), the agent quietly waited and tried again, sometimes for 20 seconds or more. On the screen nothing moved, and it looked frozen.
+
+**Now** every wait is announced before it starts:
+```
+Gemini is busy, waiting… retrying in 20 s (try 2 of 3)
+Gemini's per-minute limit was reached, waiting… retrying in 15 s (try 2 of 3)
+All Gemini models are busy, waiting… retrying in 20 s (round 2 of 2)
+```
+- **Research tab:** an amber line under the progress bar counts down second by second, and disappears as soon as Gemini answers. The sentence also stays in the timeline, so you can see later where time was lost.
+- **Ask tab:** the same countdown replaces "Searching the saved research…" while your answer is on its way.
+- **Command line:** the sentence is printed, e.g. `... Gemini is busy, waiting… retrying in 2 s (try 2 of 3)`.
+
+**How the news travels** (decision D-086):
+1. **In the LLM client.** Every wait goes through one small method, `_wait()`, which first tells a *listener* (if anyone is listening) and then sleeps. `report_waits(listener)` sets who listens, for everything inside a `with` block. It is stored in a `ContextVar`: think of it as a sticky note per thread, so two things running at the same time don't hear each other's waits.
+2. **In research,** `show_waits(progress)` makes the listener turn each wait into a progress event of a new kind, `wait`, with the numbers for a countdown. It travels to the browser exactly like the other progress events (Server-Sent Events, D-060).
+3. **In Ask,** a question used to be one request with one answer: no way to send news in between. Now the page asks with `"stream": true`, and the server sends its reply **line by line** as things happen: one line of JSON per wait, then the answer. This format is called **NDJSON** ("newline-delimited JSON": one JSON object per line). The page reads each line as it arrives (`askQuestion()` in `api.ts`).
+4. **The countdown** is counted in the browser: each wait says *when* the next try starts (`until`), and a small clock (`useNow()`) ticks every second.
+
+**Tested with a fake busy Gemini:** a script of answers like "503, 503, OK" makes a real `LLMClient` wait twice, and the tests check every sentence, every wait length, the fallback model, the cool-down, the progress events, the command line and the streamed Ask reply. In the browser, a test server with a fake Gemini that really waits showed the countdown going 6 → 4 s, then "try 3 of 3", then research continuing; and in Ask, 15 → 12 s, then the answer. **Not seen yet:** a real busy spell from Google, which can't be caused on purpose without wasting quota.
+
+**A hiccup on the way (C-030):** your website briefly showed a blank page, because its dev server had read a new file at the moment it was still empty. Rewriting the file fixed it.
+
 Two facts that shape the plan:
 - **One key for everyone.** On a public site, every user's research uses Ram's single free Gemini and Tavily quota (500 Gemini calls a day, 1,000 searches a month for the whole site). Since a research run uses about 20–50 calls, the per-user daily limits will be small.
 - **Faster has a ceiling.** Gemini's free tier allows 15 requests a minute, so a run of ~50 calls needs about 3–4 minutes of Gemini time no matter how cleverly we run things in parallel. That's why 9c measures where the time goes before changing anything.

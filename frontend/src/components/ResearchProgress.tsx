@@ -1,5 +1,6 @@
 import type { Job, ProgressEvent } from '../api'
-import { buildTimeline, formatSeconds, STAGE_LABELS, summarize } from '../progress'
+import { buildTimeline, currentWait, formatSeconds, STAGE_LABELS, summarize } from '../progress'
+import WaitNotice from './WaitNotice'
 
 interface Props {
   job: Job
@@ -11,6 +12,7 @@ export default function ResearchProgress({ job, events }: Props) {
   const summary = summarize(events)
   const timeline = buildTimeline(events)
   const running = job.status === 'queued' || job.status === 'running'
+  const wait = running ? currentWait(events) : null // Gemini is busy right now (9c)
 
   return (
     <section className="rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-4">
@@ -26,6 +28,11 @@ export default function ResearchProgress({ job, events }: Props) {
               ? `Stage ${summary.stageNumber} of ${summary.stages}: ${summary.stageLabel}${summary.stepText ? ` · ${summary.stepText}` : ''}`
               : 'Starting…'}
           </p>
+          {wait && (
+            <div className="mt-2">
+              <WaitNotice wait={wait} />
+            </div>
+          )}
           <div className="mt-2 h-2 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
             <div className="h-full bg-blue-600 transition-all duration-500" style={{ width: `${summary?.percent ?? 2}%` }} />
           </div>

@@ -1,5 +1,5 @@
 // Turning a job's progress events into what the research page shows (pure logic, unit-tested).
-import type { ProgressEvent } from './api'
+import type { ProgressEvent, WaitInfo } from './api'
 
 /** The names the command line uses too (research_agent/progress.py STAGE_LABELS). */
 export const STAGE_LABELS: Record<string, string> = {
@@ -33,7 +33,7 @@ export interface ProgressSummary {
 export function buildTimeline(events: ProgressEvent[]): TimelineEntry[] {
   const timeline: TimelineEntry[] = []
   for (const event of events) {
-    if (event.kind === 'detail') {
+    if (event.kind === 'detail' || event.kind === 'wait') {
       const last = timeline[timeline.length - 1]
       if (last) last.details.push(event.message)
       else timeline.push({ kind: 'stage', stage: event.stage, title: event.message, details: [], elapsed: event.elapsed })
@@ -43,7 +43,7 @@ export function buildTimeline(events: ProgressEvent[]): TimelineEntry[] {
       event.kind === 'step'
         ? `${STEP_WORDS[event.stage] ?? 'Step'} ${event.step}/${event.steps}: ${event.message}`
         : event.message
-    timeline.push({ kind: event.kind, stage: event.stage, title, details: [], elapsed: event.elapsed })
+    timeline.push({ kind: event.kind === 'step' ? 'step' : 'stage', stage: event.stage, title, details: [], elapsed: event.elapsed })
   }
   return timeline
 }
@@ -82,3 +82,16 @@ export function runningJob<T extends { status: string }>(jobs: T[]): T | null {
 /** What the page says when the live stream to the server breaks off (D-071). */
 export const LOST_JOB =
   "Lost contact with this research: the agent's server was probably stopped or restarted, which ends a running research. Anything it had already saved is in the sidebar."
+
+/** The wait going on right now, if the latest event is a wait for Gemini (9c). */
+export function currentWait(events: ProgressEvent[]): WaitInfo | null {
+  const last = events[events.length - 1]
+  return last?.kind === 'wait' && last.wait ? last.wait : null
+}
+
+/** "Gemini is busy, waiting… retrying in 14 s (try 2 of 3)", counting down to `wait.until`. */
+export function waitText(wait: WaitInfo, nowSeconds: number): string {
+  const left = Math.ceil(wait.until - nowSeconds)
+  if (left > 0) return `${wait.reason}, waiting… retrying in ${left} s (${wait.attempt})`
+  return `${wait.reason}: trying again now (${wait.attempt})…`
+}

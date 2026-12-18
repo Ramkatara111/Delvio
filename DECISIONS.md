@@ -834,6 +834,16 @@ Records important choices: what was decided, what else was considered, and why. 
 - **The menu is a browser popover** (`popover="auto"` + `popoverTarget`), not a hand-made dropdown: the browser draws it above everything (the scrolling sidebar can't clip it), closes it on Escape and on a click elsewhere, and returns the focus to the "⋯" button. Our code only places it (`menuPosition()`), moves focus with the arrow keys (`nextIndex()`) and closes it if the page scrolls. "Hidden until hover" uses `@media (hover: hover)`, so it depends on the device having a mouse, not on the screen width: a touch laptop or tablet shows the "⋯" all the time.
 - **Rules:** the run name stays the key everywhere (files, reports, knowledge base); a missing entry means "original title, not pinned"; deleting a research removes its entry; titles are trimmed, may not be empty, and have a length limit.
 
+## D-086: Live wait messages travel through a "wait listener", and Ask streams lines of JSON
+- **Date:** 2026-12-18 (task 9c.1)
+- **Context:** when Gemini is busy or rate-limited, `LLMClient` waits (2–20 s, sometimes more) and tries again. Until now that wait was invisible: the research progress and the Ask tab just stood still. The user asked for a live message instead (D-080).
+- **How a wait reaches the screen:**
+  - `LLMClient` creates many times over (planner, note-taker, report writer, Q&A), so passing a "tell someone" function into every one of them would touch half the project. Instead `llm.py` has `report_waits(listener)`: inside that `with` block, every `LLMClient` wait calls the listener first with an `LLMWait` (reason, seconds, which try, when it ends). It is a `ContextVar`, a variable with its own value in each thread, so two jobs running at once each hear only their own waits.
+  - Research: `research_topic` and `research_and_report` wrap their work in `show_waits(progress)`; a `ProgressTracker` turns each wait into a progress event of a new kind, `wait`, carrying the numbers for a countdown. The command line prints the same sentence.
+  - Ask: one question is one request, so there was no channel for live news. Options: (A) **stream the answer**: with `"stream": true`, `/api/ask` sends one line of JSON per wait and then the reply ("NDJSON", one JSON object per line); (B) the page asks a second endpoint every second "any waits for my question?", which needs question ids and a store of waits; (C) Server-Sent Events like research, which in browsers only work for GET requests, while a question is a POST. **Chosen: A**, the smallest change: one request as before, read line by line. Without `"stream"` the endpoint answers exactly as before, so the command line and older pages are unaffected; the website also copes with a server from before this change.
+- **The countdown** is counted in the browser from `until` (the time the next try starts), so it keeps ticking between messages and works after a reload.
+- **Not chosen:** catching listener errors inside the LLM client (a broken listener is a bug and should show).
+
 ## Open questions (need the user's approval — NOT decided)
 
 Phase 9 (D-080), each asked with options and pros/cons when its task starts:

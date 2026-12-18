@@ -24,14 +24,21 @@ export async function request<T>(path: string, body?: unknown, method?: 'DELETE'
       body: body === undefined ? undefined : JSON.stringify(body),
     })
   } catch {
-    // The browser gives no details here: the server is off, or it refused this page (CORS).
-    throw new ApiError(`Can't reach the agent's server at ${API_URL}. Is it running? Start it with .\\agent serve`, 0)
+    throw cantReachServer()
   }
-  if (!response.ok) {
-    const data = await response.json().catch(() => ({}))
-    throw new ApiError(errorMessage(response.status, data), response.status)
-  }
+  if (!response.ok) throw await failure(response)
   return (await response.json()) as T
+}
+
+/** The browser gives no details when fetch fails: the server is off, or it refused this page (CORS). */
+function cantReachServer(): ApiError {
+  return new ApiError(`Can't reach the agent's server at ${API_URL}. Is it running? Start it with .\\agent serve`, 0)
+}
+
+/** An error answer from the server, in plain words. */
+async function failure(response: Response): Promise<ApiError> {
+  const data = await response.json().catch(() => ({}))
+  return new ApiError(errorMessage(response.status, data), response.status)
 }
 
 /** A server error as a sentence for people, not "409: ..." (the status stays in ApiError.status). */
@@ -83,8 +90,17 @@ export const getTopics = async () => (await request<TopicSummary[]>('/api/topics
 // --- Research jobs (POST /api/research, D-059) and their live progress (D-060) -------------
 
 /** One progress update (research_agent/progress.py ProgressEvent). */
+/** A wait for a busy or rate-limited Gemini (research_agent/llm.py LLMWait.to_dict; 9c). */
+export interface WaitInfo {
+  reason: string // "Gemini is busy"
+  seconds: number // how long the agent waits
+  attempt: string // "try 2 of 3"
+  until: number // when it tries again, in seconds since 1970 (like Date.now() / 1000)
+  message: string // the whole sentence, as the command line prints it
+}
+
 export interface ProgressEvent {
-  kind: 'stage' | 'step' | 'detail'
+  kind: 'stage' | 'step' | 'detail' | 'wait'
   stage: string // "plan", "research", "store", "report"
   stage_number: number
   stages: number
@@ -92,6 +108,7 @@ export interface ProgressEvent {
   step: number
   steps: number
   elapsed: number // seconds since the job started
+  wait?: WaitInfo | null // only for kind "wait"
 }
 
 /** What a finished job gives back (api/app.py make_research_runner). */
@@ -199,9 +216,63 @@ export interface AskReply {
   offer: ResearchOffer | null
 }
 
-/** Ask a question; pass the conversation_id of the last reply for follow-ups. */
-export const askQuestion = (question: string, conversationId?: string) =>
-  request<AskReply>('/api/ask', { question, conversation_id: conversationId ?? null })
+/**
+ * Ask a question; pass the conversation_id of the last reply for follow-ups.
+ * `onWait` hears about every wait for a busy Gemini while the answer is on its way (9c):
+ * the server sends one line of JSON per wait, then the reply (api/chat.py stream_answer).
+ */
+export async function askQuestion(
+  question: string,
+  conversationId?: string,
+  onWait?: (wait: WaitInfo) => void,
+): Promise<AskReply> {
+  let response: Response
+  try {
+    response = await fetch(`${API_URL}/api/ask`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ question, conversation_id: conversationId ?? null, stream: true }),
+    })
+  } catch {
+    throw cantReachServer()
+  }
+  if (!response.ok) throw await failure(response)
+  // A server from before 9c ignores "stream" and sends the reply as plain JSON.
+  if (!response.headers.get('Content-Type')?.includes('ndjson')) return (await response.json()) as AskReply
+  for await (const line of jsonLines(response)) {
+    if (line.type === 'wait') onWait?.(line as WaitInfo)
+    else if (line.type === 'reply') return line.reply as AskReply
+    else if (line.type === 'error') throw new ApiError(errorMessage(line.status, { detail: line.detail }), line.status)
+  }
+  throw new ApiError('The server stopped before answering. Try again.', 0)
+}
+
+/** Split the text received so far into whole lines, and the unfinished rest (it may still grow). */
+export function splitLines(text: string): { lines: string[]; rest: string } {
+  const parts = text.split('\n')
+  const rest = parts.pop() ?? ''
+  return { lines: parts.filter((line) => line.trim() !== ''), rest }
+}
+
+/** Read a streamed reply line by line as it arrives, each line one JSON object ("NDJSON"). */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+async function* jsonLines(response: Response): AsyncGenerator<any> {
+  if (!response.body) {
+    for (const line of splitLines(await response.text() + '\n').lines) yield JSON.parse(line)
+    return
+  }
+  const reader = response.body.getReader()
+  const decoder = new TextDecoder()
+  let buffer = ''
+  for (;;) {
+    const { done, value } = await reader.read()
+    buffer += decoder.decode(value, { stream: !done })
+    const { lines, rest } = splitLines(done ? buffer + '\n' : buffer)
+    buffer = rest
+    for (const line of lines) yield JSON.parse(line)
+    if (done) return
+  }
+}
 
 // --- One saved research in detail (GET /api/topics/{name}, D-062) ----------------------------
 

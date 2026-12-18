@@ -329,3 +329,53 @@ def test_allowed_origins_can_be_changed() -> None:
     assert client.get("/api/health", headers={"Origin": "http://localhost:3000"}).headers[
         "access-control-allow-origin"] == "http://localhost:3000"
     assert "access-control-allow-origin" not in client.get("/api/health", headers={"Origin": REACT}).headers
+
+
+# --- Live waits while answering (9c) -----------------------------------------------------------------
+
+import json  # noqa: E402
+
+
+class BusyOnceLLM(FakeLLM):
+    """A fake Gemini that is busy once (a real LLMClient wait) before each answer."""
+
+    def generate(self, *args, **kwargs):
+        from tests.test_llm import api_error, ok
+        from tests.test_waits import busy_client
+
+        client, _ = busy_client([api_error(503, "UNAVAILABLE"), ok()])
+        client.generate("first try")
+        return super().generate(*args, **kwargs)
+
+
+def stream_lines(client, **body) -> list[dict]:
+    response = client.post("/api/ask", json={**body, "stream": True})
+    assert response.status_code == 200 and response.headers["content-type"].startswith("application/x-ndjson")
+    return [json.loads(line) for line in response.text.splitlines()]
+
+
+def test_a_streamed_answer_sends_each_wait_then_the_reply() -> None:
+    chats = ChatStore(lambda: FakeKB(HITS), llm=BusyOnceLLM(reply(("DeepSeek was founded in 2023.", [1]))))
+    client = TestClient(create_app(JobManager(fake_runner, run_in_thread=False), chats=chats))
+    lines = stream_lines(client, question="Who founded DeepSeek?")
+    assert [line["type"] for line in lines] == ["wait", "reply"]
+    assert lines[0]["message"] == "Gemini is busy, waiting… retrying in 2 s (try 2 of 3)"
+    assert lines[0]["seconds"] == 2.0 and lines[0]["attempt"] == "try 2 of 3"
+    assert lines[1]["reply"]["sentences"][0]["text"] == "DeepSeek was founded in 2023."
+    assert lines[1]["reply"]["conversation_id"]
+
+
+def test_without_stream_the_reply_is_plain_json_as_before() -> None:
+    chats = ChatStore(lambda: FakeKB(HITS), llm=BusyOnceLLM(reply(("DeepSeek was founded in 2023.", [1]))))
+    client = TestClient(create_app(JobManager(fake_runner, run_in_thread=False), chats=chats))
+    answer = client.post("/api/ask", json={"question": "Who founded DeepSeek?"}).json()
+    assert answer["answered"] and answer["sentences"][0]["source_ids"] == [1]
+
+
+def test_a_streamed_setup_problem_ends_with_an_error_line() -> None:
+    def broken_kb():
+        raise config.MissingAPIKeyError("GEMINI_API_KEY is not set.")
+
+    client = TestClient(create_app(JobManager(fake_runner, run_in_thread=False), chats=ChatStore(broken_kb, llm=FakeLLM())))
+    lines = stream_lines(client, question="Who founded DeepSeek?")
+    assert lines == [{"type": "error", "status": 503, "detail": "GEMINI_API_KEY is not set."}]

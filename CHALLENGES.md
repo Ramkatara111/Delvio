@@ -311,3 +311,11 @@ Copy this template, give it the next number, and fill it in:
 - **Solution:** a kept item drops every page only the deleted research read from its URL list, puts a page a remaining research read first (that becomes the cited source) and takes that page's title (`_without_run` in `store.py`).
 - **Verified:** tests for a shared exact note and for shared pages check the kept item's URL, title, run and topic.
 - **Status:** Fixed. (The test data had hidden it at first: the test helper gave every page identical text, so everything was "shared". The delete tests now give each page its own text.)
+
+## C-030: The website's dev server kept an empty copy of a new file
+- **Date:** 2026-12-18 (task 9c.1)
+- **Symptom:** after the countdown was added, your website on port 5173 showed a blank page; the browser console said the module `useNow.ts` "does not provide an export named 'useNow'", although the file on disk was correct and `npm run build` worked.
+- **Cause:** the file had been rewritten with a shell command that first empties the file and then writes it. Vite's file watcher noticed the change while the file was still empty, served that empty version, and on Windows missed the second write.
+- **Solution:** rewrite the file once more (copy and move it back), so the watcher sees a complete file; then reload the page.
+- **Verified:** Vite then served the real code and the page showed all 15 researches again; the leftover console errors were from the earlier page load.
+- **Status:** Fixed. If your website ever shows a blank page after files change, reload it; if that doesn't help, restart `npm run dev`.

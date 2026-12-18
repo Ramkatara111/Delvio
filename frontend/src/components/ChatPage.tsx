@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react'
-import { askQuestion, type AskReply, type ResearchOffer } from '../api'
+import { askQuestion, type AskReply, type ResearchOffer, type WaitInfo } from '../api'
 import ChatReply from './ChatReply'
+import WaitNotice from './WaitNotice'
 
 /** One question and, once it arrives, its reply (or the error asking it). */
 interface Message {
@@ -8,6 +9,7 @@ interface Message {
   question: string
   reply?: AskReply
   error?: string
+  wait?: WaitInfo // Gemini is busy: the agent waits before trying again (9c)
 }
 
 /** Ask questions about the saved research; follow-ups stay in one conversation (D-054, D-061). */
@@ -30,7 +32,9 @@ export default function ChatPage({ onResearch, hasResearch = true }: Props) {
     setMessages((previous) => [...previous, { id, question: text }])
     setQuestion('')
     try {
-      const reply = await askQuestion(text, conversationId)
+      const reply = await askQuestion(text, conversationId, (wait) =>
+        setMessages((previous) => previous.map((m) => (m.id === id ? { ...m, wait } : m))),
+      )
       setConversationId(reply.conversation_id) // the server's ticket for follow-ups
       setMessages((previous) => previous.map((m) => (m.id === id ? { ...m, reply } : m)))
     } catch (problem) {
@@ -66,7 +70,8 @@ export default function ChatPage({ onResearch, hasResearch = true }: Props) {
           {message.error && (
             <p className="rounded-md border border-red-200 dark:border-red-900 bg-red-50 dark:bg-red-950/40 px-3 py-2 text-sm text-red-800 dark:text-red-300">{message.error}</p>
           )}
-          {!message.reply && !message.error && (
+          {!message.reply && !message.error && message.wait && <WaitNotice wait={message.wait} />}
+          {!message.reply && !message.error && !message.wait && (
             <p className="text-sm text-slate-500 dark:text-slate-400">
               Searching the saved research and answering… (the first question after starting the server can take up to a minute while the search model loads)
             </p>

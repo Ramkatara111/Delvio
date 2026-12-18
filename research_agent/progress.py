@@ -16,7 +16,8 @@ from __future__ import annotations
 
 import re
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from dataclasses import asdict, dataclass
 
 STAGE_LABELS = {
@@ -27,7 +28,7 @@ STAGE_LABELS = {
 }
 STEP_WORDS = {"research": "Question", "report": "Section"}   # what one step of a stage is called
 
-STAGE, STEP, DETAIL = "stage", "step", "detail"
+STAGE, STEP, DETAIL, WAIT = "stage", "step", "detail", "wait"   # WAIT: waiting for Gemini (9c)
 _STEP = re.compile(r"^\[(\d+)/(\d+)\]\s*(.*)$")
 
 
@@ -35,7 +36,7 @@ _STEP = re.compile(r"^\[(\d+)/(\d+)\]\s*(.*)$")
 class ProgressEvent:
     """One progress update."""
 
-    kind: str               # STAGE (a new stage started), STEP (next question/section), DETAIL
+    kind: str               # STAGE (a new stage started), STEP (next question/section), DETAIL, WAIT
     stage: str              # "plan", "research", "store", "report" (or "" before any stage)
     stage_number: int       # 1-based position of the stage in this run
     stages: int             # how many stages this run has
@@ -43,6 +44,7 @@ class ProgressEvent:
     step: int = 0           # e.g. question 2 ...
     steps: int = 0          # ... of 5
     elapsed: float = 0.0    # seconds since the run started
+    wait: dict | None = None  # WAIT only: LLMWait.to_dict() (reason, seconds, attempt, until), for a countdown
 
     def __str__(self) -> str:
         return self.message
@@ -85,11 +87,15 @@ class ProgressTracker:
         else:
             self._emit(DETAIL, text)
 
-    def _emit(self, kind: str, message: str) -> None:
+    def wait(self, info) -> None:
+        """Gemini is busy or rate-limited and the agent waits (an llm.LLMWait; 9c)."""
+        self._emit(WAIT, info.message, wait=info.to_dict())
+
+    def _emit(self, kind: str, message: str, wait: dict | None = None) -> None:
         number = self.stages.index(self.stage) + 1 if self.stage in self.stages else 0
         self.listener(ProgressEvent(
             kind=kind, stage=self.stage, stage_number=number, stages=len(self.stages), message=message,
-            step=self.step, steps=self.steps, elapsed=round(self.clock() - self.started, 1),
+            step=self.step, steps=self.steps, elapsed=round(self.clock() - self.started, 1), wait=wait,
         ))
 
 
@@ -99,3 +105,21 @@ def start_stage(progress: Callable[[str], None], stage: str, steps: int = 0, mes
         progress.start(stage, steps, message)
     elif message:
         progress(message)
+
+
+def announce_wait(progress: Callable[[str], None], info) -> None:
+    """Tell `progress` about a wait for Gemini: to a ProgressTracker as a WAIT event
+    (with the numbers for a countdown), to a plain function as text."""
+    if isinstance(progress, ProgressTracker):
+        progress.wait(info)
+    else:
+        progress(info.message)
+
+
+@contextmanager
+def show_waits(progress: Callable[[str], None]) -> Iterator[None]:
+    """Inside this block, every wait for Gemini (busy, rate limit) is shown through `progress` (9c)."""
+    from research_agent.llm import report_waits   # here, so importing progress stays light
+
+    with report_waits(lambda info: announce_wait(progress, info)):
+        yield

@@ -346,7 +346,7 @@ class ProgressPrinter:
         self.say = say
 
     def __call__(self, event) -> None:
-        from research_agent.progress import DETAIL, STAGE, STEP, STAGE_LABELS, STEP_WORDS
+        from research_agent.progress import DETAIL, STAGE, STEP, STAGE_LABELS, STEP_WORDS, WAIT
 
         where = f"[{event.stage_number}/{event.stages} {STAGE_LABELS.get(event.stage, event.stage)}]"
         if event.kind == STAGE:
@@ -356,6 +356,8 @@ class ProgressPrinter:
             self.say(f"{where} {word} {event.step}/{event.steps}: {event.message}   {event.elapsed:.0f}s")
         elif event.kind == DETAIL:
             self.say(f"      {event.message}")
+        elif event.kind == WAIT:
+            self.say(f"      ... {event.message}")
 
 
 # --- ask ------------------------------------------------------------------------------
@@ -417,8 +419,11 @@ class Asker:
                                         self.chat.kb, self.say)
             self.say("Answering from the saved research instead.\n")
 
+        from research_agent.llm import report_waits
+
         start = time.time()
-        answer = self.chat.ask(text, rewrite=not route.bare_topic)
+        with report_waits(lambda info: self.say(f"... {info.message}")):   # a busy Gemini: say so (9c)
+            answer = self.chat.ask(text, rewrite=not route.bare_topic)
         self.say(format_answer(answer))
         if not answer.passages:
             gemini = "no Gemini call"

@@ -45,7 +45,8 @@ def test_events_can_be_sent_as_json() -> None:
     events = []
     tracker_with(events)("before any stage")
     assert events[0].to_dict() == {"kind": DETAIL, "stage": "", "stage_number": 0, "stages": 4,
-                                   "message": "before any stage", "step": 0, "steps": 0, "elapsed": 0.0}
+                                   "message": "before any stage", "step": 0, "steps": 0, "elapsed": 0.0,
+                                   "wait": None}
 
 
 def test_start_stage_with_a_plain_function_just_prints_the_message() -> None:

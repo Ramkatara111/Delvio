@@ -13,11 +13,19 @@ gives us one place to handle the messy parts of using a free cloud API:
                                  (retrying would never fix these).
 * Call hangs                  -> timeout, then treat it like "busy".
 
+Every wait is announced to whoever is listening (9c): wrap work in
+`with report_waits(listener):` and the listener gets an LLMWait, e.g.
+"Gemini is busy, waiting… retrying in 20 s (try 2 of 3)", before the wait.
+
 See CHALLENGES.md C-004, C-005 and C-013 for why this is needed.
 """
 import logging
+import math
 import re
 import time
+from collections.abc import Iterator
+from contextlib import contextmanager
+from contextvars import ContextVar
 from dataclasses import dataclass
 from typing import Any, Callable
 
@@ -46,6 +54,58 @@ SKIP_MODEL_STATUS_CODES = {404}
 
 # Tries that can't even connect before we decide there is no internet.
 CONNECT_TRIES = 2
+
+# Why we wait before trying again, in the words the user sees (9c).
+BUSY = "Gemini is busy"
+RATE_LIMITED = "Gemini's per-minute limit was reached"
+SERVER_PROBLEM = "Gemini had a problem"
+NO_ANSWER = "No answer from Gemini"
+ALL_BUSY = "All Gemini models are busy"
+
+
+@dataclass
+class LLMWait:
+    """One wait before Gemini is tried again: shown live, so the screen never looks frozen (9c)."""
+
+    reason: str      # e.g. BUSY
+    seconds: float   # how long we wait
+    attempt: str     # which try comes next, e.g. "try 2 of 3"
+    until: float     # when the next try starts (seconds since 1970, like time.time())
+
+    @property
+    def message(self) -> str:
+        return f"{self.reason}, waiting… retrying in {math.ceil(self.seconds)} s ({self.attempt})"
+
+    def to_dict(self) -> dict:
+        return {"reason": self.reason, "seconds": self.seconds, "attempt": self.attempt,
+                "until": self.until, "message": self.message}
+
+
+# Who is told about waits right now. A ContextVar is a variable with its own value in each
+# thread, so two research jobs or questions running at once each tell their own listener.
+_wait_listener: ContextVar[Callable[[LLMWait], None] | None] = ContextVar("llm_wait_listener", default=None)
+
+
+@contextmanager
+def report_waits(listener: Callable[[LLMWait], None]) -> Iterator[None]:
+    """While inside this `with` block, every LLMClient wait (busy, rate limit, cool-down)
+    is passed to `listener` first. Used by research progress, the CLI and the Ask tab."""
+    token = _wait_listener.set(listener)
+    try:
+        yield
+    finally:
+        _wait_listener.reset(token)
+
+
+def _reason_for(code: int | None) -> str:
+    """The words for a failed try: an HTTP status from Gemini, or None for a network problem."""
+    if code is None:
+        return NO_ANSWER
+    if code == 429:
+        return RATE_LIMITED
+    if code == 503:
+        return BUSY
+    return SERVER_PROBLEM
 
 
 def refusal_message(error: errors.APIError) -> str:
@@ -189,11 +249,17 @@ class LLMClient:
                     "LLM call (%s): all models busy, waiting %.0fs before pass %d",
                     purpose, self.cooldown_seconds, pass_number,
                 )
-                self._sleep(self.cooldown_seconds)
+                self._wait(self.cooldown_seconds, ALL_BUSY, f"round {pass_number} of {self.passes}")
 
             for model in models:
+                # Which try comes next, in words: "try 2 of 3" (", fallback model" after switching).
+                def next_try(attempt: int, model: str = model) -> str:
+                    fallback = ", fallback model" if model != self.models[0] else ""
+                    return f"try {attempt + 1} of {self.attempts_per_model}{fallback}"
+
                 for attempt in range(1, self.attempts_per_model + 1):
                     attempts += 1
+                    reason = BUSY
                     try:
                         response = self._client.models.generate_content(
                             model=model, contents=prompt, config=generation_config
@@ -205,6 +271,7 @@ class LLMClient:
                             break  # this model is unavailable: go to the next model
                         if error.code not in RETRYABLE_STATUS_CODES:
                             raise LLMError(refusal_message(error)) from error
+                        reason = _reason_for(error.code)
                         if error.code == 429:
                             wait = retry_delay_seconds(error)
                             # Which limit was hit (per day? per minute? tokens?) - C-016.
@@ -220,12 +287,13 @@ class LLMClient:
                                 break
                             if wait is not None and attempt < self.attempts_per_model:
                                 # A short limit (per minute): wait as told, then retry.
-                                self._sleep(wait)
+                                self._wait(wait, RATE_LIMITED, next_try(attempt))
                                 continue
                     except httpx2.TransportError as error:
                         # Network problems, including our timeout. Usually temporary.
                         failures.append(f"{model} try {attempt}: network {type(error).__name__}")
                         logger.warning("LLM %s try %d failed: network %s", model, attempt, type(error).__name__)
+                        reason = _reason_for(None)
                         if isinstance(error, httpx2.ConnectError):
                             # Not even a connection. Every model lives on the same
                             # servers, so after a second try stop, instead of
@@ -251,7 +319,7 @@ class LLMClient:
                     # Wait before retrying the same model, longer each time
                     # ("exponential backoff"): 2 s, 4 s, 8 s ...
                     if attempt < self.attempts_per_model:
-                        self._sleep(self.retry_base_delay * 2 ** (attempt - 1))
+                        self._wait(self.retry_base_delay * 2 ** (attempt - 1), reason, next_try(attempt))
 
         if not self._available_models():
             raise self._quota_error(purpose)
@@ -260,6 +328,13 @@ class LLMClient:
             "All models failed. Attempts: " + "; ".join(failures)
             + ". The free tier may be busy or rate-limited; try again in a minute."
         )
+
+    def _wait(self, seconds: float, reason: str, attempt: str) -> None:
+        """Wait before trying again, after telling the listener (if any) why and for how long."""
+        listener = _wait_listener.get()
+        if listener is not None:
+            listener(LLMWait(reason, seconds, attempt, until=self._clock() + seconds))
+        self._sleep(seconds)
 
     # --- Quota bookkeeping ---------------------------------------------------------
 

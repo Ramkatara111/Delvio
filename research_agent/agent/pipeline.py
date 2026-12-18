@@ -22,7 +22,7 @@ from research_agent.agent.page_store import save_pages
 from research_agent.agent.planner import make_plan
 from research_agent.agent.researcher import Researcher, ResearchResult
 from research_agent.agent.run_store import save_run
-from research_agent.progress import start_stage
+from research_agent.progress import show_waits, start_stage
 from research_agent.usage import UsageLedger, check_quota, now_utc
 
 logger = logging.getLogger(__name__)
@@ -65,22 +65,23 @@ def research_topic(
     if usage is not None or plan_maker is make_plan:
         check_quota(questions, pages, usage)
     # Stages are announced for live progress (D-057); a ProgressTracker turns them into events.
-    start_stage(progress, "plan", message=f"Planning: {topic}")
-    plan = plan_maker(topic, max_questions=questions)
-    start_stage(progress, "research", steps=len(plan.sub_questions),
-                message=f"Researching {len(plan.sub_questions)} sub-questions")
-    researcher = researcher or Researcher(pages_per_question=pages, progress=progress)
-    result = researcher.research(plan)
-    start_stage(progress, "store", message="Saving the run and its pages")
-    run_file = save_run(result, runs_dir)
-    pages_saved = save_pages(researcher.pages_used(result), pages_dir)
-    logger.info("research on %r saved to %s with %d page text(s)", topic, run_file, pages_saved)
-    outcome = ResearchOutcome(result=result, run_file=run_file, pages_saved=pages_saved, started=started)
-    if store_in_kb and result.sources:
-        if kb is None:
-            from research_agent.knowledge.store import KnowledgeBase   # loads ChromaDB (slow)
-            kb = KnowledgeBase()
-        progress("Adding it to the knowledge base...")
-        outcome.added = kb.add_run(result, run_name=run_file.stem)
-        logger.info("added to the knowledge base: %s", outcome.added)
-    return outcome
+    with show_waits(progress):   # a busy Gemini shows as a live wait message (9c)
+        start_stage(progress, "plan", message=f"Planning: {topic}")
+        plan = plan_maker(topic, max_questions=questions)
+        start_stage(progress, "research", steps=len(plan.sub_questions),
+                    message=f"Researching {len(plan.sub_questions)} sub-questions")
+        researcher = researcher or Researcher(pages_per_question=pages, progress=progress)
+        result = researcher.research(plan)
+        start_stage(progress, "store", message="Saving the run and its pages")
+        run_file = save_run(result, runs_dir)
+        pages_saved = save_pages(researcher.pages_used(result), pages_dir)
+        logger.info("research on %r saved to %s with %d page text(s)", topic, run_file, pages_saved)
+        outcome = ResearchOutcome(result=result, run_file=run_file, pages_saved=pages_saved, started=started)
+        if store_in_kb and result.sources:
+            if kb is None:
+                from research_agent.knowledge.store import KnowledgeBase   # loads ChromaDB (slow)
+                kb = KnowledgeBase()
+            progress("Adding it to the knowledge base...")
+            outcome.added = kb.add_run(result, run_name=run_file.stem)
+            logger.info("added to the knowledge base: %s", outcome.added)
+        return outcome

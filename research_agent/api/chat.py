@@ -12,12 +12,21 @@ the saved research can't answer (D-053).
 """
 from __future__ import annotations
 
+import json
+import logging
+import queue
 import threading
 import uuid
 from collections import OrderedDict
+from collections.abc import Callable, Iterator
 from dataclasses import asdict
 
+from fastapi.encoders import jsonable_encoder
+
 from research_agent import config
+from research_agent.llm import report_waits
+
+logger = logging.getLogger(__name__)
 
 MAX_CONVERSATIONS = 50       # the oldest are forgotten after this (they only live in memory)
 
@@ -84,3 +93,35 @@ class ChatStore:
             offer=research_offer(route, answer),
         )
         return reply
+
+
+def stream_answer(answer: Callable[[], dict]) -> Iterator[str]:
+    """Answer while telling the browser about every wait for Gemini (9c).
+
+    `answer()` runs in its own thread; this yields lines of JSON ("NDJSON", one
+    object per line), so the browser can show each line as it arrives:
+
+        {"type": "wait", "reason": "Gemini is busy", "seconds": 2, "until": ..., ...}
+        {"type": "reply", "reply": {...the usual answer...}}
+
+    The last line is the reply, or {"type": "error", "status": 503/500, "detail": "..."}.
+    """
+    lines: queue.Queue[dict] = queue.Queue()
+
+    def work() -> None:
+        try:
+            with report_waits(lambda info: lines.put({"type": "wait", **info.to_dict()})):
+                reply = answer()
+            lines.put({"type": "reply", "reply": jsonable_encoder(reply)})
+        except config.SetupError as error:          # something only the user can fix (D-077)
+            lines.put({"type": "error", "status": 503, "detail": str(error)})
+        except Exception as error:                  # a bug: keep its traceback in the log
+            logger.exception("answering a question failed")
+            lines.put({"type": "error", "status": 500, "detail": f"Could not answer: {type(error).__name__}: {error}"})
+
+    threading.Thread(target=work, daemon=True).start()
+    while True:
+        line = lines.get()                          # waits until the next line is ready
+        yield json.dumps(line) + "\n"
+        if line["type"] != "wait":
+            return

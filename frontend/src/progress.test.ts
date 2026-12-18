@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import type { ProgressEvent } from './api'
-import { buildTimeline, formatSeconds, summarize } from './progress'
+import { splitLines, type ProgressEvent, type WaitInfo } from './api'
+import { buildTimeline, currentWait, formatSeconds, summarize, waitText } from './progress'
 
 function event(kind: ProgressEvent['kind'], stage: string, message: string, extra: Partial<ProgressEvent> = {}): ProgressEvent {
   const number = { plan: 1, research: 2, store: 3, report: 4 }[stage] ?? 0
@@ -59,5 +59,43 @@ describe('formatSeconds', () => {
   it('shows seconds, then minutes', () => {
     expect(formatSeconds(4.4)).toBe('4 s')
     expect(formatSeconds(185)).toBe('3 min 05 s')
+  })
+})
+
+// --- Waiting for a busy Gemini (9c) ---
+
+const WAIT: WaitInfo = {
+  reason: 'Gemini is busy',
+  seconds: 20,
+  attempt: 'try 2 of 3',
+  until: 1000,
+  message: 'Gemini is busy, waiting… retrying in 20 s (try 2 of 3)',
+}
+
+describe('waiting for Gemini', () => {
+  it('counts down to the next try, then says it is trying again', () => {
+    expect(waitText(WAIT, 980)).toBe('Gemini is busy, waiting… retrying in 20 s (try 2 of 3)')
+    expect(waitText(WAIT, 993.4)).toBe('Gemini is busy, waiting… retrying in 7 s (try 2 of 3)')
+    expect(waitText(WAIT, 1000)).toBe('Gemini is busy: trying again now (try 2 of 3)…')
+  })
+  it('is shown only while the latest event is a wait', () => {
+    const waiting = [...EVENTS, event('wait', 'research', WAIT.message, { step: 2, steps: 2, wait: WAIT })]
+    expect(currentWait(waiting)).toEqual(WAIT)
+    expect(currentWait([...waiting, event('detail', 'research', 'took 5 notes')])).toBeNull()
+    expect(currentWait(EVENTS)).toBeNull()
+  })
+  it('keeps waits in the timeline as details of their step, and the stage summary unchanged', () => {
+    const waiting = [...EVENTS, event('wait', 'research', WAIT.message, { step: 2, steps: 2, elapsed: 40, wait: WAIT })]
+    const timeline = buildTimeline(waiting)
+    expect(timeline[timeline.length - 1].details).toEqual([WAIT.message])
+    expect(summarize(waiting)?.stepText).toBe('Question 2 of 2')
+  })
+})
+
+describe('streamed replies', () => {
+  it('are split into whole lines, keeping an unfinished line for later', () => {
+    expect(splitLines('{"a":1}\n{"b":2}\n{"c"')).toEqual({ lines: ['{"a":1}', '{"b":2}'], rest: '{"c"' })
+    expect(splitLines('{"a":1}\n')).toEqual({ lines: ['{"a":1}'], rest: '' })
+    expect(splitLines('')).toEqual({ lines: [], rest: '' })
   })
 })

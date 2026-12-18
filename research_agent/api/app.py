@@ -27,7 +27,7 @@ from fastapi.responses import JSONResponse, StreamingResponse
 from pydantic import BaseModel, Field
 
 from research_agent import config
-from research_agent.api.chat import ChatStore
+from research_agent.api.chat import ChatStore, stream_answer
 from research_agent.api.jobs import JobBusyError, JobManager
 from research_agent.agent.delete import DeleteError
 from research_agent.agent.labels import LabelError, LabelFileError, LabelStore
@@ -50,6 +50,7 @@ class AskRequest(BaseModel):
     question: str = Field(min_length=2, max_length=500)
     conversation_id: str | None = Field(default=None, description="from an earlier reply, for follow-ups")
     topic: str | None = Field(default=None, description="only use research on this exact topic")
+    stream: bool = Field(default=False, description="send live waits for Gemini first, as lines of JSON (9c)")
 
 
 
@@ -173,14 +174,21 @@ def create_app(jobs: JobManager | None = None, poll_seconds: float = 0.5,
             headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
         )
 
-    @app.post("/api/ask")
-    def ask(request: AskRequest) -> dict:
+    @app.post("/api/ask", response_model=None)
+    def ask(request: AskRequest) -> dict | StreamingResponse:
         """Answer from the saved research (1 Gemini call, +1 to rewrite a follow-up).
 
         Send the reply's conversation_id with the next question for follow-ups.
         `offer` says which research the browser may suggest; nothing is researched here.
+        With `"stream": true` the reply comes as lines of JSON: first a line for every
+        wait for a busy Gemini, then the answer (api/chat.py stream_answer; 9c).
         """
-        return chats.ask(" ".join(request.question.split()), request.conversation_id, request.topic)
+        question = " ".join(request.question.split())
+        if request.stream:
+            return StreamingResponse(
+                stream_answer(lambda: chats.ask(question, request.conversation_id, request.topic)),
+                media_type="application/x-ndjson")
+        return chats.ask(question, request.conversation_id, request.topic)
 
     @app.get("/api/topics")
     def topics() -> list[dict]:
