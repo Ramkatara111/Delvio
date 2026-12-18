@@ -92,6 +92,11 @@ class JobManager:
             self._run(job)
         return job
 
+    def busy(self) -> Job | None:
+        """The job still queued or running, if any."""
+        with self._lock:
+            return next((j for j in self.jobs.values() if j.status in (QUEUED, RUNNING)), None)
+
     def get(self, job_id: str) -> Job | None:
         return self.jobs.get(job_id)
 

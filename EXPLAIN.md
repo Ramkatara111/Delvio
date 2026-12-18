@@ -2648,6 +2648,24 @@ _How it got here:_ the first version had three buttons (Light, Dark, Auto). Afte
 
 **Tested only on made-up research** (7 tests in `tests/test_delete.py`): a research sharing nothing, a page shared either way round, a shared exact note, a redirected page saved under two addresses, an unreadable run file, and deleting the last research. Then a **read-only dry run** on your 16 real researches showed what each delete would remove: only the two DeepSeek runs share anything (one page, which would be kept). Nothing real was deleted; the command and the trash button come in the next tasks.
 
+#### Task 9b.3: the delete command and endpoint (done 2026-12-18)
+
+**From the command line:**
+```
+.\agent delete 3              # by its number in .\agent list
+.\agent delete "heat pumps"   # or by words from its topic
+```
+It shows what will be deleted (topic, date, sources, reports), then asks *"Are you sure? This cannot be undone. [y/N]"*. Only `y` or `yes` deletes; anything else, including just pressing Enter, deletes nothing. `--yes` skips the question.
+
+**Why it refuses while the web server runs.** ChromaDB keeps a fast search index *in the memory* of each program that opens it. If the command line deleted passages while the server was running, the server's in-memory index wouldn't know, and Ask could still find them. So with the server running, the command says to use the website's delete (next task) instead, or to stop the server first.
+
+**From the website:** `DELETE /api/topics/{name}`. *DELETE* is the HTTP word for "remove this", next to GET (read) and POST (create). Three guards:
+- the name goes through `safe_file()` first, so a request like `../.env` can never reach a file outside the runs folder (path traversal, Phase 6b);
+- while a research is running, the answer is *409 Conflict* ("delete when it has finished"), because that research may be saving one of the pages a delete would remove;
+- the browser permission (CORS) now allows DELETE, but still only for the React app's own address: another website can never delete your research.
+
+**Tested only on made-up research:** 17 new tests (yes, no and empty answers, `--yes`, the server running, unsafe names, a research in progress, an unreadable run file). Auto mode stopped me from trying the command on your real "ram katara" research even to see it refuse, which was right: the project's rule is to test deletion only on research made for the test.
+
 Two facts that shape the plan:
 - **One key for everyone.** On a public site, every user's research uses Ram's single free Gemini and Tavily quota (500 Gemini calls a day, 1,000 searches a month for the whole site). Since a research run uses about 20–50 calls, the per-user daily limits will be small.
 - **Faster has a ceiling.** Gemini's free tier allows 15 requests a minute, so a run of ~50 calls needs about 3–4 minutes of Gemini time no matter how cleverly we run things in parallel. That's why 9c measures where the time goes before changing anything.

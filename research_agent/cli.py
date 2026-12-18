@@ -60,6 +60,10 @@ def build_parser() -> argparse.ArgumentParser:
     show.add_argument("--write", action="store_true",
                       help="write a new report first (about 1 Gemini call per sub-question + 1)")
 
+    delete = commands.add_parser("delete", help="delete one past research (asks first; cannot be undone)")
+    delete.add_argument("choice", help="its number from 'list', or words from its topic")
+    delete.add_argument("--yes", action="store_true", help="don't ask for confirmation")
+
     ask = commands.add_parser("ask", help="ask a question; the answer comes from the saved research")
     ask.add_argument("question", nargs="?", help="the question, in quotes")
     ask.add_argument("--chat", action="store_true", help="keep asking; follow-ups are understood")
@@ -109,6 +113,8 @@ def run_command(args, say: Say, ask_user: Callable[[str], str]) -> int:
         return serve_command(args.port, say)
     if args.command == "research":
         return 0 if research_command(args.topic, args.questions, args.pages, open_knowledge_base(), say) else 1
+    if args.command == "delete":
+        return delete_command(args.choice, args.yes, say, ask_user)
     return ask_command(args, open_knowledge_base(), say, ask_user)
 
 
@@ -183,6 +189,50 @@ def show_command(choice: str, write: bool, say: Say, runs_dir=None, reports_dir=
         path = item.latest_report
     say(path.read_text(encoding="utf-8"))
     say(f"\n(Report file: {path})")
+    return 0
+
+
+def delete_command(choice: str, yes: bool, say: Say, ask_user: Callable[[str], str], kb=None,
+                   runs_dir=None, reports_dir=None, pages_dir=None, server_running: bool | None = None) -> int:
+    """Delete one past research after asking (D-084); tests pass folders and a knowledge base."""
+    from research_agent.agent.delete import DeleteError, delete_research
+    from research_agent.agent.history import find_research, list_research
+
+    item = find_research(choice, list_research(runs_dir or config.RUNS_DIR, reports_dir or config.REPORTS_DIR))
+    if item is None:
+        say(f"No saved research matches {choice!r}. See the list: .\\agent list")
+        return 1
+    if server_running is None:
+        server_running = not port_is_free(config.API_HOST, config.API_PORT)
+    if server_running:
+        # The server keeps the knowledge base open in its own memory and wouldn't see this delete.
+        say(f"The web server is running ({config.API_HOST}:{config.API_PORT}). Delete it in the website "
+            "(the trash button), or stop the server first and run this again.")
+        return 1
+    when = item.when.strftime("%Y-%m-%d %H:%M") if item.when else "unknown time"
+    say(f"Research {item.number}: {item.topic}\n   {when} | {item.sources} sources | {len(item.reports)} report(s)\n"
+        "Its run, reports, saved pages and knowledge-base notes will be deleted; anything another "
+        "research uses is kept.")
+    if not yes:
+        if ask_user is input and not sys.stdin.isatty():      # no one to ask (run from another program)
+            say("Not deleted: add --yes to delete without asking.")
+            return 1
+        if ask_user("Are you sure? This cannot be undone. [y/N] ").strip().lower() not in ("y", "yes"):
+            say("Not deleted.")
+            return 1
+    try:
+        result = delete_research(item, kb=kb or open_knowledge_base(), runs_dir=runs_dir or config.RUNS_DIR,
+                                 pages_dir=pages_dir or config.PAGES_DIR)
+    except DeleteError as error:
+        say(str(error))
+        return 1
+    knowledge = result.knowledge
+    say(f"Deleted {result.topic!r}: {knowledge.notes} notes and {knowledge.chunks} page passages from the "
+        f"knowledge base, {result.pages_removed} saved page file(s), {len(result.reports)} report(s) "
+        "and the run file.")
+    if knowledge.kept or result.pages_kept:
+        say(f"Kept because another research uses them: {knowledge.kept} knowledge-base item(s), "
+            f"{result.pages_kept} saved page(s).")
     return 0
 
 

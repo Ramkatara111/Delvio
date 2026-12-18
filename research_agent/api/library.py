@@ -65,6 +65,26 @@ def topic_details(name: str, runs_dir: Path, reports_dir: Path) -> dict | None:
     return details
 
 
+def delete_topic(name: str, runs_dir: Path, reports_dir: Path, pages_dir: Path, kb) -> dict | None:
+    """Delete one saved research (D-084); what was removed and kept, or None if not found.
+    Raises DeleteError (nothing removed) if a run file can't be read."""
+    from research_agent.agent.delete import delete_research
+
+    run_file = safe_file(runs_dir, name, ".json")          # never a path built from raw request input
+    if run_file is None:
+        return None
+    item = next((p for p in list_research(runs_dir, reports_dir) if p.name == name), None)
+    if item is None:                 # the file exists but can't be read
+        return None
+    result = delete_research(item, kb=kb, runs_dir=runs_dir, pages_dir=pages_dir)
+    knowledge = result.knowledge
+    return {
+        "name": name, "topic": result.topic, "reports": result.reports,
+        "notes_removed": knowledge.notes, "passages_removed": knowledge.chunks,
+        "items_kept": knowledge.kept, "pages_removed": result.pages_removed, "pages_kept": result.pages_kept,
+    }
+
+
 def read_report(name: str, reports_dir: Path, runs_dir: Path) -> dict | None:
     """A saved report's Markdown, and which research it belongs to; None if not found."""
     path = safe_file(reports_dir, name, ".md")

@@ -151,3 +151,125 @@ def test_deleting_the_last_research_empties_the_knowledge_base(folders) -> None:
     folders.research("20261218-100000_owls", "Owls", {"https://owls.com": ["Owls hunt at night."]})
     folders.delete("20261218-100000_owls")
     assert folders.items() == [] and list(folders.runs.iterdir()) == [] and folders.page_files() == []
+
+
+# --- The command: .\agent delete <number|words> ------------------------------------------
+
+def run_delete(folders, choice: str, answer: str = "y", yes: bool = False, server_running: bool = False):
+    said: list[str] = []
+    asked: list[str] = []
+
+    def ask_user(prompt: str) -> str:
+        asked.append(prompt)
+        return answer
+
+    from research_agent.cli import delete_command
+    code = delete_command(choice, yes, said.append, ask_user, kb=folders.kb, runs_dir=folders.runs,
+                          reports_dir=folders.reports, pages_dir=folders.pages, server_running=server_running)
+    return code, "\n".join(said), asked
+
+
+def test_the_command_asks_first_and_deletes_on_yes(folders) -> None:
+    folders.research("20261218-100000_frogs", "Frogs", {"https://frogs.com": ["Frogs are amphibians."]})
+    code, said, asked = run_delete(folders, "frogs", answer="y")
+    assert asked == ["Are you sure? This cannot be undone. [y/N] "]
+    assert code == 0 and "Research 1: Frogs" in said and "Deleted 'Frogs': 1 notes" in said
+    assert list(folders.runs.iterdir()) == [] and folders.items() == []
+
+
+@pytest.mark.parametrize("answer", ["", "n", "no", "maybe"])
+def test_the_command_deletes_nothing_unless_the_answer_is_yes(folders, answer) -> None:
+    folders.research("20261218-100000_frogs", "Frogs", {"https://frogs.com": ["Frogs are amphibians."]})
+    before = len(folders.items())
+    code, said, _ = run_delete(folders, "1", answer=answer)
+    assert code == 1 and said.endswith("Not deleted.")
+    assert len(folders.items()) == before and len(list(folders.runs.iterdir())) == 1
+
+
+def test_the_command_with_yes_does_not_ask(folders) -> None:
+    folders.research("20261218-100000_frogs", "Frogs", {"https://frogs.com": ["Frogs are amphibians."]})
+    code, _, asked = run_delete(folders, "1", yes=True)
+    assert code == 0 and asked == []
+
+
+def test_the_command_refuses_while_the_web_server_runs(folders) -> None:
+    folders.research("20261218-100000_frogs", "Frogs", {"https://frogs.com": ["Frogs are amphibians."]})
+    code, said, asked = run_delete(folders, "1", server_running=True)
+    assert code == 1 and "web server is running" in said and asked == []
+    assert len(list(folders.runs.iterdir())) == 1
+
+
+def test_the_command_says_when_nothing_matches(folders) -> None:
+    code, said, asked = run_delete(folders, "dragons")
+    assert code == 1 and "No saved research matches 'dragons'" in said and asked == []
+
+
+# --- The server: DELETE /api/topics/{name} ------------------------------------------------
+
+def api_client(folders, runner=None, run_in_thread: bool = False):
+    from fastapi.testclient import TestClient
+
+    from research_agent.api.app import create_app
+    from research_agent.api.jobs import JobManager
+
+    jobs = JobManager(runner or (lambda topic, questions, pages, progress: {}), run_in_thread=run_in_thread)
+    app = create_app(jobs, runs_dir=folders.runs, reports_dir=folders.reports, pages_dir=folders.pages,
+                     knowledge_base=lambda: folders.kb)
+    return TestClient(app), jobs
+
+
+def test_the_server_deletes_a_research(folders) -> None:
+    folders.research("20261218-100000_frogs", "Frogs", {"https://frogs.com": ["Frogs are amphibians."]})
+    folders.research("20261218-110000_toads", "Toads", {"https://toads.com": ["Toads are frogs too."]})
+    client, _ = api_client(folders)
+
+    response = client.delete("/api/topics/20261218-100000_frogs")
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["topic"] == "Frogs" and body["notes_removed"] == 1 and body["passages_removed"] > 0
+    assert body["reports"] == ["20261218-100000_frogs.md"] and body["pages_removed"] == 1
+    assert [t["topic"] for t in client.get("/api/topics").json()] == ["Toads"]
+    assert client.get("/api/topics/20261218-100000_frogs").status_code == 404
+
+
+@pytest.mark.parametrize("name", ["..%2F.env", "..%5C.env", "C:%5Cx", "nope", "20261218-100000_frogs.json", "%20"])
+def test_the_server_refuses_unsafe_or_unknown_names(folders, name) -> None:
+    folders.research("20261218-100000_frogs", "Frogs", {"https://frogs.com": ["Frogs are amphibians."]})
+    (folders.runs.parent / ".env").write_text("SECRET=1", encoding="utf-8")
+    client, _ = api_client(folders)
+
+    response = client.delete(f"/api/topics/{name}")
+
+    assert response.status_code in (404, 405)
+    assert (folders.runs.parent / ".env").exists() and len(list(folders.runs.iterdir())) == 1
+
+
+def test_the_server_refuses_while_research_is_running(folders) -> None:
+    import threading
+    folders.research("20261218-100000_frogs", "Frogs", {"https://frogs.com": ["Frogs are amphibians."]})
+    release = threading.Event()
+
+    def slow_runner(topic, questions, pages, progress):
+        release.wait(5)
+        return {}
+
+    client, jobs = api_client(folders, runner=slow_runner, run_in_thread=True)
+    client.post("/api/research", json={"topic": "newts", "questions": 1, "pages": 1})
+    try:
+        response = client.delete("/api/topics/20261218-100000_frogs")
+    finally:
+        release.set()
+    assert response.status_code == 409 and "still running" in response.json()["detail"]
+    assert len(list(folders.runs.iterdir())) == 1
+
+
+def test_the_server_reports_an_unreadable_run_and_deletes_nothing(folders) -> None:
+    folders.research("20261218-100000_frogs", "Frogs", {"https://frogs.com": ["Frogs are amphibians."]})
+    (folders.runs / "20261218-090000_broken.json").write_text("{not json", encoding="utf-8")
+    client, _ = api_client(folders)
+
+    response = client.delete("/api/topics/20261218-100000_frogs")
+
+    assert response.status_code == 409 and "can't be read" in response.json()["detail"]
+    assert (folders.runs / "20261218-100000_frogs.json").exists()

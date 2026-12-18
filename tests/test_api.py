@@ -314,8 +314,13 @@ def test_other_websites_are_not_allowed() -> None:
     preflight = client.options("/api/research", headers={
         "Origin": "https://evil.example", "Access-Control-Request-Method": "POST"})
     assert preflight.status_code == 400
-    delete = client.options("/api/research", headers={"Origin": REACT, "Access-Control-Request-Method": "DELETE"})
-    assert delete.status_code == 400                                    # only GET and POST
+    put = client.options("/api/research", headers={"Origin": REACT, "Access-Control-Request-Method": "PUT"})
+    assert put.status_code == 400                                       # only GET, POST and DELETE (9b)
+    evil_delete = client.options("/api/topics/x", headers={
+        "Origin": "https://evil.example", "Access-Control-Request-Method": "DELETE"})
+    assert evil_delete.status_code == 400                               # other websites may never delete
+    delete = client.options("/api/topics/x", headers={"Origin": REACT, "Access-Control-Request-Method": "DELETE"})
+    assert delete.status_code == 200
 
 
 def test_allowed_origins_can_be_changed() -> None:

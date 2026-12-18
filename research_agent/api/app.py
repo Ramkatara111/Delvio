@@ -29,7 +29,8 @@ from pydantic import BaseModel, Field
 from research_agent import config
 from research_agent.api.chat import ChatStore
 from research_agent.api.jobs import JobBusyError, JobManager
-from research_agent.api.library import list_topics, read_report, topic_details
+from research_agent.agent.delete import DeleteError
+from research_agent.api.library import delete_topic, list_topics, read_report, topic_details
 
 logger = logging.getLogger(__name__)
 
@@ -87,15 +88,17 @@ def make_research_runner(knowledge_base):
 
 
 def create_app(jobs: JobManager | None = None, poll_seconds: float = 0.5,
-               chats: ChatStore | None = None, runs_dir=None, reports_dir=None,
-               allowed_origins: list[str] | None = None) -> FastAPI:
+               chats: ChatStore | None = None, runs_dir=None, reports_dir=None, pages_dir=None,
+               allowed_origins: list[str] | None = None, knowledge_base=None) -> FastAPI:
     """Build the app. Tests pass a JobManager with a fake runner (and a short poll)
-    and a ChatStore with a fake knowledge base and Gemini."""
-    knowledge_base = SharedKnowledgeBase()
+    and a ChatStore with a fake knowledge base and Gemini; delete tests pass folders
+    and `knowledge_base`, a function returning a test knowledge base."""
+    knowledge_base = knowledge_base or SharedKnowledgeBase()
     jobs = jobs or JobManager(make_research_runner(knowledge_base))
     chats = chats or ChatStore(knowledge_base)
     runs_dir = runs_dir or config.RUNS_DIR            # tests pass temporary folders
     reports_dir = reports_dir or config.REPORTS_DIR
+    pages_dir = pages_dir or config.PAGES_DIR
     app = FastAPI(title="AI Research Agent", version="0.1",
                   description="Research topics on the web, then ask questions about them.")
 
@@ -108,7 +111,7 @@ def create_app(jobs: JobManager | None = None, poll_seconds: float = 0.5,
     app.add_middleware(
         CORSMiddleware,
         allow_origins=config.API_ALLOWED_ORIGINS if allowed_origins is None else allowed_origins,
-        allow_methods=["GET", "POST"],
+        allow_methods=["GET", "POST", "DELETE"],
         allow_headers=["Content-Type", "Last-Event-ID"],
     )
 
@@ -180,6 +183,23 @@ def create_app(jobs: JobManager | None = None, poll_seconds: float = 0.5,
         if details is None:
             raise HTTPException(status_code=404, detail=f"no saved research {name!r}")
         return details
+
+    @app.delete("/api/topics/{name}")
+    def delete(name: str) -> dict:
+        """Delete one saved research: its run, reports, saved pages and knowledge-base
+        items, keeping what another research uses (D-084). The browser asks first."""
+        busy = jobs.busy()
+        if busy:
+            # A running research may be saving the very pages this would remove.
+            raise HTTPException(status_code=409, detail=f"Research on {busy.topic!r} is still running: "
+                                "delete when it has finished.")
+        try:
+            deleted = delete_topic(name, runs_dir, reports_dir, pages_dir, knowledge_base())
+        except DeleteError as error:
+            raise HTTPException(status_code=409, detail=str(error)) from error
+        if deleted is None:
+            raise HTTPException(status_code=404, detail=f"no saved research {name!r}")
+        return deleted
 
     @app.get("/api/reports/{name}")
     def report(name: str) -> dict:

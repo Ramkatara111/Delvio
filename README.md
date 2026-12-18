@@ -89,6 +89,7 @@ cd ..
 | `.\agent list` | lists past research, newest first |
 | `.\agent show 2` | prints the report of research no. 2 (or use words from its topic) |
 | `.\agent show 2 --write` | writes a new report for it first |
+| `.\agent delete 2` | deletes research no. 2: its run, reports, saved pages and knowledge-base notes (asks first; cannot be undone; stop `serve` first) |
 | `.\agent usage` | the free quota used today and this month |
 | `.\agent settings` | the settings you can change, and their values now |
 | `.\agent serve` | starts the web server for the website |
