@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { getTopic, type TopicDetails } from '../api'
 import { website } from '../chat'
-import { formatWhen, reportChoices } from '../library'
+import { count, formatWhen, reportChoices } from '../library'
 
 type Loaded = { state: 'loading' } | { state: 'ready'; topic: TopicDetails } | { state: 'failed'; message: string }
 
@@ -35,7 +35,7 @@ export default function TopicView({ name, onOpenReport }: Props) {
       <div>
         <h2 className="text-xl font-semibold">{topic.topic}</h2>
         <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
-          Researched {formatWhen(topic.when)} · {topic.sub_questions.length} sub-questions · {topic.sources} sources
+          Researched {formatWhen(topic.when)} · {count(topic.sub_questions.length, 'sub-question')} · {count(topic.sources, 'source')}
         </p>
       </div>
 
@@ -70,7 +70,7 @@ export default function TopicView({ name, onOpenReport }: Props) {
         <ol className="mt-2 list-decimal space-y-1 pl-5 text-sm">
           {topic.sub_questions.map((sub, i) => (
             <li key={i}>
-              {sub.question} <span className="text-slate-500 dark:text-slate-400">· {sub.sources} sources</span>
+              {sub.question} <span className="text-slate-500 dark:text-slate-400">· {count(sub.sources, 'source')}</span>
             </li>
           ))}
         </ol>

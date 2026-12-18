@@ -1,4 +1,5 @@
 import type { Job } from '../api'
+import { count } from '../library'
 
 /** What a finished job produced, or why it failed. */
 interface Props {
@@ -30,7 +31,7 @@ export default function ResearchResult({ job, onNew, onOpenReport }: Props) {
     <section className="rounded-lg border border-green-200 dark:border-green-900 bg-green-50 dark:bg-green-950/40 p-4">
       <p className="font-medium text-green-900 dark:text-green-200">Research finished</p>
       <p className="mt-1 text-sm text-green-900 dark:text-green-200">
-        {result.sources} sources · {result.notes_added} notes and {result.chunks_added} page passages added to the
+        {count(result.sources, 'source')} · {result.notes_added} notes and {result.chunks_added} page passages added to the
         knowledge base · {result.report_name ? 'report saved' : result.sources === 0 ? 'no report (no usable sources)' : 'no report'}
       </p>
       {result.cost && <p className="mt-1 text-xs text-green-800 dark:text-green-300">Cost: {result.cost} (free quota)</p>}

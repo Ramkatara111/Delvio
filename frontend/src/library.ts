@@ -1,5 +1,5 @@
 // Small helpers for showing saved research (pure logic, unit-tested).
-import type { TopicSummary } from './api'
+import type { DeleteSummary, TopicSummary } from './api'
 
 /** "2026-12-17 19:08", or "unknown time". */
 export function formatWhen(when: string | null): string {
@@ -13,4 +13,37 @@ export function reportChoices(topic: Pick<TopicSummary, 'reports'>): { name: str
     name,
     label: i === 0 ? (count > 1 ? `Latest report (version ${count})` : 'Report') : `Version ${count - i} (older)`,
   }))
+}
+
+/** True if `report` was written from research `runName`: "<run>" or "<run>-2", "<run>-3"... */
+export function reportBelongsTo(report: string, runName: string): boolean {
+  const rest = report.slice(runName.length)
+  return report.startsWith(runName) && (rest === '' || /^-\d+$/.test(rest))
+}
+
+/** After deleting research `runName`: should the open research and the open report close? */
+export function closeAfterDelete(
+  runName: string,
+  openTopic: string | null,
+  openReport: string | null,
+): { closeTopic: boolean; closeReport: boolean } {
+  return {
+    closeTopic: openTopic === runName,
+    closeReport: openReport !== null && reportBelongsTo(openReport, runName),
+  }
+}
+
+/** "1 note", "2 notes". */
+export function count(n: number, word: string): string {
+  return `${n} ${word}${n === 1 ? '' : 's'}`
+}
+
+/** One line saying what a delete removed, e.g. 'Deleted "Heat pumps": 44 notes, 30 passages, 6 saved pages and 2 reports.' */
+export function deletedMessage(done: DeleteSummary): string {
+  const kept = done.items_kept + done.pages_kept
+  return (
+    `Deleted "${done.topic}": ${count(done.notes_removed, 'note')}, ${count(done.passages_removed, 'passage')}, ` +
+    `${count(done.pages_removed, 'saved page')} and ${count(done.reports.length, 'report')}.` +
+    (kept ? ` Kept ${count(kept, 'item')} another research still uses.` : '')
+  )
 }

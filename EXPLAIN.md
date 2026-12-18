@@ -2666,6 +2666,18 @@ It shows what will be deleted (topic, date, sources, reports), then asks *"Are y
 
 **Tested only on made-up research:** 17 new tests (yes, no and empty answers, `--yes`, the server running, unsafe names, a research in progress, an unreadable run file). Auto mode stopped me from trying the command on your real "ram katara" research even to see it refuse, which was right: the project's rule is to test deletion only on research made for the test.
 
+#### Task 9b.4: the trash button (done 2026-12-18)
+
+**What you see:** a small bin icon next to every saved research in the sidebar. Clicking it opens a box in the middle of the page with the research's name, date, sources and reports, what will be removed, and in red: *"Are you sure? This cannot be undone."* Only **Delete for good** deletes. Afterwards the research leaves the list, its open details or report close, and a green line says what was removed (and what was kept because another research uses it).
+
+**The confirmation box is the browser's own `<dialog>` element** ([ConfirmDelete.tsx](frontend/src/components/ConfirmDelete.tsx)). Calling `showModal()` puts it on top, dims the page behind it, keeps the keyboard inside it, and closes it on Esc: things that are easy to get wrong by hand. **Cancel has the focus** when it opens, so pressing Enter by accident can never delete. If the server refuses (a research is running, or a file can't be read), the box stays open and shows the reason.
+
+**Small pure helpers, tested without a browser** ([library.ts](frontend/src/library.ts)): `reportBelongsTo()` (is report `x-2` one of research `x`'s?), `closeAfterDelete()` (what to close), `deletedMessage()` (the green line), and `count()`, which writes "1 source" but "2 sources". The browser check found "1 passages" in the notice, and the same mistake ("1 sources") was already in the sidebar and research details; all now use `count()`.
+
+**Checked safely:** the browser test used a separate test server (port 8010) holding only three made-up researches in a temporary folder, with its own copy of the website. Esc deleted nothing; deleting "TEST: frogs" closed its open report, removed it from the list, and kept the page it shared with "TEST: toads" (checked in the test folder's files). Also checked in dark mode at phone width. Your 16 real researches were never involved.
+
+**Restart your server** (`.\agent serve`) before using the button: the server you started earlier doesn't have the delete endpoint yet.
+
 Two facts that shape the plan:
 - **One key for everyone.** On a public site, every user's research uses Ram's single free Gemini and Tavily quota (500 Gemini calls a day, 1,000 searches a month for the whole site). Since a research run uses about 20–50 calls, the per-user daily limits will be small.
 - **Faster has a ceiling.** Gemini's free tier allows 15 requests a minute, so a run of ~50 calls needs about 3–4 minutes of Gemini time no matter how cleverly we run things in parallel. That's why 9c measures where the time goes before changing anything.

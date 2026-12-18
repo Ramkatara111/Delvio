@@ -5,16 +5,19 @@ import {
   getTopics,
   MAX_PAGES,
   MAX_QUESTIONS,
+  type DeleteSummary,
   type ResearchLimits,
   type ResearchOffer,
   type TopicSummary,
 } from './api'
 import ChatPage from './components/ChatPage'
+import ConfirmDelete from './components/ConfirmDelete'
 import ReportView from './components/ReportView'
 import ResearchPage from './components/ResearchPage'
 import Sidebar from './components/Sidebar'
 import ThemeSwitch from './components/ThemeSwitch'
 import TopicView from './components/TopicView'
+import { closeAfterDelete, deletedMessage } from './library'
 import { useResearchJob } from './useResearchJob'
 import { useTheme } from './useTheme'
 
@@ -95,6 +98,20 @@ export default function App() {
     setOpenReport(null)
   }
 
+  // Deleting a saved research (9b): the dialog asks first; afterwards the deleted
+  // research and its report close, and the list is loaded again.
+  const [deleting, setDeleting] = useState<TopicSummary | null>(null)
+  const [deletedNotice, setDeletedNotice] = useState<string | null>(null)
+
+  function afterDelete(done: DeleteSummary) {
+    const close = closeAfterDelete(done.name, openTopic, openReport)
+    if (close.closeTopic) setOpenTopic(null)
+    if (close.closeReport) setOpenReport(null)
+    setDeleting(null)
+    setDeletedNotice(deletedMessage(done))
+    void loadStatus().then(setStatus)
+  }
+
   function retry() {
     setStatus({ state: 'checking' })
     setAttempt((n) => n + 1)
@@ -146,6 +163,17 @@ export default function App() {
           </p>
         )}
 
+        {deletedNotice && (
+          <p className="mb-4 flex items-start justify-between gap-3 rounded-md border border-green-200 bg-green-50 px-3 py-2 text-sm text-green-900 dark:border-green-900 dark:bg-green-950/40 dark:text-green-200">
+            <span>{deletedNotice}</span>
+            <button onClick={() => setDeletedNotice(null)} aria-label="Close this message" className="shrink-0 font-medium">
+              ✕
+            </button>
+          </p>
+        )}
+
+        {deleting && <ConfirmDelete topic={deleting} onDeleted={afterDelete} onClose={() => setDeleting(null)} />}
+
         {status.state === 'connected' && status.topics.length === 0 && (
           <p className="mb-4 rounded-md border border-blue-200 dark:border-blue-900 bg-blue-50 dark:bg-blue-950/40 px-3 py-2 text-sm text-blue-900 dark:text-blue-200">
             Nothing has been researched yet. Enter a topic on the Research tab: questions on the Ask tab are answered
@@ -162,6 +190,7 @@ export default function App() {
                 setOpenTopic(name)
                 setOpenReport(null)
               }}
+              onDelete={setDeleting}
             />
 
             <div className="mt-6 min-w-0 md:mt-0">

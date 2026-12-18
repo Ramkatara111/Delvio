@@ -15,11 +15,11 @@ export class ApiError extends Error {
 }
 
 /** GET or POST `path` and return the JSON answer; throws ApiError. */
-export async function request<T>(path: string, body?: unknown): Promise<T> {
+export async function request<T>(path: string, body?: unknown, method?: 'DELETE'): Promise<T> {
   let response: Response
   try {
     response = await fetch(`${API_URL}${path}`, {
-      method: body === undefined ? 'GET' : 'POST',
+      method: method ?? (body === undefined ? 'GET' : 'POST'),
       headers: body === undefined ? undefined : { 'Content-Type': 'application/json' },
       body: body === undefined ? undefined : JSON.stringify(body),
     })
@@ -220,3 +220,19 @@ export interface TopicDetails extends TopicSummary {
 export const listJobs = () => request<Job[]>('/api/research')
 
 export const getTopic = (name: string) => request<TopicDetails>(`/api/topics/${encodeURIComponent(name)}`)
+
+/** What DELETE /api/topics/{name} removed and kept (D-084). */
+export interface DeleteSummary {
+  name: string
+  topic: string
+  reports: string[]
+  notes_removed: number
+  passages_removed: number
+  items_kept: number
+  pages_removed: number
+  pages_kept: number
+}
+
+/** Delete one saved research for good: its run, reports, saved pages and knowledge-base notes. */
+export const deleteTopic = (name: string) =>
+  request<DeleteSummary>(`/api/topics/${encodeURIComponent(name)}`, undefined, 'DELETE')
