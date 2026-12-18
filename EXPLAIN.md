@@ -4,7 +4,7 @@ This file explains the whole project in simple language: what we are building, t
 
 It is updated after every completed task. Sections for phases that are not built yet say so; nothing here describes code that does not exist.
 
-> **Current status (2026-12-18):** Phases 0–7 complete; Phase 8 (polish and documentation) nearly done: only the push to GitHub is left, when the project is final. The agent researches topics, writes sourced reports, stores what it learned, and answers follow-up questions, from the command line and from a React website. 492 Python and 24 website tests pass.
+> **Current status (2026-12-18):** Phases 0–7 complete; Phase 8 done except the GitHub push. Phase 9 (theme, deleting research, live wait messages and faster research, user accounts) is planned and waits for your OK. The agent researches topics, writes sourced reports, stores what it learned, and answers follow-up questions, from the command line and from a React website. 502 Python and 24 website tests pass.
 
 ---
 
@@ -2566,6 +2566,22 @@ After the switch, PyTorch, `transformers` and sentence-transformers were still i
 - **A guard:** a new test fails if any agent code imports `torch`, `transformers` or `sentence_transformers` again.
 
 **Result:** the environment shrank from **1.6 GB to 515 MB**. A brand-new environment built only from `requirements.txt` (514 MB, no PyTorch) passes all 502 tests and the live model tests, and the whole test run takes 11 s instead of 33 s.
+
+
+### Phase 9 — Four changes before going public (planned, not built yet)
+
+_Planned 2026-12-18 (D-080). Nothing below is built yet; each part gets its full explanation when it is._
+
+| Part | What changes for you | New ideas you'll learn |
+|---|---|---|
+| **9a. Day/night theme** | A Light / Dark / Auto switch; Auto follows your computer | how a page reads the computer's colour setting; saving a choice in the browser |
+| **9b. Delete saved research** | A trash button, with "Are you sure?"; Ask then forgets that research | deleting from a vector database safely when two researches share the same passage |
+| **9c. Show waiting, then faster** | A countdown instead of a frozen screen when Gemini is busy; research done partly in parallel | rate limits (requests per minute); doing several things at once (concurrency) without breaking a limit |
+| **9d. User accounts** | Sign up and log in; each person sees only their own research; daily limits; a public address | password hashing; sessions; checking who owns what on every request; hosting a website for free |
+
+Two facts that shape the plan:
+- **One key for everyone.** On a public site, every user's research uses Ram's single free Gemini and Tavily quota (500 Gemini calls a day, 1,000 searches a month for the whole site). Since a research run uses about 20–50 calls, the per-user daily limits will be small.
+- **Faster has a ceiling.** Gemini's free tier allows 15 requests a minute, so a run of ~50 calls needs about 3–4 minutes of Gemini time no matter how cleverly we run things in parallel. That's why 9c measures where the time goes before changing anything.
 
 ---
 

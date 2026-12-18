@@ -757,10 +757,30 @@ Records important choices: what was decided, what else was considered, and why. 
   - A test fails if any agent code imports `torch`, `transformers` or `sentence_transformers` again.
   - Trying a different embedding model later needs an ONNX copy of it (and a new reference file); the old way is gone.
 
+## D-080: Phase 9 — four changes before going public, in the user's order
+- **Date:** 2026-12-18
+- **Status:** Decided (the user's list and order); the plan waits for the user's OK before building
+- **Context:** Before the GitHub push, the user asked for four changes: a day/night theme, deleting saved research, always showing what's happening plus faster research, and user accounts for a public website.
+- **Decision:** a new Phase 9 in `PLAN.md`, in the user's order 9a → 9d, each part split into small tasks. The accounts come last because they change the architecture most (local, single user → public, many users). The rules the user set:
+  - Theme: Light, Dark and Auto (follows the computer), remembered after reload, readable everywhere.
+  - Deleting: confirm first; remove the run, its report and its knowledge-base passages so Ask can't answer from it; keep what another saved research still uses.
+  - Waiting on Gemini (503, 429) is always shown, with a countdown; speed comes only after measuring, inside the free per-minute limit, and report quality must stay the same (compared before and after).
+  - Accounts: passwords only hashed; each user sees and deletes only their own research; the user's existing research stays theirs only; daily limits per user; free hosting without a card that keeps data; **never enable billing**.
+  - The user decides every major choice (marked ❓ in `PLAN.md`); the GitHub push waits until Phase 9 is done and the user says the project is final.
+- **Consequences:**
+  - Accounts make one API key serve every user: 500 Gemini calls a day and 1,000 searches a month for the whole site, so per-user limits will be small (a research run uses ~20–50 calls).
+  - A public site sends visitors' questions to Gemini's free tier, which Google may use to improve its products (D-004): users must be told.
+  - Deleting safely needs a knowledge-base change (which researches use each passage), a data-format change the user decides first.
+
 ## Open questions (need the user's approval — NOT decided)
 
-None at the moment (final review, 2026-12-18). Both earlier open questions were decided: the React tooling in D-065 and the embedding model (`all-MiniLM-L6-v2`) in D-006/D-043.
+Phase 9 (D-080), each asked with options and pros/cons when its task starts:
+- **9b — shared passages:** how the knowledge base records which researches use each passage, so deleting one research keeps what another still uses (a data-format change).
+- **9c — parallel design:** which steps run at the same time (pages, sub-questions, or both) and how the per-minute limit is shared.
+- **9d — login method:** e.g. email + password, or "sign in with Google/GitHub".
+- **9d — user database:** where users and their data are stored, and how each user's knowledge base is kept separate.
+- **9d — hosting:** a free host with no card that runs the agent and keeps its data.
 
 Waiting for the user, not for a decision now:
-- **GitHub:** where to push, only when the user says the project is final (D-010). This is Ram's project: ask which account and repository; never the user's own.
+- **GitHub:** where to push, after Phase 9 and only when the user says the project is final (D-010). This is Ram's project: ask which account and repository; never the user's own.
 - **Hindi or other languages:** only if the user asks (D-013).

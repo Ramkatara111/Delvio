@@ -1,7 +1,7 @@
 # PLAN.md — AI Research Agent
 
-> **Status:** Phases 0–4 complete. Phase 5 complete (live-checked 2026-12-18). Phase 6a (command line) and 6b (FastAPI server) done. Phase 7 started (test gaps filled). Phase 6c (React app, Vite + TypeScript + Tailwind) built: research page with live progress, report view, chat, sidebar, error states; live-checked 2026-12-18 with a real research run and real answers.
-> **Last updated:** 2026-12-17
+> **Status:** Phases 0–7 complete. Phase 8 done except the GitHub push, which waits until Phase 9 is done and the user says the project is final. Phase 9 (four changes before going public) planned 2026-12-18, waiting for the user's OK.
+> **Last updated:** 2026-12-18
 
 ## 1. What we are building
 
@@ -57,7 +57,7 @@ An AI research agent you can give a topic or question, for example *"Tell me eve
 | Part | Choice |
 |---|---|
 | Language | Python 3.14 (backend), JavaScript/React (frontend, Phase 6) |
-| LLM | Google Gemini free tier (main), Groq free tier (backup) |
+| LLM | Google Gemini free tier: `gemini-2.5-flash`, a second Gemini model as backup (Groq planned but never needed, D-004) |
 | Web search | Tavily free plan + our own page fetcher |
 | Embeddings | Local all-MiniLM-L6-v2 model (CPU), run with ONNX Runtime since D-078 |
 | Knowledge base | ChromaDB (local folder) |
@@ -176,7 +176,43 @@ Legend: `[ ]` not started · `[~]` in progress · `[x]` done and tested
 - [x] Final review of `CHALLENGES.md`, `DECISIONS.md` and `EXPLAIN.md` — automatic checks (numbering, references, links, and every function, setting and script named exists in the code: all passed), then reading for outdated statements: moved the Phase 8 sections (they had landed after the Glossary), updated EXPLAIN's status, stack table and diagram (Groq was never used), marked five "waits for the quota" checks as done, updated the statuses of C-001, C-004, C-019, D-004, D-011, D-012 and the open questions, and recorded three real problems from today (C-025, C-026, and C-027 open: the first question takes ~30 s, 26 s of it importing the embedding library)
 - [x] Fix C-027: the first question took ~23 s — measured: importing PyTorch/sentence-transformers, not the model; the same model now runs with ONNX Runtime (`knowledge/local_model.py`, the user's choice, D-078): identical vectors for all 4,744 stored texts, same retrieval numbers, first question 6–7 s
 - [x] Remove PyTorch, transformers and sentence-transformers (the user's choice, D-079) — PyTorch's vectors saved as a test reference first; 18 unused packages removed; environment 1.6 GB → 515 MB; a fresh install from `requirements.txt` passes all 502 tests
-- [ ] Push to GitHub (only when the user says the project is final; this is Ram's project, never push to the user's own account — ask which account and repository first)
+- [ ] Push to GitHub — after Phase 9 (only when the user says the project is final; this is Ram's project, never push to the user's own account — ask which account and repository first)
+
+### Phase 9 — Four changes before going public (planned 2026-12-18, D-080)
+The user's list, in the user's order: each part builds on the one before, and the accounts change the architecture most, so they come last. Usual workflow: one task at a time, tested, docs updated, committed, then stop for review. **❓ = a decision the user makes first**, from options with pros and cons. Nothing is pushed to GitHub.
+
+#### 9a. Day/night theme
+- [ ] Theme switch in the header: **Light / Dark / Auto** (Auto follows the computer's setting, and changes when the computer switches)
+- [ ] Remember the choice after reload (saved in the browser), without a flash of the wrong theme while the page loads
+- [ ] Dark styles for every part: header, sidebar, Research form, progress log, Ask chat and sources, topic view, reports (links, tables, code, the citation highlight), error, warning and empty states
+- [ ] Check both themes in the browser at laptop and phone width, including that text is readable (contrast); tests for the theme logic
+
+#### 9b. Delete saved research
+- [ ] ❓ How the knowledge base records **which researches use each passage**. Today every item has a single `run` label, and an exact copy found by a later research is merged into the first one's item (D-045), so a passage can belong to several researches. Includes a one-time update of the existing items (free, no quota)
+- [ ] Delete in the agent: the run file, its reports, and its notes and passages in the knowledge base, **keeping** passages and saved pages that another saved research still uses; tests with shared and unshared passages
+- [ ] `.\agent delete <number|words>` (asks for confirmation) and `DELETE /api/topics/{name}` (name checked with `safe_file()`)
+- [ ] Trash button on each saved research in the sidebar, with the confirmation *"Are you sure? This cannot be undone."*; the list, the open research and the open report update
+- [ ] Live check on a small research made for the test (never on your real research): after deleting it, Ask can no longer answer from it, and a research sharing a page with it still can
+
+#### 9c. Always show what is happening, then faster research
+- [ ] Live wait messages: when Gemini answers **503** (busy) or **429** (too many requests), the wait becomes a progress event, e.g. *"Gemini is busy, waiting… retrying in 20 s (try 2 of 3)"*, with a countdown: in the Research progress, the command line and the Ask tab. Never a frozen screen
+- [ ] Tests with a fake busy Gemini; a live check
+- [ ] Measure where a research run's time goes (planning, searching, downloading, Gemini notes, reflection, waiting on limits, report), with numbers per step from real runs
+- [ ] ❓ A parallel design (several pages and/or sub-questions at the same time) that stays inside Gemini's free per-minute limit (15 requests/min): options, pros and cons, expected gain. Honest note: at 15 calls a minute, a ~50-call run needs at least ~3–4 minutes of Gemini time whatever we do, so the measurement decides how much there is to gain
+- [ ] Build the chosen design, with one shared limiter so the agent never sends more calls per minute than allowed
+- [ ] Before/after comparison on the same topics: time, number of sources, report checks (citations, unverified numbers) and the answer evaluation (D-073). Quality must stay the same
+
+#### 9d. User accounts, for a public website
+- [ ] ❓ The login method (e.g. email + password, or "sign in with Google/GitHub")
+- [ ] ❓ Where users and their data are stored, and how each user's knowledge base is kept separate
+- [ ] Sign up, log in, log out: passwords stored only as a slow, salted **hash** (never plain text, never logged); sessions that expire; tests
+- [ ] Every research, report, chat and knowledge-base passage belongs to one user, and every endpoint checks it: a user sees, asks about and deletes **only their own**. Tests that try to read or delete another user's research and must fail
+- [ ] Your existing saved research is moved to your account, and stays yours only
+- [ ] Daily limits per user (research runs, questions), sized so all users **together** stay inside the shared free quota (one key for the whole site: 500 Gemini calls/day, 1,000 searches/month); a clear message when a user reaches theirs
+- [ ] ❓ Free hosting with no card, never billing: it must run Python with enough memory (measured first), reach the web, and keep data between restarts; checked against each host's current terms. Honest note: free hosts with all three are rare, so a trade-off may be needed
+- [ ] Ready for the public: API keys only on the server, HTTPS, the real address in CORS, a short privacy note (questions go to Gemini's free tier, which Google may use to improve its products, D-004)
+- [ ] Deploy, then test the whole journey on the public address with two test accounts
+- [ ] Update README: using and running the public version
 
 ### Future ideas (not planned yet)
 - [ ] Scheduled re-research to keep topics up to date

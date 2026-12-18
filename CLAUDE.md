@@ -12,6 +12,15 @@ An AI research agent: give it a topic, it researches the web, writes a sourced r
 - The agent code must never depend on the UI. The CLI and FastAPI only call into it.
 - **Language of reports and answers:** English only for now (Hindi may be added later, only if the user asks).
 
+## Phase 9 (planned, D-080): four changes before going public
+Theme (9a) → delete research (9b) → live wait messages, then faster research (9c) → user accounts and free public hosting (9d). Build only after the user's OK, one task at a time. Rules for this phase:
+- Ask before every ❓ decision in `PLAN.md` (shared passages, parallel design, login method, user database, hosting), with options and pros/cons.
+- **Never enable billing** on any hosting, API or cloud account, and never choose a service that needs a card.
+- Passwords are stored only as a slow, salted hash: never plain text, never logged, never shown.
+- Each user sees, asks about and deletes only their own research; every endpoint checks the owner, with tests that try to break it.
+- Test deletion only on research made for the test, never on the user's real research.
+- Speed changes must be measured before and after, with report quality compared.
+
 ## Folder structure (D-016)
 - `research_agent/` — the Python package: `tools/` (P1), `agent/` (P2), `report/` (P3), `knowledge/` (P4), `qa/` (P5), `api/` (P6).
 - `tests/` — pytest tests. `reports/` — saved reports. `data/` — runtime data, git-ignored. `frontend/` — React app (P6).
