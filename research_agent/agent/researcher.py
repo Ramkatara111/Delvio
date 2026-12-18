@@ -21,11 +21,13 @@ uses up the free quota (D-029).
 import logging
 from dataclasses import dataclass, field
 from datetime import date
+from pathlib import Path
 from typing import Callable, Literal
 
 from pydantic import BaseModel, ValidationError
 
 from research_agent import config
+from research_agent.agent.page_store import load_fresh_page
 from research_agent.agent.planner import ResearchPlan, SubQuestion
 from research_agent.llm import LLMClient, LLMError, LLMQuotaError
 from research_agent.tools.fetch import FetchError, Page, PageFetcher, now_utc_iso, page_address
@@ -354,7 +356,14 @@ class Researcher:
         max_llm_calls: int = config.RESEARCH_MAX_LLM_CALLS,
         progress: Callable[[str], None] | None = None,
         today: date | None = None,
+        page_cache: Path | None = None,
     ) -> None:
+        # Pages saved by earlier runs are reused from `page_cache` (D-075). By
+        # default only with the real fetcher: tests with a fake fetcher never
+        # read the real data/pages/ folder unless they pass a folder.
+        if page_cache is None and fetcher is None:
+            page_cache = config.PAGES_DIR
+        self.page_cache = page_cache
         self.llm = llm or LLMClient()
         self.search = search or WebSearch()
         self.fetcher = fetcher or PageFetcher()
@@ -380,10 +389,12 @@ class Researcher:
         # Pages that failed in this run, with the reason, so we never retry
         # a blocked or broken page for a later sub-question.
         self._failed_urls: dict[str, str] = {}
+        self.pages_from_cache = 0     # pages reused from earlier runs (D-075)
 
     def research(self, plan: ResearchPlan) -> ResearchResult:
         """Research every sub-question in `plan` and return all findings."""
         self.budget = Budget(self.max_searches, self.max_llm_calls)  # fresh budget per run
+        self.pages_from_cache = 0
         logger.info(
             "research run started: %r, %d sub-questions, limits: %d pages/question, "
             "%d rounds/question, min %d sources, %d searches, %d LLM calls",
@@ -404,7 +415,8 @@ class Researcher:
             for reason in question_findings.skipped:
                 logger.debug("   skipped: %s", reason)
             findings.append(question_findings)
-        logger.info("research run finished: %s", self.budget.summary())
+        logger.info("research run finished: %s; %d page(s) reused from earlier runs",
+                    self.budget.summary(), self.pages_from_cache)
         return ResearchResult(
             topic=plan.topic,
             findings=findings,
@@ -521,6 +533,14 @@ class Researcher:
         if url in self._failed_urls:
             findings.skipped.append(f"fetch failed earlier: {self._failed_urls[url]}")
             return None
+        if self.page_cache is not None:
+            saved = load_fresh_page(url, self.page_cache)
+            if saved is not None:       # read by an earlier run, recently: no download
+                self._page_cache[url] = saved
+                self.pages_from_cache += 1
+                self._progress(f"   saved copy ({saved.fetched_at[:10]}) {saved.kind.upper()} "
+                               f"{saved.word_count} words: {saved.title[:60]}")
+                return saved
         try:
             page = self.fetcher.fetch(url)
         except FetchError as error:

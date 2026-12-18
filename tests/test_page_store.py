@@ -93,3 +93,34 @@ def test_a_redirected_page_is_filed_under_the_address_the_run_knows(tmp_path) ->
     fetch_missing_pages(["https://moved.com/x"], fetcher=FakeFetcher(), folder=tmp_path, sleep=lambda s: None)
     saved = load_page("https://moved.com/x", tmp_path)
     assert saved is not None and saved.final_url == "https://new-home.com/x"
+
+
+# --- Reusing saved pages instead of downloading them again (D-075) ------------
+
+def test_a_recent_saved_page_is_fresh_and_an_old_one_is_not(tmp_path) -> None:
+    from datetime import datetime, timedelta, timezone
+    from research_agent.agent.page_store import load_fresh_page
+    now = datetime(2026, 12, 18, 12, 0, tzinfo=timezone.utc)
+    recent = page("https://a.com/x")
+    recent.fetched_at = (now - timedelta(days=2)).isoformat()
+    old = page("https://b.com/y")
+    old.fetched_at = (now - timedelta(days=30)).isoformat()
+    save_pages([recent, old], tmp_path)
+    assert load_fresh_page("https://a.com/x", tmp_path, max_age_days=7, now=now).text == recent.text
+    assert load_fresh_page("https://b.com/y", tmp_path, max_age_days=7, now=now) is None    # too old
+    assert load_fresh_page("https://c.com/z", tmp_path, now=now) is None                   # never saved
+
+
+def test_a_broken_saved_page_counts_as_not_saved(tmp_path) -> None:
+    from research_agent.agent.page_store import load_fresh_page, page_file_name
+    (tmp_path / page_file_name("https://a.com/x")).write_text("{not json", encoding="utf-8")
+    assert load_fresh_page("https://a.com/x", tmp_path) is None
+
+
+def test_a_redirected_page_is_found_under_both_addresses(tmp_path) -> None:
+    from research_agent.agent.page_store import load_fresh_page
+    moved = page("https://a.com/x/")
+    moved.url = "https://a.com/x"          # what the search returned; the site added a slash
+    save_pages([moved], tmp_path)
+    assert load_page("https://a.com/x/", tmp_path) is not None
+    assert load_fresh_page("https://a.com/x", tmp_path) is not None

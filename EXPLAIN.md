@@ -2430,6 +2430,28 @@ That's much better than a half-written report. The check runs in the shared pipe
 
 **Honest limits:** the ledger only sees calls made by this project since it was added (calls in AI Studio, or the ~300 made earlier today, aren't in it), so "left today" is an estimate.
 
+#### Task: Caching, so the same page is not downloaded twice (done 2026-12-18)
+
+A **cache** keeps a copy of something you already fetched, so next time you use the copy instead of fetching it again, like keeping a photocopy of a library book instead of borrowing it every week (decision D-075).
+
+**What already existed:** inside one run, a page found again for another sub-question was reused (Phase 2). But each **new** run downloaded everything again.
+
+**I measured first:** across all logs, **105 of 375 successful downloads (28%)** had downloaded the same page before. Most were from re-running the same topics while building the agent.
+
+**What changed:** the agent already saves the full text of every useful page in `data/pages/` (Phase 4). Now, before downloading a page, the researcher looks there first:
+```
+search result: https://ebikes.example.com/anatomy
+  → saved copy, downloaded 2 days ago?   yes → use it (2 ms)
+                                        no, or older than 7 days → download it (~3 s)
+```
+- **Why 7 days:** web pages change, news especially. A copy from last week is fine; an old one is downloaded fresh. The number is `PAGE_CACHE_MAX_AGE_DAYS` in [config.py](research_agent/config.py).
+- **Redirects:** 12% of saved pages were reached through a redirect, often just `…/page` → `…/page/`. A later search returns the first address, so those pages are now saved under both, or the lookup would miss them.
+- **Honest citations:** a reused page keeps the date it was really downloaded, so the source list says when the text was read.
+
+**Live checks:**
+- On the real saved files, the copy of an electric-bike page loaded in **2 ms**, instead of **2.7 s** to download it again: same 10,861 words, no download.
+- **But** a second electric-bike research reused **0** pages. Gemini planned different searches ("how e bike pedal assist works" instead of "electric bike pedal assist vs throttle"), which found different pages. So the cache helps when the same pages come up again, such as researching the same topic twice or the chat's small research on a related question, not on every run.
+
 ### Phase 8 — Polish and documentation
 _Not built yet._
 

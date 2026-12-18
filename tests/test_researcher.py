@@ -556,3 +556,39 @@ def test_notes_prompt_sends_only_the_start_of_a_long_page() -> None:
                 published_date=None, language="en", word_count=1, truncated=False)
     prompt = build_notes_prompt("Q?", page, max_notes=8, max_chars=50)
     assert "A" * 50 in prompt and "B" not in prompt
+
+
+# --- Pages saved by earlier runs are reused, not downloaded again (D-075) ------
+
+def test_a_page_saved_by_an_earlier_run_is_not_downloaded_again(tmp_path) -> None:
+    from research_agent.agent.page_store import save_pages
+    saved = FakeFetcher().fetch("https://a.com")           # "downloaded" by an earlier run, just now
+    save_pages([saved], tmp_path)
+    messages: list[str] = []
+    fetcher = FakeFetcher()
+    researcher = Researcher(llm=FakeLLM(), search=FakeSearch({"q1": ["https://a.com", "https://b.com"]}),
+                            fetcher=fetcher, pages_per_question=2, max_rounds=1, min_sources=1,
+                            progress=messages.append, page_cache=tmp_path)
+    result = researcher.research(plan("q1"))
+    assert fetcher.fetched == ["https://b.com"]              # a.com came from the saved copy
+    assert [p.url for p in result.findings[0].pages] == ["https://a.com", "https://b.com"]
+    assert researcher.pages_from_cache == 1
+    assert any("saved copy" in m for m in messages)
+    assert researcher.pages_used(result)[0].text == saved.text   # stored in the knowledge base as before
+
+
+def test_an_old_saved_page_is_downloaded_fresh(tmp_path) -> None:
+    from research_agent.agent.page_store import save_pages
+    old = FakeFetcher().fetch("https://a.com")
+    old.fetched_at = "2020-01-01T00:00:00+00:00"
+    save_pages([old], tmp_path)
+    fetcher = FakeFetcher()
+    researcher = Researcher(llm=FakeLLM(), search=FakeSearch({"q1": ["https://a.com"]}), fetcher=fetcher,
+                            pages_per_question=1, max_rounds=1, min_sources=1, page_cache=tmp_path)
+    researcher.research(plan("q1"))
+    assert fetcher.fetched == ["https://a.com"] and researcher.pages_from_cache == 0
+
+
+def test_with_a_fake_fetcher_the_real_page_folder_is_not_used() -> None:
+    researcher, _, _, _ = make_researcher({"q1": ["https://a.com"]})
+    assert researcher.page_cache is None

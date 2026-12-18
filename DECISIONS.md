@@ -703,6 +703,15 @@ Records important choices: what was decided, what else was considered, and why. 
 - **Reasons:** Logs are for people and change format; in-memory counts are lost between programs (command line, web server), while the free limits are per day across all of them. A ledger line is tiny and survives restarts. A new file adds to the data; no existing format changes.
 - **Consequences:** Calls made outside this project (e.g. AI Studio) and calls before the ledger existed (before 2026-12-18 14:31 IST) are not counted, so "left today" is an estimate. The check uses the worst case for the run size, so a run can be refused while it might have fitted; fewer sub-questions or pages then help. The file grows by ~100 bytes per call; it can be deleted at any time (only the current day and month matter).
 
+## D-075: Reusing pages saved by earlier runs (page cache)
+- **Date:** 2026-12-18
+- **Status:** Decided
+- **Context:** Phase 7 asks that the same page isn't fetched twice. Within one run a page was already reused (Phase 2), but every new run downloaded everything again. The logs showed 105 of 375 successful downloads (28%) were pages downloaded before.
+- **Options:** (a) a separate HTTP cache of raw downloads (e.g. the `requests-cache` package); (b) reuse the full page texts the agent already saves in `data/pages/` (D-041); (c) no cache.
+- **Decision:** (b): before downloading, the researcher looks for a saved copy of the address and uses it if it was downloaded less than 7 days ago (`PAGE_CACHE_MAX_AGE_DAYS`). Older copies are downloaded fresh. Pages reached through a redirect are also filed under the address the search returned, so the lookup finds them.
+- **Reasons:** No new package and no second copy of the same pages; the saved files already hold everything a run needs (text, title, date, language). 7 days keeps news reasonably fresh while still covering re-research of a topic in the same week.
+- **Consequences:** Only pages that gave notes are saved, so a page that was read but not useful is downloaded again next time. A reused page keeps its first `fetched_at`, so citations say when the text was really read. Failed pages (blocked, non-English) are not remembered between runs: the logs showed no repeated failures. Tests with a fake fetcher never touch the real folder unless they pass `page_cache=`.
+
 ---
 
 ## Open questions (need the user's approval — NOT decided)

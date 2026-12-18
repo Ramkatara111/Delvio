@@ -168,6 +168,11 @@ CHUNK_OVERLAP_TOKENS: int = 50    # tokens repeated from the end of the previous
 RESEARCH_MAX_SEARCHES: int = 12      # Tavily credits per run
 RESEARCH_MAX_LLM_CALLS: int = 45     # Gemini calls per run (notes + reflections)
 
+# Page cache (D-075): a page saved by an earlier run (data/pages/) is reused
+# instead of downloaded again, if it is younger than this. Web pages change
+# (news especially), so old copies are downloaded fresh.
+PAGE_CACHE_MAX_AGE_DAYS: int = 7
+
 # What the free tiers allow, and where real usage is recorded (D-074).
 USAGE_FILE: Path = DATA_DIR / "usage.jsonl"   # one line per real Gemini call or web search
 GEMINI_DAILY_LIMIT: int = 500        # main model's free requests per day (C-016), reset midnight Pacific

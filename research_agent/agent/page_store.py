@@ -12,6 +12,7 @@ wins), and run files stay small.
 """
 import hashlib
 import json
+from datetime import datetime, timedelta, timezone
 import logging
 import time
 from collections.abc import Callable
@@ -51,11 +52,39 @@ def save_page(page: Page, folder: Path = config.PAGES_DIR, url: str | None = Non
 
 
 def save_pages(pages: list[Page], folder: Path = config.PAGES_DIR) -> int:
-    """Save several pages; returns how many were saved."""
+    """Save several pages; returns how many were saved.
+
+    A page reached through a redirect is also filed under the address we
+    asked for, because that is the address a later search returns and the
+    page cache looks up (D-075).
+    """
     for page in pages:
         save_page(page, folder)
+        if page.url and page.url != page.final_url:
+            save_page(page, folder, url=page.url)
     logger.info("saved %d page(s) to %s", len(pages), folder)
     return len(pages)
+
+
+def load_fresh_page(url: str, folder: Path, max_age_days: float = config.PAGE_CACHE_MAX_AGE_DAYS,
+                    now: datetime | None = None) -> Page | None:
+    """The saved page for `url` if it was downloaded less than `max_age_days`
+    ago (D-075), else None. A broken or undated file counts as not saved."""
+    try:
+        page = load_page(url, folder)
+    except (OSError, ValueError, TypeError) as error:
+        logger.warning("ignoring the unreadable saved page for %s: %s", url, error)
+        return None
+    if page is None:
+        return None
+    try:
+        fetched = datetime.fromisoformat(page.fetched_at)
+    except (TypeError, ValueError):
+        return None
+    if fetched.tzinfo is None:
+        fetched = fetched.replace(tzinfo=timezone.utc)
+    age = (now or datetime.now(timezone.utc)) - fetched
+    return page if age <= timedelta(days=max_age_days) else None
 
 
 def load_page(url: str, folder: Path = config.PAGES_DIR) -> Page | None:
