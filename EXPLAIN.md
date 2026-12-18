@@ -2341,7 +2341,7 @@ It runs on every answer sentence and every report key point, right after the cit
 
 **C-023: library messages in the output.** Each time the embedding model loaded, its library checked the Hugging Face website for a newer version (printing *"unauthenticated requests to the HF Hub"*) and drew progress bars. Now `load_local_first()` loads the model **from the copy already on your laptop** (`local_files_only=True`) and only downloads it if it's missing, the first time. `quiet_model_library()` turns off the progress bars. The command line now shows only the agent's own lines, and it no longer needs the internet just to start.
 
-**Checked:** 6 new tests, **440 passing**. Live: the Eiffel Tower and B cells questions gave counts that match every citation, and the output had no library lines.
+**Checked:** 6 new tests, **438 passing**. Live: the Eiffel Tower and B cells questions gave counts that match every citation, and the output had no library lines.
 
 #### Task: Automated tests for tools, chunking, retrieval and Q&A (done 2026-12-18)
 
