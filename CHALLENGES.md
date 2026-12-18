@@ -328,3 +328,9 @@ Copy this template, give it the next number, and fill it in:
 - **Verified:** with a fake Gemini that gets stuck and a fake clock: a try only gets the time that is left, no wait runs past the deadline, the slow fallback model gets only the remaining seconds, and the researcher keeps the other pages. Not yet seen on a real stuck page; the before/after comparison will show it.
 - **Status:** Fixed in code (2026-12-19); to be confirmed on real runs.
 
+## C-032: Google's daily limit ran out while our count said 193 of 500
+- **Symptom:** the before/after comparison (2026-12-19 01:19 IST) stopped after a few pages in both runs: "The free Gemini quota is used up for every model". Google's 429 named the daily limit (`GenerateRequestsPerDayPerProjectPerModel-FreeTier`, limit 500 for the main model and 20 for the fallback, resetting in 12 h), while `.\agent usage` said only 193 of 500 calls were used.
+- **Cause (most likely, not proven):** our usage ledger records only **successful** calls (D-074), but Google counts **requests**. Every failed try ("503 busy", timeouts, 429s) is a request too, and the logs since the day before hold 184 failed tries. The last two days were very busy at Google, so many tries failed. Pages read at the same time may add to it: three requests at once meet a busy Gemini three times.
+- **What it means:** `check_quota` can let a research start that will run out half-way, and "left today" is too high on busy days.
+- **Status:** Open. A fix would also count failed tries in the ledger; that changes what "used" means, so it waits for the user's OK. The comparison is to be run again after the limit resets (13:30 IST).
+

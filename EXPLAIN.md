@@ -2879,6 +2879,12 @@ When time is up it raises `LLMTimeLimitError`. That's a kind of `LLMError`, so c
 
 **Not seen yet:** a real stuck page. Google's busy spells come and go, so the before/after comparison will show whether it works on real runs.
 
+#### The before/after comparison (in progress)
+
+**A fair test:** if each run made its own plan, Gemini would choose different sub-questions and find different pages, and we couldn't tell whether a difference came from the parallel code or from luck. So `python -m scripts.measure_research "topic" --compare` makes **one plan**, then researches it twice: first one page at a time (the old way, without the 60 s limit), then three at a time (the new way). It prints time and report-quality numbers side by side: sources, notes, key points, sources cited, numbers not found in their sources, and failed sections.
+
+**The first attempt couldn't finish:** Google stopped both runs after a few pages because the **daily limit of 500 requests** was used up, while our own count said 193 (C-032). Our ledger counts only answers that worked; Google counts every request, including the "busy, try again" ones, and there were many of those in the last two days. The comparison will run again after the limit resets (13:30 IST).
+
 Two facts that shape the plan:
 - **One key for everyone.** On a public site, every user's research uses Ram's single free Gemini and Tavily quota (500 Gemini calls a day, 1,000 searches a month for the whole site). Since a research run uses about 20–50 calls, the per-user daily limits will be small.
 - **Faster has a ceiling.** Gemini's free tier allows 15 requests a minute, so a run of ~50 calls needs about 3–4 minutes of Gemini time no matter how cleverly we run things in parallel. That's why 9c measures where the time goes before changing anything.
