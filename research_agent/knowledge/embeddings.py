@@ -17,7 +17,7 @@ from collections.abc import Callable
 from typing import Any
 
 from research_agent import config
-from research_agent.knowledge.chunking import model_token_counter
+from research_agent.knowledge.chunking import load_local_first, model_token_counter
 
 logger = logging.getLogger(__name__)
 
@@ -48,7 +48,10 @@ class Embedder:
             from sentence_transformers import SentenceTransformer   # slow import: only when needed
 
             logger.info("loading embedding model %s", self.model_name)
-            self._model = SentenceTransformer(self.model_name, device="cpu")
+            self._model = load_local_first(
+                lambda local_only: SentenceTransformer(self.model_name, device="cpu", local_files_only=local_only),
+                f"the embedding model {self.model_name}",
+            )
         return self._model
 
     @property

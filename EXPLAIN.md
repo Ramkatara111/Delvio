@@ -2323,11 +2323,25 @@ Phases 3, 5 and 6 were built while Gemini's free quota was used up, so their Gem
 
 **About 120 Gemini calls in total**, under a quarter of the 500 per day. The logs show 2 busy answers (503) and 2 "per-minute limit" answers (429, **15 requests per minute**). Thanks to the C-016 logging, the log names that limit exactly, and both were retried automatically after 8–12 seconds.
 
-**Two new problems found by reading the output** (open):
+**Two new problems found by reading the output** (both fixed the same day, see below):
 - **C-022:** "According to *one* source… [1][2][3]": the words and the citations disagree.
 - **C-023:** messages from the embedding library ("unauthenticated requests to the HF Hub", progress bars) appear in the command line's output.
 
 **The lesson:** tests with fakes prove the code does what we *think* the AI will do; only real runs show what the AI *actually* does. Both new problems are about Gemini's or a library's real behaviour, which no fake would have shown.
+
+#### Fixes from the live checks: C-022 and C-023 (2026-12-18)
+
+**C-022: "According to one source" with three citations.** Gemini chooses the words; our code only checked the citation numbers. I first tried a stricter prompt rule, and it made things *worse*: Gemini started writing *"According to low reliability sources, … [1]…[9]"*, which was wrong about the count and wrong about the ratings (one of the nine was the official Eiffel Tower site). So now **code writes the count** (decision D-072). A small function, `match_source_count()` in [wording.py](research_agent/report/wording.py), finds "according to … source(s)" and puts in the true number of cited sources:
+```
+According to one source, … [1][2][3]            →  According to three sources, … [1][2][3]
+According to low reliability sources, … [1]…[9]  →  According to nine sources, … [1]…[9]
+According to some sources, … [12]               →  According to one source, … [12]
+```
+It runs on every answer sentence and every report key point, right after the citation check. The lesson: **if code can know a fact exactly, let code write it.** A prompt only makes the right words more likely.
+
+**C-023: library messages in the output.** Each time the embedding model loaded, its library checked the Hugging Face website for a newer version (printing *"unauthenticated requests to the HF Hub"*) and drew progress bars. Now `load_local_first()` loads the model **from the copy already on your laptop** (`local_files_only=True`) and only downloads it if it's missing, the first time. `quiet_model_library()` turns off the progress bars. The command line now shows only the agent's own lines, and it no longer needs the internet just to start.
+
+**Checked:** 6 new tests, **440 passing**. Live: the Eiffel Tower and B cells questions gave counts that match every citation, and the output had no library lines.
 
 #### Task: Automated tests for tools, chunking, retrieval and Q&A (done 2026-12-18)
 

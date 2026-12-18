@@ -676,6 +676,15 @@ Records important choices: what was decided, what else was considered, and why. 
 - **Reasons:** The user should always know what the agent is doing, and never lose a chat because of a short server hiccup. A research job can't survive a server restart (jobs live in memory, D-059); saying so plainly is better than a spinner that never ends.
 - **Consequences:** A 15-second health check is a tiny local request, no quota. Jobs are still lost when the server restarts (making them survive would need storing them on disk; not planned).
 
+## D-072: Code, not Gemini, writes how many sources a claim has
+- **Date:** 2026-12-18
+- **Status:** Decided
+- **Context:** C-022: answers and key points said "According to one source" while citing three, or "low reliability sources" for sources with mixed ratings.
+- **Options:** (a) a stricter prompt rule; (b) code rewrites the count from the real citations; (c) code writes the whole "According to …" part itself and Gemini never does.
+- **Decision:** (b) `match_source_count()` in `report/wording.py`, applied to every answer sentence (`qa/answer.py`) and key point (`report/synthesis.py`) after the citations are checked.
+- **Reasons:** (a) was tried and made it worse (Gemini began naming reliability levels); the count is a fact the code knows exactly. (c) would change every sentence's wording and the report's tone; (b) only corrects the one part that can be wrong.
+- **Consequences:** Gemini's other phrasings ("Other sources state …") are left alone; they don't name a number, so they can't be wrong about it.
+
 ---
 
 ## Open questions (need the user's approval — NOT decided)

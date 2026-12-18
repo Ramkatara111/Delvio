@@ -242,3 +242,13 @@ def test_prompt_rules_say_what_is_not_a_contradiction() -> None:
     assert '"2015" vs "June 2015"' in SYNTHESIS_SYSTEM_INSTRUCTION
     assert "Never\ninvent one" in SYNTHESIS_SYSTEM_INSTRUCTION
     assert 'MUST be "" - never guess one' in SYNTHESIS_SYSTEM_INSTRUCTION
+
+
+def test_source_count_in_a_key_point_matches_its_citations() -> None:
+    llm = FakeLLM(points(("According to some sources, Kim Benzie co-founded DeepSeek.", [2]),
+                         ("According to one source, it was founded in 2023.", [1, 2])))
+    result = synthesize_question(make_run().findings[0], make_run(), llm=llm)
+    assert [p.text for p in result.key_points] == [
+        "According to one source, Kim Benzie co-founded DeepSeek.",
+        "According to two sources, it was founded in 2023.",
+    ]

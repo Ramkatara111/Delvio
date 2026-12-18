@@ -34,6 +34,7 @@ from pydantic import BaseModel, ValidationError
 from research_agent import config
 from research_agent.agent.researcher import QuestionFindings, ResearchResult, Source
 from research_agent.llm import LLMClient, LLMError
+from research_agent.report.wording import match_source_count
 
 logger = logging.getLogger(__name__)
 
@@ -229,6 +230,7 @@ def check_key_point(
         problems.append(f"dropped point without a valid source: {text[:80]}")
         return None
     weak = all(allowed[sid].reliability == "low" for sid in valid)
+    text = match_source_count(text, len(valid))     # "one source" must cite one (C-022)
     return KeyPoint(text=text, source_ids=valid, weak=weak)
 
 

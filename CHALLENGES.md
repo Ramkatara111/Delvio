@@ -239,13 +239,17 @@ Copy this template, give it the next number, and fill it in:
 - **Date:** 2026-12-18
 - **Symptom:** In the live checks, the Eiffel Tower answer said *"According to one source, the Eiffel Tower was built between 1887 and 1889… [1][2][3]"*: one source in words, three in the citations. The B cells answer had the same pattern ("According to one source… [1]" is fine, but "According to some sources… [3][4]" mixes counts too).
 - **Cause:** The Q&A prompt (D-051) asks Gemini to word claims from weak sources carefully ("According to…"). Gemini picks the wording; code only checks the citation numbers, not whether the words match them.
-- **Solution:** not fixed yet. Options: let code write the "According to N sources" part from the real citation count, or tighten the prompt.
-- **Status:** Open
+- **Solution:** `match_source_count(text, n)` in `report/wording.py` (D-072) rewrites "according to [the] [one/some/several/other…] [low/medium/high reliability] source(s)" to the real number of cited sources ("According to three sources, …"), in every answer sentence and report key point. "According to another source" is kept when exactly one source is cited. The rest of the sentence is untouched.
+- **A first attempt failed:** asking for the right count in the prompt made Gemini write *"According to low reliability sources, … [1]…[9]"* (9 sources with mixed ratings, including the official site) and *"According to medium reliability sources, … [8]"* (one source, plural). It did the same once more with the original prompt, so the reliability word is also replaced by the true count. The prompt is back to its original wording.
+- **Verification:** 5 tests on the real sentences (`tests/test_wording.py`), plus one each for answers and key points; 440 tests pass. Live: Eiffel Tower → "According to three sources, … [1][2][3]"; B cells → "one source … [1]", "two sources … [2][3]", "three sources … [3][4][5]", "another source" with one citation.
+- **Lesson:** When a fact can be computed (how many sources are cited), let code write it; a prompt rule only makes the right words likelier.
+- **Status:** Fixed
 
 ## C-023: Hugging Face messages appear in the command line's output
 - **Date:** 2026-12-18
 - **Symptom:** During the live checks, `.\agent ask` and `.\agent research` printed lines from the embedding library between the agent's own lines: *"Warning: You are sending unauthenticated requests to the HF Hub…"*, *"Loading weights: 100%…"*, and with offline mode *"Could not reach the Hub…"*.
 - **Cause:** sentence-transformers checks the Hugging Face website for a newer model version each time it loads, and prints a progress bar. The model is already downloaded, so neither is needed.
-- **Solution:** not fixed yet (cosmetic: answers are correct). Likely fix: tell the library to use the downloaded copy only (`HF_HUB_OFFLINE=1`) and hide its progress bars when the agent loads the model.
-- **Status:** Open
+- **Solution:** `load_local_first()` in `knowledge/chunking.py` loads the embedding model and its tokenizer with `local_files_only=True`, so there is no website check (and no warning). Only if the model isn't downloaded yet does it download it, once. `quiet_model_library()` turns off the libraries' progress bars and notices. The agent's own log still says "loading embedding model …".
+- **Verification:** a test checks both paths (local copy found → no download; missing → downloaded once). Live, without any environment setting: `.\agent ask "…"` prints only the agent's lines (log file, question, answer, sources).
+- **Status:** Fixed
 

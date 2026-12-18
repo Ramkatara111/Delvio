@@ -30,6 +30,7 @@ from pydantic import BaseModel, ValidationError
 from research_agent import config
 from research_agent.llm import LLMClient, LLMError
 from research_agent.report.verify import unverified_numbers
+from research_agent.report.wording import match_source_count
 
 logger = logging.getLogger(__name__)
 
@@ -260,9 +261,11 @@ def check_answer(answer: Answer, llm_answer: _LLMAnswer) -> None:
                     other_urls=passage.other_urls,
                 ))
             numbers.append(source_ids[passage.url])
+        source_numbers = sorted(set(numbers))
+        text = match_source_count(text, len(source_numbers))     # "one source" must cite one (C-022)
         answer.sentences.append(AnswerSentence(
             text=text,
-            source_ids=sorted(set(numbers)),
+            source_ids=source_numbers,
             unverified=unverified_numbers(text, "\n".join(p.text for p in cited)),
         ))
 

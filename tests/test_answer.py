@@ -178,3 +178,13 @@ def test_empty_sentences_from_the_llm_are_skipped() -> None:
     llm = FakeLLM(reply(("   ", [1]), ("Founded by Liang Wenfeng.", [1])))
     answer = answer_question("Who founded DeepSeek?", kb=FakeKB(HITS), llm=llm)
     assert [s.text for s in answer.sentences] == ["Founded by Liang Wenfeng."]
+
+
+def test_source_count_in_words_matches_the_citations() -> None:
+    llm = FakeLLM(reply(("According to one source, DeepSeek is based in Hangzhou.", [2, 3]),
+                        ("According to some sources, it was founded by Liang Wenfeng.", [1])))
+    answer = answer_question("Where is DeepSeek?", kb=FakeKB(HITS), llm=llm)
+    assert [s.text for s in answer.sentences] == [
+        "According to two sources, DeepSeek is based in Hangzhou.",
+        "According to one source, it was founded by Liang Wenfeng.",
+    ]

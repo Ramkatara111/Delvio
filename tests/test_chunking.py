@@ -111,3 +111,25 @@ def test_overlap_is_dropped_when_a_long_sentence_would_not_fit_next_to_it() -> N
     chunks = chunk_text(text, max_length=10, overlap=4, length=count_words)
     assert all(chunk.size <= 10 for chunk in chunks)
     assert chunks[-1].text == "A long sentence with exactly eight words here."
+
+
+def test_models_load_from_the_local_copy_and_download_only_if_missing() -> None:
+    from research_agent.knowledge.chunking import load_local_first
+
+    tries = []
+
+    def present(local_only: bool) -> str:
+        tries.append(local_only)
+        return "model"
+
+    assert load_local_first(present, "test model") == "model" and tries == [True]   # no website request
+
+    tries.clear()
+
+    def missing(local_only: bool) -> str:
+        tries.append(local_only)
+        if local_only:
+            raise OSError("not in the local cache")
+        return "downloaded"
+
+    assert load_local_first(missing, "test model") == "downloaded" and tries == [True, False]
