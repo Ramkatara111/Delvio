@@ -324,5 +324,5 @@ Copy this template, give it the next number, and fill it in:
 - **Symptom:** the first real run with pages read at the same time (2 sub-questions × 3 pages, 2026-12-18 22:46, a sandbox) took **567 s**, slower per question than the 474 s, 4-question run of one-at-a-time research.
 - **Cause:** not the parallel code: the pages did overlap, and no per-minute limit was hit. Google was very busy (19 failed tries, mostly "503 UNAVAILABLE"). Two note calls got stuck: one fell back to the slower second model and took **120 s**; one took **297 s** (7 tries, two of them 2-minute timeouts on the fallback model). Every other note call took 1–13 s. With pages read at the same time, a sub-question's reflection waits for **all** of its pages, so the one stuck page held up the whole question. One at a time, the same stuck call would have cost the same ~5 minutes, so it was no faster that way either.
 - **What it shows:** reading at the same time can't hide a single call that takes minutes. Possible fixes: a time limit per page (give up on that page, keep the others), or a shorter timeout for the fallback model.
-- **Status:** Open. It changes when a page is given up on, so it needs the user's choice before the before/after comparison.
+- **Status:** Open; fix chosen by the user (D-089): a total time limit of 60 s per page's note-taking.
 

@@ -866,6 +866,15 @@ Records important choices: what was decided, what else was considered, and why. 
   - The researcher reads the pages a sub-question still needs as one batch, never more than the run budget allows (`Budget` counts under a lock), and reads further results only if some failed. Progress lines name their page, because the lines of pages read together interleave.
   - The scripted tests (fakes that answer in a fixed order) run one at a time on purpose; separate tests run three at a time and check order, overlap and the exact budget.
 
+## D-089: A time limit of 60 s per page's note-taking
+- **Date:** 2026-12-19 (task 9c, the user's choice; fixes C-031)
+- **Context:** since pages are read at the same time (D-088), a sub-question waits for its slowest page. A page's notes can take ~5 minutes on a busy day: each Gemini try may wait up to 120 s, with 3 tries per model and then the slower fallback model. In the first real run two pages took 120 s and 297 s, while first-try note calls take 1–13 s and most retried ones finish within 35 s.
+- **Options:** (A) a total time limit per page; (B) only shorter timeouts in the settings; (C) reflect without the slowest page and add its notes later; (D) change nothing and compare speed on several runs.
+- **Choice:** **A, with 60 s.** When a page's note-taking runs out of time, the page is skipped as "took too long" and the question carries on with its other pages; if that leaves too few sources, the reflection searches for more as usual.
+- **How:** a *deadline* passed into the LLM client: no new try starts after it, and each try's waiting (timeout and pause) is cut to the time left. A thread can't be stopped from outside, so the call itself must notice the deadline.
+- **Reasons:** a question can never wait more than about a minute for one page, whatever the cause; nothing else changes. Pros of the others: B is smaller but still allows ~3-minute pages and makes long answers fail everywhere; C keeps every page but decides "enough?" without all the notes; D leaves busy days slow.
+- **Cost:** a page that would have answered after a minute is lost. 60 s keeps almost every page seen so far.
+
 ## Open questions (need the user's approval — NOT decided)
 
 Phase 9 (D-080), each asked with options and pros/cons when its task starts:
