@@ -808,10 +808,20 @@ Records important choices: what was decided, what else was considered, and why. 
 - **Checked by measuring, not by eye:** a small script in the browser computes the contrast of every visible text against its real background (the WCAG rule: at least 4.5 : 1, or 3 : 1 for large text). Disabled buttons are allowed to be faint.
 - **Rule for later:** every new coloured element gets its `dark:` partner by the same rule (CLAUDE.md).
 
+## D-084: Deleting research — check the other saved runs for shared passages
+- **Date:** 2026-12-18
+- **Status:** Decided (the user's choice; built in the next 9b task)
+- **Context:** Deleting a research must remove its notes and passages from the knowledge base, so Ask can no longer answer from it, but keep anything another saved research still uses. Today each stored item has only one `run` label: a page's chunks carry the name of the *last* research that read the page (same id, overwritten), and an exact copy of a note is merged into the *first* research's item (D-045). So deleting "everything labelled with this run" could remove passages another research needs.
+- **Measured:** of 236 pages read by the 16 saved runs, 1 was read by two runs (the two DeepSeek runs); of 1,616 distinct notes, none appear in two. Rare today, more likely with the page cache (D-075) and repeated topics.
+- **Options:**
+  - **A. Check the other runs at delete time (chosen).** Read the remaining run files and keep every page, passage and note one of them still uses. No change to stored data; the run files stay the single source of truth. A delete reads every run file (about a second for 16; slower with hundreds).
+  - **B. Label every passage with all its researches.** Exact and fast at any size, but a data-format change: every add must keep the list right, and the ~5,000 stored items need a one-time relabel.
+  - **C. Rebuild the knowledge base after each delete.** Simplest and always correct, but re-embeds ~5,000 texts (minutes) each time, and the agent can't answer meanwhile.
+- **Reasons:** sharing is rare, the number of runs is small, and A needs no migration and no change to adding research: the least code that is always right.
+
 ## Open questions (need the user's approval — NOT decided)
 
 Phase 9 (D-080), each asked with options and pros/cons when its task starts:
-- **9b — shared passages:** how the knowledge base records which researches use each passage, so deleting one research keeps what another still uses (a data-format change).
 - **9c — parallel design:** which steps run at the same time (pages, sub-questions, or both) and how the per-minute limit is shared.
 - **9d — login method:** e.g. email + password, or "sign in with Google/GitHub".
 - **9d — user database:** where users and their data are stored, and how each user's knowledge base is kept separate.

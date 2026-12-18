@@ -2623,6 +2623,14 @@ _How it got here:_ the first version had three buttons (Light, Dark, Auto). Afte
 
 **Lesson:** checking "readable" isn't only about colours. Adding even one small button can push something else off a small screen, so every layout change gets a look at phone width too.
 
+#### Task 9b.1: deciding how to handle shared passages (decided 2026-12-18)
+
+**The problem.** Two researches can read the same web page. The knowledge base stores that page's passages only **once** (storing it twice would make search show duplicates), and each passage remembers only one research. So "delete everything belonging to research X" could also delete passages that research Y still needs, and Ask would quietly stop answering Y's questions.
+
+**Measured first:** of 236 pages your 16 saved researches read, only 1 is shared (by the two DeepSeek runs), and none of the 1,616 notes.
+
+**Your choice (D-084): check the other researches at delete time.** Each saved research has its run file, which lists every page it read and every note it took. When you delete one, the agent reads the *other* run files and keeps anything they still use; the rest goes. Like clearing out a shared fridge: before throwing a jar away, you check whether anyone else's name is on the shopping list for it. The stored data doesn't change shape, and adding research works exactly as before.
+
 Two facts that shape the plan:
 - **One key for everyone.** On a public site, every user's research uses Ram's single free Gemini and Tavily quota (500 Gemini calls a day, 1,000 searches a month for the whole site). Since a research run uses about 20–50 calls, the per-user daily limits will be small.
 - **Faster has a ceiling.** Gemini's free tier allows 15 requests a minute, so a run of ~50 calls needs about 3–4 minutes of Gemini time no matter how cleverly we run things in parallel. That's why 9c measures where the time goes before changing anything.
