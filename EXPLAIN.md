@@ -2695,6 +2695,19 @@ So deleting does what it promises: what only the deleted research had is gone, a
 - **A restart has to really happen.** The first two "restarts" left the old server running (a new `.\agent serve` stops at once if port 8000 is taken). Asking the server itself whether it allows DELETE, and when its program started, showed which code was really answering, before anything was spent.
 - **The server log records every delete** (`logs/<time>_serve.log`): which research, how many notes, passages and pages. That's how we could see exactly when a research was deleted and what went with it. A delete can't be undone, so this record matters.
 
+#### Your change: a "⋯" menu with Rename, Pin and Delete (planned 2026-12-18, D-085)
+
+The trash icons will be replaced by a **"⋯" menu** on each saved research, with **Rename**, **Pin/Unpin** and **Delete**. It appears when the mouse is over a research, always shows on phones, and can be reached with the keyboard.
+
+**The first decision: where the server keeps the new names and pins** (your choice): **one small JSON file**, `data/library.json`, like a sticky note next to the filing cabinet:
+```json
+{"20261218-134911_how-do-heat-pumps-work": {"title": "Heat pumps (for Ram)", "pinned": true}}
+```
+- The research's own files, report and knowledge-base items are **never renamed**: the run name stays the label everything else uses, and the note only says how to *show* it.
+- No entry means "the original title, not pinned", so old research needs nothing.
+- It's written safely: to a temporary file first, then swapped in, so a crash half-way can't leave a broken file.
+- With user accounts (9d), the note can get one level per user, or move into the user database chosen then.
+
 Two facts that shape the plan:
 - **One key for everyone.** On a public site, every user's research uses Ram's single free Gemini and Tavily quota (500 Gemini calls a day, 1,000 searches a month for the whole site). Since a research run uses about 20–50 calls, the per-user daily limits will be small.
 - **Faster has a ceiling.** Gemini's free tier allows 15 requests a minute, so a run of ~50 calls needs about 3–4 minutes of Gemini time no matter how cleverly we run things in parallel. That's why 9c measures where the time goes before changing anything.

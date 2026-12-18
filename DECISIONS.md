@@ -821,6 +821,17 @@ Records important choices: what was decided, what else was considered, and why. 
 - **Command and endpoint (task 9b.3):** `.\agent delete` refuses while the web server runs (port 8000 in use): ChromaDB keeps its search index in each program's memory, so the server would not see a delete made by another program; delete in the website instead, or stop the server. The server refuses (409) while a research job runs, because that job may be saving one of the pages being removed. CORS (D-063) now allows `DELETE`, still only from the React app's address.
 - **Built (task 9b.2):** `delete_research()` in `agent/delete.py`, in a fixed order: knowledge base → saved pages → reports → run file (last, so a delete that fails half-way can be repeated). A note is removed if its text belongs to no remaining run; a passage if none of its pages was read by a remaining run. Kept items lose every trace of the deleted research: its run name and topic are replaced by a remaining run's, and pages only it read leave the item's URL list (C-029). If another run file can't be read, nothing is deleted.
 
+## D-085: A "⋯" menu with Rename, Pin and Delete; names and pins in one JSON file
+- **Date:** 2026-12-18
+- **Status:** Decided (storage); building
+- **Context:** The user replaced the trash icons (9b.4) with a "⋯" menu on each saved research (on hover; always on phones; keyboard reachable) offering Rename, Pin/Unpin and Delete. Renaming changes only the shown title; pinned research goes to the top under "Pinned". Both must be saved **on the server**, survive reloads and restarts, and later become each user's own (9d).
+- **Options for where the server keeps names and pins:**
+  1. **One small JSON file**, `data/library.json`: `{"<run name>": {"title": "…", "pinned": true}}`. Readable, nothing to install, written safely (temporary file, then swapped in). In 9d it can gain one level per user or move into the user database chosen then. Not built for many users writing at once (a 9d question anyway).
+  2. Fields inside each run file: no extra file, but rewrites research files for a display change, and one shared research couldn't have a different name per user.
+  3. A SQLite database: grows well into accounts, but more to set up now and best decided together with the 9d user database.
+- **Choice:** Option 1 (the user's choice).
+- **Rules:** the run name stays the key everywhere (files, reports, knowledge base); a missing entry means "original title, not pinned"; deleting a research removes its entry; titles are trimmed, may not be empty, and have a length limit.
+
 ## Open questions (need the user's approval — NOT decided)
 
 Phase 9 (D-080), each asked with options and pros/cons when its task starts:
