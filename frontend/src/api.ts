@@ -93,6 +93,7 @@ export interface ResearchResult {
   chunks_added: number
   report_name: string | null
   summary: string[]
+  cost?: string // what the run spent, e.g. "35 Gemini calls (…), 9 web searches" (D-074)
 }
 
 export type JobStatus = 'queued' | 'running' | 'done' | 'failed'

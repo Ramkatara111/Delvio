@@ -42,6 +42,7 @@ class Done:
         point = type("Point", (), {"text": "Coffee is widely drunk."})()
         self.report = type("Report", (), {"summary": [point]})()
         self.report_file = "reports/coffee.md"
+        self.cost = None
 
 
 def test_research_prints_the_summary_and_report_path(monkeypatch) -> None:

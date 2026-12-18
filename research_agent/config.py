@@ -168,6 +168,11 @@ CHUNK_OVERLAP_TOKENS: int = 50    # tokens repeated from the end of the previous
 RESEARCH_MAX_SEARCHES: int = 12      # Tavily credits per run
 RESEARCH_MAX_LLM_CALLS: int = 45     # Gemini calls per run (notes + reflections)
 
+# What the free tiers allow, and where real usage is recorded (D-074).
+USAGE_FILE: Path = DATA_DIR / "usage.jsonl"   # one line per real Gemini call or web search
+GEMINI_DAILY_LIMIT: int = 500        # main model's free requests per day (C-016), reset midnight Pacific
+TAVILY_MONTHLY_LIMIT: int = 1000     # free Tavily searches (credits) per month
+
 
 class MissingAPIKeyError(RuntimeError):
     """Raised when a required API key is not set in .env."""

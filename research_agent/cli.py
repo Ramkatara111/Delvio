@@ -51,6 +51,7 @@ def build_parser() -> argparse.ArgumentParser:
                           help=f"pages read per sub-question (default {config.RESEARCH_PAGES_PER_QUESTION})")
 
     commands.add_parser("list", help="list past research and their reports")
+    commands.add_parser("usage", help="show the free quota used today and this month")
     serve = commands.add_parser("serve", help="start the web server (for the React app)")
     serve.add_argument("--port", type=int, default=config.API_PORT, help=f"default {config.API_PORT}")
     show = commands.add_parser("show", help="print the report of one past research")
@@ -84,6 +85,8 @@ def main(argv: list[str] | None = None, say: Say = print, ask_user: Callable[[st
 
     if args.command == "list":
         return list_command(say)
+    if args.command == "usage":
+        return usage_command(say)
     if args.command == "show" and not args.write:
         return show_command(args.choice, False, say)
     log_file = setup_logging(args.command)
@@ -169,6 +172,31 @@ def write_report_for(item, reports_dir, say: Say):
     return save_report(render_markdown(report), report.topic, folder=reports_dir, name=item.name)
 
 
+# --- usage ----------------------------------------------------------------------------
+
+def quota_line(ledger=None) -> str:
+    """e.g. 'Used today: 154 of 500 free Gemini calls; this month: 61 of 1000 web searches.'"""
+    from research_agent.usage import UsageLedger
+    ledger = ledger or UsageLedger()
+    today, month = ledger.quota_day(), ledger.month()
+    return (f"Used today: {today.gemini_calls} of {config.GEMINI_DAILY_LIMIT} free Gemini calls; "
+            f"this month: {month.searches} of {config.TAVILY_MONTHLY_LIMIT} web searches.")
+
+
+def usage_command(say: Say, ledger=None) -> int:
+    """Print the free quota used today (Gemini) and this month (web searches)."""
+    from research_agent.usage import UsageLedger, research_estimate
+    ledger = ledger or UsageLedger()
+    today = ledger.quota_day()
+    say(f"Today (since midnight Pacific time): {today.describe()}.")
+    say(quota_line(ledger))
+    biggest = research_estimate(config.PLAN_MAX_QUESTIONS, config.RESEARCH_PAGES_PER_QUESTION)
+    say(f"A full research run with report uses at most {biggest.gemini_calls} Gemini calls "
+        f"and {biggest.searches} web searches.")
+    say("Counted from data/usage.jsonl: calls made outside this program (e.g. AI Studio) are not included.")
+    return 0
+
+
 # --- research -------------------------------------------------------------------------
 
 def research_command(topic: str, questions: int, pages: int, kb, say: Say) -> bool:
@@ -176,19 +204,24 @@ def research_command(topic: str, questions: int, pages: int, kb, say: Say) -> bo
     from research_agent.agent.orchestrator import research_and_report
     from research_agent.agent.planner import PlanError
     from research_agent.llm import LLMError
-
     from research_agent.progress import ProgressTracker
+    from research_agent.usage import NotEnoughQuota
 
     start = time.time()
     tracker = ProgressTracker(ProgressPrinter(say), stages=["plan", "research", "store", "report"])
     try:
         done = research_and_report(topic, questions=questions, pages=pages, progress=tracker, kb=kb)
+    except NotEnoughQuota as error:
+        say(f"Research not started: {error}")
+        return False
     except (PlanError, LLMError) as error:
         say(f"Research failed: {error}")
         return False
     added = done.outcome.added
     say(f"\nResearched in {time.time() - start:.0f}s: {len(done.outcome.result.sources)} sources; "
         f"{added.notes if added else 0} notes and {added.chunks if added else 0} chunks added to the knowledge base.")
+    if done.cost is not None:
+        say(f"Cost: {done.cost.describe()}. {quota_line()}")
     if done.report is not None:
         say("\nSummary:")
         for point in done.report.summary:
@@ -315,10 +348,14 @@ class Asker:
         from research_agent.agent.planner import PlanError
         from research_agent.llm import LLMError
         from research_agent.qa.answer import Answer, answer_question, format_answer
+        from research_agent.usage import NotEnoughQuota
 
         try:
             outcome = research_topic(question, questions=config.QA_RESEARCH_QUESTIONS,
                                      pages=config.QA_RESEARCH_PAGES, progress=self.say, kb=self.chat.kb)
+        except NotEnoughQuota as error:
+            self.say(f"Research not started: {error}")
+            return Answer(question=question)
         except (PlanError, LLMError) as error:
             self.say(f"Research failed: {error}")
             return Answer(question=question)

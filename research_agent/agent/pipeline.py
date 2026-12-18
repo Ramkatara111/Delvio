@@ -13,7 +13,8 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+from datetime import datetime
 from pathlib import Path
 
 from research_agent import config
@@ -22,6 +23,7 @@ from research_agent.agent.planner import make_plan
 from research_agent.agent.researcher import Researcher, ResearchResult
 from research_agent.agent.run_store import save_run
 from research_agent.progress import start_stage
+from research_agent.usage import UsageLedger, check_quota, now_utc
 
 logger = logging.getLogger(__name__)
 
@@ -34,6 +36,7 @@ class ResearchOutcome:
     run_file: Path                  # the saved run (data/runs/...)
     pages_saved: int                # full page texts saved (data/pages/...)
     added: object | None = None     # the knowledge base's AddResult, or None if not stored
+    started: datetime = field(default_factory=now_utc)   # when the run began: its cost is counted from here
 
 
 def research_topic(
@@ -47,12 +50,18 @@ def research_topic(
     researcher: Researcher | None = None,
     runs_dir: Path = config.RUNS_DIR,
     pages_dir: Path = config.PAGES_DIR,
+    usage: UsageLedger | None = None,
 ) -> ResearchOutcome:
     """Plan and research `topic`, save the run and its pages, and add it to the
     knowledge base (unless `store_in_kb` is False).
 
-    Raises PlanError or LLMError if the plan can't be made (nothing is saved then).
+    Raises PlanError or LLMError if the plan can't be made (nothing is saved then),
+    and NotEnoughQuota if the free quota left today would run out half-way
+    (checked for real runs, or when a `usage` ledger is passed in; D-074).
     """
+    started = now_utc()
+    if usage is not None or plan_maker is make_plan:
+        check_quota(questions, pages, usage)
     # Stages are announced for live progress (D-057); a ProgressTracker turns them into events.
     start_stage(progress, "plan", message=f"Planning: {topic}")
     plan = plan_maker(topic, max_questions=questions)
@@ -64,7 +73,7 @@ def research_topic(
     run_file = save_run(result, runs_dir)
     pages_saved = save_pages(researcher.pages_used(result), pages_dir)
     logger.info("research on %r saved to %s with %d page text(s)", topic, run_file, pages_saved)
-    outcome = ResearchOutcome(result=result, run_file=run_file, pages_saved=pages_saved)
+    outcome = ResearchOutcome(result=result, run_file=run_file, pages_saved=pages_saved, started=started)
     if store_in_kb and result.sources:
         if kb is None:
             from research_agent.knowledge.store import KnowledgeBase   # loads ChromaDB (slow)

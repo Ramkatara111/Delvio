@@ -19,6 +19,7 @@ from tavily import TavilyClient
 from tavily import errors as tavily_errors
 
 from research_agent import config
+from research_agent.usage import SEARCH, UsageLedger
 
 logger = logging.getLogger(__name__)
 
@@ -57,6 +58,7 @@ class WebSearch:
         retry_delay: float = config.SEARCH_RETRY_DELAY,
         client: Any = None,
         sleep: Callable[[float], None] = time.sleep,
+        usage: UsageLedger | None = None,
     ) -> None:
         self.max_results = max_results
         self.depth = depth
@@ -64,6 +66,8 @@ class WebSearch:
         self.attempts = attempts
         self.retry_delay = retry_delay
         self._sleep = sleep
+        # Every real search costs 1 free credit: record it (D-074). Fakes record nothing.
+        self._usage = usage if usage is not None or client is not None else UsageLedger()
         self._client = client or TavilyClient(api_key=config.get_api_key("TAVILY_API_KEY"))
 
     def search(self, query: str) -> list[SearchResult]:
@@ -86,6 +90,8 @@ class WebSearch:
         except SearchError as error:
             logger.warning("search %r failed: %s", query, error)
             raise
+        if self._usage:
+            self._usage.record(SEARCH, query=query)
         results = self._parse_results(raw)
         logger.debug("search %r: %d results in %.1fs", query, len(results), time.time() - start)
         for result in results:

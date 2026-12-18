@@ -96,6 +96,7 @@ class FakeOutcome:
     def __init__(self, tmp_path, sources: bool) -> None:
         self.run_file = tmp_path / "20261218-000000_coffee.json"
         self.result = type("Run", (), {"sources": ["s"] if sources else [], "findings": ["f1", "f2"]})()
+        self.started = __import__("research_agent.usage", fromlist=["now_utc"]).now_utc()
 
 
 def test_research_and_report_saves_a_report(tmp_path, monkeypatch) -> None:
@@ -107,8 +108,16 @@ def test_research_and_report_saves_a_report(tmp_path, monkeypatch) -> None:
     monkeypatch.setattr(writer, "render_markdown", lambda r: "# Coffee")
     saved = {}
     monkeypatch.setattr(writer, "save_report", lambda md, topic, name=None: saved.update(md=md, name=name) or tmp_path / "r.md")
-    result = orchestrator.research_and_report("coffee", kb=object())
+    from research_agent.usage import GEMINI, SEARCH, UsageLedger
+    ledger = UsageLedger(tmp_path / "usage.jsonl")
+    ledger.path.write_text('{"time": "2026-01-01T00:00:00+00:00", "kind": "gemini"}\n')   # an older run: not counted
+    outcome = FakeOutcome(tmp_path, sources=True)          # the run starts now
+    ledger.record(GEMINI, prompt_tokens=500, reply_tokens=50)   # in the run's first second: counted
+    ledger.record(SEARCH, query="coffee")
+    monkeypatch.setattr(pipeline, "research_topic", lambda topic, **kw: outcome)
+    result = orchestrator.research_and_report("coffee", kb=object(), usage=ledger)
     assert result.report_file == tmp_path / "r.md" and result.report is report
+    assert (result.cost.gemini_calls, result.cost.prompt_tokens, result.cost.searches) == (1, 500, 1)
     assert saved == {"md": "# Coffee", "name": "20261218-000000_coffee"}       # same name as the run
 
 
@@ -116,7 +125,9 @@ def test_no_sources_means_no_report(tmp_path, monkeypatch) -> None:
     import research_agent.agent.pipeline as pipeline
     monkeypatch.setattr(pipeline, "research_topic", lambda topic, **kw: FakeOutcome(tmp_path, sources=False))
     messages = []
-    result = orchestrator.research_and_report("coffee", kb=object(), progress=messages.append)
+    from research_agent.usage import UsageLedger
+    result = orchestrator.research_and_report("coffee", kb=object(), progress=messages.append,
+                                              usage=UsageLedger(tmp_path / "usage.jsonl"))
     assert result.report_file is None and "no report" in messages[-1]
 
 

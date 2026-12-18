@@ -33,6 +33,7 @@ export default function ResearchResult({ job, onNew, onOpenReport }: Props) {
         {result.sources} sources · {result.notes_added} notes and {result.chunks_added} page passages added to the
         knowledge base · {result.report_name ? 'report saved' : result.sources === 0 ? 'no report (no usable sources)' : 'no report'}
       </p>
+      {result.cost && <p className="mt-1 text-xs text-green-800">Cost: {result.cost} (free quota)</p>}
       {result.summary.length > 0 && (
         <ul className="mt-3 list-disc space-y-1 pl-5 text-sm text-slate-800">
           {result.summary.map((sentence, i) => (

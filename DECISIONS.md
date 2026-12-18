@@ -694,6 +694,15 @@ Records important choices: what was decided, what else was considered, and why. 
 - **Reasons:** Free to score, the same every time, and easy to follow. The gold words already accept different spellings ("5.576" or "5.6m").
 - **Consequences:** A right answer worded very differently would count as a miss; the misses list prints the answer so a person can check. 23 + 7 questions are a small set, written by me: good for catching a change that makes things worse, not a proof of accuracy in general. A full run costs about 26 Gemini calls.
 
+## D-074: Recording usage in a ledger, and checking the quota before research
+- **Date:** 2026-12-18
+- **Status:** Decided
+- **Context:** Phase 7 asks to measure and limit cost. Each run already had limits (12 searches, 45 research calls, D-029), but nothing counted the planning and report calls or the tokens for a whole run, and nothing knew how much of the day's 500 free Gemini calls was left. On 2026-12-17 that ended with reports whose sections could not be written (C-016).
+- **Options:** (a) read the counts back from the log files; (b) count in memory inside each run; (c) a small ledger file: one JSON line per real call.
+- **Decision:** (c) `data/usage.jsonl`, written by `LLMClient` and `WebSearch` after each successful real call (with fake clients nothing is written). A run's cost = the ledger lines since it started. Before research, `check_quota()` compares what is left today (Gemini, from midnight Pacific) and this month (searches) with the most the run can use, and raises `NotEnoughQuota` with a clear message if it doesn't fit. New command `.\agent usage`.
+- **Reasons:** Logs are for people and change format; in-memory counts are lost between programs (command line, web server), while the free limits are per day across all of them. A ledger line is tiny and survives restarts. A new file adds to the data; no existing format changes.
+- **Consequences:** Calls made outside this project (e.g. AI Studio) and calls before the ledger existed (before 2026-12-18 14:31 IST) are not counted, so "left today" is an estimate. The check uses the worst case for the run size, so a run can be refused while it might have fitted; fewer sub-questions or pages then help. The file grows by ~100 bytes per call; it can be deleted at any time (only the current day and month matter).
+
 ---
 
 ## Open questions (need the user's approval — NOT decided)

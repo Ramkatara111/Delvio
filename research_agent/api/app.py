@@ -80,6 +80,7 @@ def make_research_runner(knowledge_base):
             "chunks_added": added.chunks if added else 0,
             "report_name": done.report_file.stem if done.report_file else None,
             "summary": [point.text for point in done.report.summary] if done.report else [],
+            "cost": done.cost.describe() if done.cost else "",
         }
 
     return run

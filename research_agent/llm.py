@@ -26,6 +26,7 @@ from google import genai
 from google.genai import errors, types
 
 from research_agent import config
+from research_agent.usage import GEMINI, UsageLedger
 
 logger = logging.getLogger(__name__)
 
@@ -89,12 +90,16 @@ class LLMClient:
         client: Any = None,
         sleep: Callable[[float], None] = time.sleep,
         clock: Callable[[], float] = time.time,
+        usage: UsageLedger | None = None,
     ) -> None:
         """Create the client.
 
         `client`, `sleep` and `clock` exist so tests can pass in a fake
         Gemini, a fake sleep and a fake clock (no real network calls, no
         real waiting). Normal code leaves them out.
+
+        Every successful real call is recorded in the usage ledger (D-074);
+        with a fake `client` nothing is recorded unless `usage` is given.
         """
         self.models = models or [config.GEMINI_MODEL, config.GEMINI_FALLBACK_MODEL]
         self.attempts_per_model = attempts_per_model
@@ -107,6 +112,9 @@ class LLMClient:
         # Models whose quota is used up, with the time (clock()) it resets.
         # Kept for the life of this client, so later calls skip them at once.
         self._out_of_quota_until: dict[str, float] = {}
+        if usage is None and client is None:
+            usage = UsageLedger()           # real Gemini: record what we spend
+        self._usage = usage
         if client is None:
             client = genai.Client(
                 api_key=config.get_api_key("GEMINI_API_KEY"),
@@ -210,6 +218,9 @@ class LLMClient:
                             purpose, model, answer.prompt_tokens, answer.reply_tokens,
                             answer.seconds, answer.attempts,
                         )
+                        if self._usage:
+                            self._usage.record(GEMINI, model=model, purpose=purpose,
+                                               prompt_tokens=answer.prompt_tokens, reply_tokens=answer.reply_tokens)
                         return answer
 
                     # Wait before retrying the same model, longer each time

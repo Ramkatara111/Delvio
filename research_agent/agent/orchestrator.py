@@ -94,6 +94,7 @@ class ResearchReport:
     outcome: object                  # pipeline.ResearchOutcome
     report_file: Path | None         # the saved Markdown report, or None
     report: object | None = None     # writer.Report
+    cost: object | None = None       # usage.Usage: what the whole run spent (D-074)
 
 
 def research_and_report(
@@ -102,19 +103,30 @@ def research_and_report(
     pages: int = config.RESEARCH_PAGES_PER_QUESTION,
     progress: Callable[[str], None] = lambda message: None,
     kb=None,
+    usage=None,
 ) -> ResearchReport:
     """The research path: research and store the topic (pipeline), then write
-    and save its report. Planning failures raise PlanError / LLMError."""
+    and save its report. Planning failures raise PlanError / LLMError; not
+    enough free quota left raises NotEnoughQuota. `usage` is the ledger the
+    run's cost is read from (tests pass their own)."""
     from research_agent.agent.pipeline import research_topic
     from research_agent.report.writer import render_markdown, save_report, write_report
 
-    outcome = research_topic(topic, questions=questions, pages=pages, progress=progress, kb=kb)
+    outcome = research_topic(topic, questions=questions, pages=pages, progress=progress, kb=kb, usage=usage)
     if not outcome.result.sources:
         progress("No usable sources were found, so there is no report.")
-        return ResearchReport(outcome=outcome, report_file=None)
+        return ResearchReport(outcome=outcome, report_file=None, cost=run_cost(outcome, usage))
     from research_agent.progress import start_stage
     start_stage(progress, "report", steps=len(outcome.result.findings), message="Writing the report")
     report = write_report(outcome.result, progress=progress)
     path = save_report(render_markdown(report), report.topic, name=outcome.run_file.stem)
     logger.info("report for %r saved to %s", topic, path)
-    return ResearchReport(outcome=outcome, report_file=path, report=report)
+    return ResearchReport(outcome=outcome, report_file=path, report=report, cost=run_cost(outcome, usage))
+
+
+def run_cost(outcome, usage=None):
+    """What the run spent, from the usage ledger (plan, research, retries and report)."""
+    from research_agent.usage import UsageLedger
+    cost = (usage or UsageLedger()).between(outcome.started)
+    logger.info("run cost: %s", cost.describe())
+    return cost

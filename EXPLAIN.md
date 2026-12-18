@@ -2400,6 +2400,36 @@ I had searched the passages for a few keywords instead of reading them. The fix 
 
 **Honest limits:** 30 questions that I wrote myself are a small set. A perfect score shows nothing obvious is broken, not that every answer will be right. The checks are strict word matches, so a correct answer in very different words would count as a miss. That's why the report prints each miss for a person to read. Ideas like an "LLM as judge" (a second AI grading the answers) would cost a call per question and could themselves be wrong.
 
+#### Task: Measure and limit cost (done 2026-12-18)
+
+Everything is free, but the free tiers have **limits**: 500 Gemini calls a day (reset at midnight Pacific, about 13:30 IST) and 1,000 web searches a month. On the first day we ran out half-way through a report (C-016). This task makes the agent **know what it spends** and **refuse to start what it can't finish** (decision D-074).
+
+**1. A usage ledger.** Think of a fuel log: every real Gemini call and web search adds one line to `data/usage.jsonl`:
+```json
+{"time": "2026-12-18T09:01:13+00:00", "kind": "gemini", "model": "gemini-2.5-flash", "purpose": "_LLMPlan", "prompt_tokens": 202, "reply_tokens": 97}
+{"time": "2026-12-18T09:01:17+00:00", "kind": "search", "query": "how electric bikes work components"}
+```
+It's written in the two places that talk to the outside world, `LLMClient` and `WebSearch`, so nothing can be missed. With fake clients (tests) nothing is written.
+
+**2. The cost of each run** is simply the ledger lines since the run started: planning, research, retries and the report together. It's printed at the end:
+```
+Cost: 16 Gemini calls (37,628 tokens in, 3,816 out), 4 web searches. Used today: 16 of 500 free Gemini calls; this month: 4 of 1000 web searches.
+```
+The React app shows the same cost line in its "Research finished" box.
+
+**3. A check before research starts.** The run limits from Phase 2 (12 searches, 45 research calls per run) give the **most** a run can use. A full run with its report is at most 52 Gemini calls and 12 searches. Before planning, `check_quota()` compares that with what's left today and this month. If it doesn't fit, the run doesn't start:
+> *Research not started: Only about 10 of the 500 free Gemini calls are left today, and this research can use up to 22. The limit resets at midnight Pacific time (about 13:30 IST). Try fewer sub-questions or pages, or wait.*
+
+That's much better than a half-written report. The check runs in the shared pipeline, so the command line, the chat's research offer and the web server all get it.
+
+**4. `.\agent usage`** shows today and this month at any time.
+
+**A bug the tests caught:** the ledger stores times to the second, but a run's start time has microseconds. A call in the run's first second (e.g. 09:01:13) looked *earlier* than the start (09:01:13.4) and wasn't counted. Comparing whole seconds fixed it.
+
+**Live check:** a small research on electric bikes reported 16 Gemini calls and 4 searches, and the log showed the same 16 calls, purpose by purpose (1 plan, 8 notes, 4 reflections, 2 report sections, 1 summary).
+
+**Honest limits:** the ledger only sees calls made by this project since it was added (calls in AI Studio, or the ~300 made earlier today, aren't in it), so "left today" is an estimate.
+
 ### Phase 8 — Polish and documentation
 _Not built yet._
 
