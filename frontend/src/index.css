@@ -2,3 +2,7 @@
 @import "tailwindcss";
 /* Ready-made styles for long formatted text (headings, lists, links): the `prose` class. */
 @plugin "@tailwindcss/typography";
+/* Day/night theme (D-081): `dark:` classes apply while <html> has the class "dark",
+   which src/theme.ts sets from the user's choice (instead of Tailwind's default,
+   which follows only the computer's setting). */
+@custom-variant dark (&:where(.dark, .dark *));

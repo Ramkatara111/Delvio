@@ -13,8 +13,10 @@ import ChatPage from './components/ChatPage'
 import ReportView from './components/ReportView'
 import ResearchPage from './components/ResearchPage'
 import Sidebar from './components/Sidebar'
+import ThemeSwitch from './components/ThemeSwitch'
 import TopicView from './components/TopicView'
 import { useResearchJob } from './useResearchJob'
+import { useTheme } from './useTheme'
 
 /** The connection check: is the agent's server reachable, and what has been researched? */
 type Status =
@@ -35,6 +37,7 @@ async function loadStatus(): Promise<Status> {
 
 export default function App() {
   const [status, setStatus] = useState<Status>({ state: 'checking' })
+  const [theme, setTheme] = useTheme()
 
   // Each "Try again" click bumps this number, which runs the connection check again.
   const [attempt, setAttempt] = useState(0)
@@ -98,8 +101,8 @@ export default function App() {
   }
 
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-800">
-      <header className="border-b border-slate-200 bg-white">
+    <div className="min-h-screen bg-slate-50 text-slate-800 dark:bg-slate-950 dark:text-slate-200">
+      <header className="border-b border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
         <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-6 py-4">
           <h1 className="text-xl font-semibold">AI Research Agent</h1>
           <nav className="flex gap-1 text-sm">
@@ -107,13 +110,16 @@ export default function App() {
               <button
                 key={name}
                 onClick={() => showTab(name)}
-                className={`rounded-md px-3 py-1.5 ${tab === name && showingTab ? 'bg-slate-900 text-white' : 'hover:bg-slate-100'}`}
+                className={`rounded-md px-3 py-1.5 ${tab === name && showingTab ? 'bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900' : 'hover:bg-slate-100 dark:hover:bg-slate-800'}`}
               >
                 {name === 'research' ? 'Research' : 'Ask'}
               </button>
             ))}
           </nav>
-          <StatusBadge state={status.state === 'connected' && !serverUp ? 'offline' : status.state} />
+          <div className="flex items-center gap-3">
+            <ThemeSwitch choice={theme} onChange={setTheme} />
+            <StatusBadge state={status.state === 'connected' && !serverUp ? 'offline' : status.state} />
+          </div>
         </div>
       </header>
 

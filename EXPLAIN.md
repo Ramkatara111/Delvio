@@ -2579,6 +2579,21 @@ _Planned 2026-12-18 (D-080). Nothing below is built yet; each part gets its full
 | **9c. Show waiting, then faster** | A countdown instead of a frozen screen when Gemini is busy; research done partly in parallel | rate limits (requests per minute); doing several things at once (concurrency) without breaking a limit |
 | **9d. User accounts** | Sign up and log in; each person sees only their own research; daily limits; a public address | password hashing; sessions; checking who owns what on every request; hosting a website for free |
 
+#### Task 9a.1: the Light / Dark / Auto switch (done 2026-12-18)
+
+**What you see:** three small buttons in the header. Light and Dark always show that theme; **Auto** follows your computer's own setting (on Windows: Settings → Personalisation → Colours), and changes by itself when the computer switches, for example at sunset. For now only the page's background and header change: the cards, sidebar and reports get their dark styles in task 3, and the page starts on Light until then.
+
+**How the browser knows your computer's setting:** a *media query* is a question the page can ask the browser about its surroundings. `(prefers-color-scheme: dark)` answers "is the computer set to dark?", and `matchMedia()` lets the code ask it, and be told when the answer changes.
+
+**How the colours change:** Tailwind classes can have a `dark:` version, e.g. `bg-white dark:bg-slate-900` means "white, but dark slate in dark mode". We told Tailwind (one line in `index.css`) that "dark mode" means "the `<html>` element has the class `dark`". So switching the theme is just adding or removing one class, and every `dark:` class on the page follows.
+
+**The code** (decision D-081):
+- [theme.ts](frontend/src/theme.ts): two small pure functions. `resolveTheme(choice, systemPrefersDark)` turns Light/Dark/Auto plus the computer's setting into light or dark. `applyTheme(root, theme)` sets the class, and `color-scheme`, so the browser's own scrollbars and form controls match.
+- [useTheme.ts](frontend/src/useTheme.ts): a React hook that remembers the choice and applies it. With Auto it subscribes to the computer's setting changing, and unsubscribes when you pick Light or Dark, so a computer change can't override your choice.
+- [ThemeSwitch.tsx](frontend/src/components/ThemeSwitch.tsx): the three buttons. `aria-pressed` tells screen readers which one is on.
+
+**Checked in the browser,** with the computer's setting emulated both ways: Light and Dark ignore it, and Auto follows it when it changes. 4 new tests (28 in the website).
+
 Two facts that shape the plan:
 - **One key for everyone.** On a public site, every user's research uses Ram's single free Gemini and Tavily quota (500 Gemini calls a day, 1,000 searches a month for the whole site). Since a research run uses about 20–50 calls, the per-user daily limits will be small.
 - **Faster has a ceiling.** Gemini's free tier allows 15 requests a minute, so a run of ~50 calls needs about 3–4 minutes of Gemini time no matter how cleverly we run things in parallel. That's why 9c measures where the time goes before changing anything.

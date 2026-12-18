@@ -772,6 +772,17 @@ Records important choices: what was decided, what else was considered, and why. 
   - A public site sends visitors' questions to Gemini's free tier, which Google may use to improve its products (D-004): users must be told.
   - Deleting safely needs a knowledge-base change (which researches use each passage), a data-format change the user decides first.
 
+## D-081: The theme is a `dark` class on the page, set from the user's choice
+- **Date:** 2026-12-18
+- **Status:** Decided (task 9a.1)
+- **Context:** The user wants Light, Dark and Auto (D-080). Tailwind's `dark:` classes normally follow only the computer's setting, so a "Light" or "Dark" choice couldn't override it.
+- **Options:**
+  - A. Tailwind's default (the `prefers-color-scheme` media query): no code, but no Light/Dark choice.
+  - B. **A `dark` class on `<html>`**: Tailwind is told (`@custom-variant dark` in `index.css`) to use it; a small module decides when to set it.
+  - C. Separate CSS files per theme, or CSS variables for every colour: more control, but every component's colours would move out of its Tailwind classes.
+- **Decision:** B. `theme.ts` holds the pure logic (`resolveTheme(choice, systemPrefersDark)`, `applyTheme(root, theme)`, which also sets `color-scheme` so scrollbars and form controls match); `useTheme()` applies it and, in Auto, listens for the computer's setting changing; `ThemeSwitch` is the three buttons in the header (`aria-pressed` marks the current one).
+- **Consequences:** every component gets `dark:` classes next to its normal ones. Until all of them have them (task 9a.3), the starting choice is Light, because Auto on a computer set to dark would show a half-dark page.
+
 ## Open questions (need the user's approval — NOT decided)
 
 Phase 9 (D-080), each asked with options and pros/cons when its task starts:

@@ -182,9 +182,9 @@ Legend: `[ ]` not started · `[~]` in progress · `[x]` done and tested
 The user's list, in the user's order: each part builds on the one before, and the accounts change the architecture most, so they come last. Usual workflow: one task at a time, tested, docs updated, committed, then stop for review. **❓ = a decision the user makes first**, from options with pros and cons. Nothing is pushed to GitHub.
 
 #### 9a. Day/night theme
-- [ ] Theme switch in the header: **Light / Dark / Auto** (Auto follows the computer's setting, and changes when the computer switches)
+- [x] Theme switch in the header: **Light / Dark / Auto** (Auto follows the computer's setting, and changes when the computer switches) — `theme.ts` (pure logic), `useTheme.ts`, `ThemeSwitch`; Tailwind's `dark:` classes driven by a `dark` class on `<html>` (D-081). The page shell and header have dark styles; the rest is task 3, so Light is the starting choice until then. Checked in the browser: Light and Dark ignore the computer's setting, Auto follows it both ways when it changes; 4 new tests
 - [ ] Remember the choice after reload (saved in the browser), without a flash of the wrong theme while the page loads
-- [ ] Dark styles for every part: header, sidebar, Research form, progress log, Ask chat and sources, topic view, reports (links, tables, code, the citation highlight), error, warning and empty states
+- [ ] Dark styles for every part: header, sidebar, Research form, progress log, Ask chat and sources, topic view, reports (links, tables, code, the citation highlight), error, warning and empty states; then make **Auto** the default for a first visit (Light until then)
 - [ ] Check both themes in the browser at laptop and phone width, including that text is readable (contrast); tests for the theme logic
 
 #### 9b. Delete saved research
