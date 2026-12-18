@@ -187,6 +187,7 @@ Copy this template, give it the next number, and fill it in:
 - **Solution (so far):** Every 429 is now logged with the quota Google names (from the error's QuotaFailure details: quota id, limit, model) and the retry delay, e.g. `LLM gemini-3.8-flash quota details: GenerateRequestsPerDayPerProjectPerModel-FreeTier (limit 20, model gemini-3.8-flash); retry delay: 17h 35m`. `LLMClient.out_of_quota()` tells callers when every model is out, and the report writer then skips its 30 s retry waits (they can't help). The skip-for-hours logic itself (D-034) is unchanged until the logs show what really happened.
 - **Verification:** 5 new offline tests (quota details read from a real-shaped error, several violations and missing fields, the log line, `out_of_quota()`, no retry waits in the report when the quota is gone). Live: a call to the exhausted gemini-3.8-flash logs the line above.
 - **Lesson:** Log enough to explain a failure *the first time it happens*. "429" alone wasn't enough (see also C-013).
+- **Seen again 2026-12-18 (live checks):** two 429s named `GenerateRequestsPerMinutePerProjectPerModel-FreeTier (limit 15)`: a **per-minute** limit of 15 requests, with a retry delay of 8–12 s. Both calls were retried and succeeded, as D-034 intends.
 - **Status:** Explained (daily limit of 500); the logic of D-034 was right
 
 ## C-017: Chunks sized in words were too long for the embedding model
@@ -232,5 +233,19 @@ Copy this template, give it the next number, and fill it in:
 - **Solution:** `escape_markdown()` in `report/writer.py` puts a backslash before Markdown's special characters (`\ ` * _ [ ] < > ~`) in every text that came from the web or the AI: topic, summary, questions, key points, contradictions and their reasons, open questions, source titles. The agent's own formatting (headings, `[[n]](#source-n)` citations, the `<a id>` anchors, the italic notes) is left as Markdown. Ordinary punctuation (`-`, `.`, `$`, `%`) is not escaped, so the file stays readable. It also means a `<script>` in a fact is shown as text even in Markdown viewers without a sanitizer.
 - **Verification:** 3 Python tests (escaping, every report part, source titles); a Vitest test renders the real Python 3.14 sentence, escaped by `escape_markdown()`, and the page shows `__annotate__` exactly, with no bold, and `<script>` as text. 424 Python and 11 frontend tests pass. Reports already saved keep the old text until written again (`.\agent show 3 --write`, after the Gemini quota reset).
 - **Lesson:** Text going into a format (Markdown, HTML, SQL…) must be escaped for that format, just like text from a web request must be checked before it becomes a file path.
-- **Status:** Fixed (new reports)
+- **Status:** Fixed (new reports). Live-checked 2026-12-18: the rewritten Python 3.14 report stores `\_\_annotate\_\_`, shown as `__annotate__`.
+
+## C-022: Answers say "According to one source" but cite several
+- **Date:** 2026-12-18
+- **Symptom:** In the live checks, the Eiffel Tower answer said *"According to one source, the Eiffel Tower was built between 1887 and 1889… [1][2][3]"*: one source in words, three in the citations. The B cells answer had the same pattern ("According to one source… [1]" is fine, but "According to some sources… [3][4]" mixes counts too).
+- **Cause:** The Q&A prompt (D-051) asks Gemini to word claims from weak sources carefully ("According to…"). Gemini picks the wording; code only checks the citation numbers, not whether the words match them.
+- **Solution:** not fixed yet. Options: let code write the "According to N sources" part from the real citation count, or tighten the prompt.
+- **Status:** Open
+
+## C-023: Hugging Face messages appear in the command line's output
+- **Date:** 2026-12-18
+- **Symptom:** During the live checks, `.\agent ask` and `.\agent research` printed lines from the embedding library between the agent's own lines: *"Warning: You are sending unauthenticated requests to the HF Hub…"*, *"Loading weights: 100%…"*, and with offline mode *"Could not reach the Hub…"*.
+- **Cause:** sentence-transformers checks the Hugging Face website for a newer model version each time it loads, and prints a progress bar. The model is already downloaded, so neither is needed.
+- **Solution:** not fixed yet (cosmetic: answers are correct). Likely fix: tell the library to use the downloaded copy only (`HF_HUB_OFFLINE=1`) and hide its progress bars when the agent loads the model.
+- **Status:** Open
 

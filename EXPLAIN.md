@@ -2305,6 +2305,30 @@ A good app tells you what's going on when things go wrong. This task went throug
 
 Phase 7 checks the agent's quality as a whole. Most tests already exist, because every task so far was tested as it was built. So this phase starts by **measuring** what's left, not by writing tests blindly.
 
+#### Live checks after the quota reset (2026-12-18, 13:36–13:55 IST)
+
+Phases 3, 5 and 6 were built while Gemini's free quota was used up, so their Gemini parts were only tested with fakes. Once the quota reset, every waiting check was run for real:
+
+| Check | Result |
+|---|---|
+| Gemini hello + `pytest -m live` | ✅ answer in 1.7 s; 5 live tests pass |
+| Answers with citations | ✅ "V3 training cost" → $5.576M and ~$5.6M, **not** R1's "$6 million" (the similar-names trap, C-019); "Who founded DeepSeek?"; "What do B cells do?" (7 sources) |
+| "I don't know" for near-topic questions | ✅ "CEO of OpenAI?" and "Python 3.15?" → *"related but doesn't answer this question"* |
+| Chat memory | ✅ "How much did it cost to train?" understood as "…DeepSeek V3?" |
+| Reports from saved runs | ✅ immune system, electric cars, and the Python 3.14 report rewritten with the C-021 fix: every section written, 0 numbers marked "check" |
+| Full research by the orchestrator | ✅ "Tell me everything about coffee and health": 4 sub-questions, 21 sources, report, 3 min 17 s, 35 Gemini calls |
+| Research offer for a missing answer | ✅ "When was the Eiffel Tower built and why?": small research, then a cited answer |
+| Web server | ✅ `/api/ask` with a follow-up; a real research job streamed live through `/events` (84 s) |
+| React app | ✅ research from the page with live progress, report opened (30 citation links, no scripts), chat with "Understood as" |
+
+**About 120 Gemini calls in total**, under a quarter of the 500 per day. The logs show 2 busy answers (503) and 2 "per-minute limit" answers (429, **15 requests per minute**). Thanks to the C-016 logging, the log names that limit exactly, and both were retried automatically after 8–12 seconds.
+
+**Two new problems found by reading the output** (open):
+- **C-022:** "According to *one* source… [1][2][3]": the words and the citations disagree.
+- **C-023:** messages from the embedding library ("unauthenticated requests to the HF Hub", progress bars) appear in the command line's output.
+
+**The lesson:** tests with fakes prove the code does what we *think* the AI will do; only real runs show what the AI *actually* does. Both new problems are about Gemini's or a library's real behaviour, which no fake would have shown.
+
 #### Task: Automated tests for tools, chunking, retrieval and Q&A (done 2026-12-18)
 
 **Measuring first.** `coverage` (installed in Phase 6b) records which lines of code run during the tests:
