@@ -7,11 +7,17 @@ month. Each real call adds one line to `data/usage.jsonl` (a "ledger"):
     {"time": "2026-12-18T08:16:05+00:00", "kind": "gemini", "model": "gemini-2.5-flash",
      "purpose": "_LLMNotes", "prompt_tokens": 5210, "reply_tokens": 380}
     {"time": "2026-12-18T08:16:07+00:00", "kind": "search", "query": "deepseek v3 cost"}
+    {"time": "2026-12-19T08:16:09+00:00", "kind": "gemini", "model": "gemini-2.5-flash",
+     "purpose": "_LLMNotes", "failed": "503 UNAVAILABLE"}
+
+A failed try is recorded too (C-032): Google counts every request towards the
+daily limit, also the ones that only got "busy, try again".
 
 From it, the agent can say what one run cost and how much is left today,
 and refuse to start research that would run out half-way (C-016).
 
 Only real calls are recorded: tests use fake clients, which never write here.
+A try that never reached Google (no connection) is not recorded.
 Calls made outside this project (e.g. in AI Studio) are not seen, so the
 "left today" numbers are estimates.
 """
@@ -38,14 +44,21 @@ QUOTA_DAY_ZONE = ZoneInfo("America/Los_Angeles")
 class Usage:
     """What was spent in some period."""
 
-    gemini_calls: int = 0
+    gemini_calls: int = 0      # requests Gemini answered
     prompt_tokens: int = 0
     reply_tokens: int = 0
     searches: int = 0
+    failed_tries: int = 0      # requests that failed ("busy", timeouts...): Google counts them too (C-032)
+
+    @property
+    def gemini_requests(self) -> int:
+        """Every request Google received: what its daily limit counts."""
+        return self.gemini_calls + self.failed_tries
 
     def describe(self) -> str:
-        """e.g. '35 Gemini calls (52,310 tokens in, 9,120 out), 9 web searches'."""
-        return (f"{self.gemini_calls} Gemini calls ({self.prompt_tokens:,} tokens in, "
+        """e.g. '35 Gemini calls + 12 failed tries (52,310 tokens in, 9,120 out), 9 web searches'."""
+        failed = f" + {self.failed_tries} failed tries" if self.failed_tries else ""
+        return (f"{self.gemini_calls} Gemini calls{failed} ({self.prompt_tokens:,} tokens in, "
                 f"{self.reply_tokens:,} out), {self.searches} web searches")
 
 
@@ -107,7 +120,9 @@ class UsageLedger:
 def total(entries) -> Usage:
     usage = Usage()
     for entry in entries:
-        if entry.get("kind") == GEMINI:
+        if entry.get("kind") == GEMINI and entry.get("failed"):
+            usage.failed_tries += 1
+        elif entry.get("kind") == GEMINI:
             usage.gemini_calls += 1
             usage.prompt_tokens += int(entry.get("prompt_tokens") or 0)
             usage.reply_tokens += int(entry.get("reply_tokens") or 0)
@@ -143,10 +158,10 @@ def quota_problem(questions: int, pages: int, ledger: UsageLedger | None = None,
     need = research_estimate(questions, pages)
     today = ledger.quota_day(when)
     month = ledger.month(when)
-    gemini_left = config.GEMINI_DAILY_LIMIT - today.gemini_calls
+    gemini_left = config.GEMINI_DAILY_LIMIT - today.gemini_requests     # failed tries count too (C-032)
     searches_left = config.TAVILY_MONTHLY_LIMIT - month.searches
     if gemini_left < need.gemini_calls:
-        return (f"Only about {max(gemini_left, 0)} of the {config.GEMINI_DAILY_LIMIT} free Gemini calls are left "
+        return (f"Only about {max(gemini_left, 0)} of the {config.GEMINI_DAILY_LIMIT} free Gemini requests are left "
                 f"today, and this research can use up to {need.gemini_calls}. The limit resets at midnight "
                 f"Pacific time (about 13:30 IST). Try fewer sub-questions or pages, or wait.")
     if searches_left < need.searches:

@@ -277,11 +277,14 @@ def settings_command(say: Say) -> int:
 # --- usage ----------------------------------------------------------------------------
 
 def quota_line(ledger=None) -> str:
-    """e.g. 'Used today: 154 of 500 free Gemini calls; this month: 61 of 1000 web searches.'"""
+    """e.g. 'Used today: 166 of 500 free Gemini requests; this month: 61 of 1000 web searches.'
+
+    Requests include failed tries: Google counts them towards the daily limit (C-032).
+    """
     from research_agent.usage import UsageLedger
     ledger = ledger or UsageLedger()
     today, month = ledger.quota_day(), ledger.month()
-    return (f"Used today: {today.gemini_calls} of {config.GEMINI_DAILY_LIMIT} free Gemini calls; "
+    return (f"Used today: {today.gemini_requests} of {config.GEMINI_DAILY_LIMIT} free Gemini requests; "
             f"this month: {month.searches} of {config.TAVILY_MONTHLY_LIMIT} web searches.")
 
 
@@ -295,7 +298,8 @@ def usage_command(say: Say, ledger=None) -> int:
     biggest = research_estimate(config.PLAN_MAX_QUESTIONS, config.RESEARCH_PAGES_PER_QUESTION)
     say(f"A full research run with report uses at most {biggest.gemini_calls} Gemini calls "
         f"and {biggest.searches} web searches.")
-    say("Counted from data/usage.jsonl: calls made outside this program (e.g. AI Studio) are not included.")
+    say("Counted from data/usage.jsonl: failed tries count too (Google counts every request); "
+        "calls made outside this program (e.g. AI Studio) are not included.")
     return 0
 
 

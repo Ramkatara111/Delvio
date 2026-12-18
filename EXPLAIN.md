@@ -2885,6 +2885,21 @@ When time is up it raises `LLMTimeLimitError`. That's a kind of `LLMError`, so c
 
 **The first attempt couldn't finish:** Google stopped both runs after a few pages because the **daily limit of 500 requests** was used up, while our own count said 193 (C-032). Our ledger counts only answers that worked; Google counts every request, including the "busy, try again" ones, and there were many of those in the last two days. The comparison will run again after the limit resets (13:30 IST).
 
+#### Task: count failed tries towards the quota (done 2026-12-19, D-090)
+
+**The problem:** our usage ledger (the agent's notebook of what it spent, `data/usage.jsonl`) wrote a line only when Gemini **answered**. Google's daily limit counts every **request**, including the ones answered with "busy, try again". On a busy day half the tries can fail, so the notebook said "193 of 500" when Google said "500 of 500".
+
+**The fix:** the LLM client now writes a line for every failed try too:
+
+    {"time": "...", "kind": "gemini", "model": "gemini-2.5-flash", "purpose": "_LLMNotes", "failed": "503 UNAVAILABLE"}
+
+A try that couldn't even connect isn't written, because it never reached Google. The totals keep them apart: `gemini_calls` (answered) and `failed_tries`, and `gemini_requests` adds them up. The check before research and `.\agent usage` now use requests:
+
+    Today (since midnight Pacific time): 35 Gemini calls + 12 failed tries (52,310 tokens in, 9,120 out), 9 web searches.
+    Used today: 47 of 500 free Gemini requests; this month: 61 of 1000 web searches.
+
+**Honest limits:** the failed tries from before this change aren't in the notebook, so today's number stays too low until the reset. And Google doesn't document exactly which failures it counts; counting every one that reached it is our best reading.
+
 Two facts that shape the plan:
 - **One key for everyone.** On a public site, every user's research uses Ram's single free Gemini and Tavily quota (500 Gemini calls a day, 1,000 searches a month for the whole site). Since a research run uses about 20–50 calls, the per-user daily limits will be small.
 - **Faster has a ceiling.** Gemini's free tier allows 15 requests a minute, so a run of ~50 calls needs about 3–4 minutes of Gemini time no matter how cleverly we run things in parallel. That's why 9c measures where the time goes before changing anything.

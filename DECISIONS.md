@@ -876,6 +876,13 @@ Records important choices: what was decided, what else was considered, and why. 
 - **Cost:** a page that would have answered after a minute is lost. 60 s keeps almost every page seen so far.
 - **Built (2026-12-19):** `generate(..., time_limit=)` in the LLM client; a try with under 2 s left isn't started (`MIN_TRY_SECONDS`), so no request is sent that can't finish. Only note-taking uses it for now: the report and Ask keep their old behaviour. The limiter's own per-minute wait isn't cut (it is short and rare).
 
+## D-090: Count failed Gemini tries towards the daily quota
+- **Date:** 2026-12-19 (the user's choice; fixes C-032)
+- **Context:** Google's daily limit ran out while our ledger said 193 of 500 were used. The ledger counted only answered calls; Google counts requests, and on busy days many tries fail.
+- **Choice:** record every failed try that reached Google in the ledger, and compare *requests* (answered + failed) with the daily limit. Tries that couldn't connect are not counted (they never reached Google).
+- **Alternatives:** keep counting answers only (simple, but "left today" is too high on busy days and research can start and run out half-way); estimate failed tries from the logs (indirect, and the logs aren't kept for that).
+- **Cost:** none in quota; the ledger file grows by one line per failed try.
+
 ## Open questions (need the user's approval — NOT decided)
 
 Phase 9 (D-080), each asked with options and pros/cons when its task starts:

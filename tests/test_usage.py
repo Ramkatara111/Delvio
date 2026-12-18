@@ -64,7 +64,7 @@ def test_research_is_refused_when_the_quota_left_is_too_small(tmp_path) -> None:
     for _ in range(config.GEMINI_DAILY_LIMIT - 10):
         ledger.record(GEMINI)
     problem = quota_problem(2, 2, ledger)
-    assert "Only about 10 of the 500 free Gemini calls are left today" in problem and "13:30 IST" in problem
+    assert "Only about 10 of the 500 free Gemini requests are left today" in problem and "13:30 IST" in problem
     with pytest.raises(NotEnoughQuota):
         check_quota(2, 2, ledger)
 
@@ -105,5 +105,41 @@ def test_the_usage_command_prints_today_and_the_month(tmp_path) -> None:
     lines = []
     assert usage_command(lines.append, ledger=ledger) == 0
     text = "\n".join(lines)
-    assert "Used today: 1 of 500 free Gemini calls; this month: 1 of 1000 web searches." in text
+    assert "Used today: 1 of 500 free Gemini requests; this month: 1 of 1000 web searches." in text
     assert "at most 52 Gemini calls and 12 web searches" in text
+
+
+# --- Failed tries count towards Google's daily limit (C-032) -------------------------------
+
+def test_failed_tries_are_counted_apart_from_answered_calls(tmp_path) -> None:
+    ledger = UsageLedger(tmp_path / "usage.jsonl")
+    ledger.record(GEMINI, model="m", prompt_tokens=1000, reply_tokens=200)
+    ledger.record(GEMINI, model="m", purpose="_LLMNotes", failed="503 UNAVAILABLE")
+    ledger.record(GEMINI, model="m", purpose="_LLMNotes", failed="network ReadTimeout")
+    total = ledger.between(datetime.now(timezone.utc) - timedelta(minutes=1))
+    assert (total.gemini_calls, total.failed_tries, total.gemini_requests) == (1, 2, 3)
+    assert total.prompt_tokens == 1000                      # failed tries have no tokens
+    assert total.describe() == "1 Gemini calls + 2 failed tries (1,000 tokens in, 200 out), 0 web searches"
+
+
+def test_failed_tries_use_up_the_daily_quota_too(tmp_path) -> None:
+    ledger = UsageLedger(tmp_path / "usage.jsonl")
+    for _ in range(config.GEMINI_DAILY_LIMIT - 5):      # 5 left; 1 question needs up to 9
+        ledger.record(GEMINI, model="m", failed="503 UNAVAILABLE")
+    problem = quota_problem(1, 1, ledger)
+    assert problem.startswith("Only about 5 of the 500 free Gemini requests are left today")
+
+
+def test_the_llm_client_records_each_failed_try_but_not_a_missing_connection(tmp_path) -> None:
+    import httpx2
+    from tests.test_llm import FakeClock, FakeGemini, api_error, ok
+
+    ledger = UsageLedger(tmp_path / "usage.jsonl")
+    gemini = FakeGemini([api_error(503, "UNAVAILABLE"), httpx2.ReadTimeout("slow"),
+                         httpx2.ConnectError("no internet"), ok()])
+    client = LLMClient(models=["main"], client=gemini, sleep=lambda s: None, clock=FakeClock(),
+                       usage=ledger, attempts_per_model=4)
+    client.generate("hi")
+    failed = [e["failed"] for e in ledger.entries() if e.get("failed")]
+    assert failed == ["503 UNAVAILABLE", "network ReadTimeout"]   # the ConnectError never reached Google
+    assert ledger.between(datetime.now(timezone.utc) - timedelta(minutes=1)).gemini_requests == 3

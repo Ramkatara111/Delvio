@@ -317,6 +317,7 @@ class LLMClient:
                             )
                     except errors.APIError as error:
                         failures.append(f"{model} try {attempt}: {error.code} {error.status}")
+                        self._record_failed_try(model, purpose, f"{error.code} {error.status}")
                         logger.warning("LLM %s try %d failed: %s %s", model, attempt, error.code, error.status)
                         if error.code in SKIP_MODEL_STATUS_CODES:
                             break  # this model is unavailable: go to the next model
@@ -345,6 +346,9 @@ class LLMClient:
                         failures.append(f"{model} try {attempt}: network {type(error).__name__}")
                         logger.warning("LLM %s try %d failed: network %s", model, attempt, type(error).__name__)
                         reason = _reason_for(None)
+                        if not isinstance(error, httpx2.ConnectError):
+                            # It reached Google (e.g. a timeout), so Google counts it (C-032).
+                            self._record_failed_try(model, purpose, f"network {type(error).__name__}")
                         if isinstance(error, httpx2.ConnectError):
                             # Not even a connection. Every model lives on the same
                             # servers, so after a second try stop, instead of
@@ -379,6 +383,11 @@ class LLMClient:
             "All models failed. Attempts: " + "; ".join(failures)
             + ". The free tier may be busy or rate-limited; try again in a minute."
         )
+
+    def _record_failed_try(self, model: str, purpose: str, failure: str) -> None:
+        """A failed request still counts towards Google's daily limit (C-032): note it in the ledger."""
+        if self._usage:
+            self._usage.record(GEMINI, model=model, purpose=purpose, failed=failure)
 
     def _wait(self, seconds: float, reason: str, attempt: str) -> None:
         """Wait before trying again, after telling the listener (if any) why and for how long."""
