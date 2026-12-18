@@ -1,9 +1,10 @@
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
-import type { TopicSummary } from './api'
+import { withShownName, type TopicSummary } from './api'
 import ConfirmDelete from './components/ConfirmDelete'
+import RenameBox from './components/RenameBox'
 import Sidebar from './components/Sidebar'
-import { closeAfterDelete, deletedMessage, formatWhen, menuPosition, nextIndex, reportBelongsTo, reportChoices } from './library'
+import { cleanTitle, closeAfterDelete, deletedMessage, formatWhen, menuPosition, nextIndex, reportBelongsTo, reportChoices, titleProblem } from './library'
 
 const topic = (name: string, extra: Partial<TopicSummary> = {}): TopicSummary => ({
   number: 1, name, topic: `Topic ${name}`, title: `Topic ${name}`, pinned: false, when: '2026-12-17T19:08', questions: 3, sources: 10,
@@ -87,7 +88,7 @@ describe('deleting from the sidebar', () => {
     const without = renderToStaticMarkup(<Sidebar topics={[topic('a')]} selected={null} onSelect={() => {}} onDelete={() => {}} />)
     expect(without.match(/<button role="menuitem"[^>]*disabled=""/g)).toHaveLength(2)
     const withAll = renderToStaticMarkup(
-      <Sidebar topics={[topic('a')]} selected={null} onSelect={() => {}} onDelete={() => {}} onRename={() => {}} onTogglePin={() => {}} />,
+      <Sidebar topics={[topic('a')]} selected={null} onSelect={() => {}} onDelete={() => {}} onRename={async () => {}} onTogglePin={() => {}} />,
     )
     expect(withAll).not.toMatch(/<button role="menuitem"[^>]*disabled=""/)
   })
@@ -118,5 +119,41 @@ describe('the "⋯" menu helpers', () => {
     expect(menuPosition(button, 144, 110, 1200, 800)).toEqual({ left: 156, top: 128 })
     expect(menuPosition({ ...button, right: 100 }, 144, 110, 1200, 800).left).toBe(8)              // not off the left edge
     expect(menuPosition({ top: 740, bottom: 764, right: 300 }, 144, 110, 1200, 800).top).toBe(626) // no room below: above
+  })
+})
+
+describe('renaming', () => {
+  it('tidies a new name like the server does', () => {
+    expect(cleanTitle('  Heat   pumps\n(for Ram) ')).toBe('Heat pumps (for Ram)')
+  })
+  it('refuses empty and too long names, accepts the rest', () => {
+    expect(titleProblem('')).toBe("The name can't be empty.")
+    expect(titleProblem('  \t ')).toBe("The name can't be empty.")
+    expect(titleProblem('x'.repeat(121))).toMatch(/too long \(at most 120/)
+    expect(titleProblem('x'.repeat(120))).toBeNull()
+    expect(titleProblem('Café — notes')).toBeNull()
+  })
+  it('shows a labelled text box with the current name and the keys to use', () => {
+    const html = renderToStaticMarkup(<RenameBox current="Topic a" onSave={async () => {}} onDone={() => {}} />)
+    expect(html).toContain('aria-label="New name"')
+    expect(html).toContain('value="Topic a"')
+    expect(html).toContain('maxLength="120"')
+    expect(html).toContain('Enter saves · Esc cancels')
+  })
+  it('shows the new name in the sidebar, keeping the original for the files', () => {
+    const html = renderToStaticMarkup(
+      <Sidebar topics={[topic('a', { title: 'My frogs' })]} selected={null} onSelect={() => {}} onDelete={() => {}} />,
+    )
+    expect(html).toContain('>My frogs<')
+    expect(html).not.toContain('>Topic a<')
+    expect(html).toContain('data-topic-button="a"')
+  })
+})
+
+describe('an older server', () => {
+  it('without shown names or pins still gives every research a name', () => {
+    const old = { ...topic('a'), title: undefined, pinned: undefined } as unknown as TopicSummary
+    expect(withShownName(old)).toMatchObject({ title: 'Topic a', pinned: false })
+    expect(withShownName(topic('a', { title: 'Mine', pinned: true }))).toMatchObject({ title: 'Mine', pinned: true })
   })
 })

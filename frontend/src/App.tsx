@@ -6,6 +6,7 @@ import {
   MAX_PAGES,
   MAX_QUESTIONS,
   type DeleteSummary,
+  updateTopic,
   type ResearchLimits,
   type ResearchOffer,
   type TopicSummary,
@@ -103,12 +104,19 @@ export default function App() {
   const [deleting, setDeleting] = useState<TopicSummary | null>(null)
   const [deletedNotice, setDeletedNotice] = useState<string | null>(null)
 
+  /** Rename (D-085): saved on the server, then the list is loaded again. Throws if the
+   *  server refuses, so the rename box can stay open and say why. */
+  async function renameTopic(topic: TopicSummary, title: string) {
+    await updateTopic(topic.name, { title })
+    setStatus(await loadStatus())
+  }
+
   function afterDelete(done: DeleteSummary) {
     const close = closeAfterDelete(done.name, openTopic, openReport)
     if (close.closeTopic) setOpenTopic(null)
     if (close.closeReport) setOpenReport(null)
     setDeleting(null)
-    setDeletedNotice(deletedMessage(done))
+    setDeletedNotice(deletedMessage({ ...done, topic: deleting?.title ?? done.topic })) // the name it was shown with
     void loadStatus().then(setStatus)
   }
 
@@ -191,13 +199,17 @@ export default function App() {
                 setOpenReport(null)
               }}
               onDelete={setDeleting}
+              onRename={renameTopic}
             />
 
             <div className="mt-6 min-w-0 md:mt-0">
               {openReport && (
                 <ReportView name={openReport} onBack={() => setOpenReport(null)} backLabel={openTopic ? 'Back to the research' : 'Back'} />
               )}
-              {openTopic && !openReport && <TopicView name={openTopic} onOpenReport={setOpenReport} />}
+              {openTopic && !openReport && (
+                // A new key after a rename makes the details load again, with the new name.
+                <TopicView key={`${openTopic}|${status.topics.find((t) => t.name === openTopic)?.title}`} name={openTopic} onOpenReport={setOpenReport} />
+              )}
 
               {/* The tabs stay mounted (only hidden), so a chat and a running job keep their state. */}
               <div className={showingTab && tab === 'ask' ? '' : 'hidden'}>

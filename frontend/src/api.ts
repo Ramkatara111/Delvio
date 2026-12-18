@@ -15,7 +15,7 @@ export class ApiError extends Error {
 }
 
 /** GET or POST `path` and return the JSON answer; throws ApiError. */
-export async function request<T>(path: string, body?: unknown, method?: 'DELETE'): Promise<T> {
+export async function request<T>(path: string, body?: unknown, method?: 'DELETE' | 'PATCH'): Promise<T> {
   let response: Response
   try {
     response = await fetch(`${API_URL}${path}`, {
@@ -73,7 +73,12 @@ export interface TopicSummary {
 }
 
 export const getHealth = () => request<Health>('/api/health')
-export const getTopics = () => request<TopicSummary[]>('/api/topics')
+/** A server from before D-085 sends no shown name or pin: use the original title, not pinned. */
+export function withShownName<T extends TopicSummary>(topic: T): T {
+  return { ...topic, title: topic.title ?? topic.topic, pinned: topic.pinned ?? false }
+}
+
+export const getTopics = async () => (await request<TopicSummary[]>('/api/topics')).map(withShownName)
 
 // --- Research jobs (POST /api/research, D-059) and their live progress (D-060) -------------
 
@@ -221,7 +226,8 @@ export interface TopicDetails extends TopicSummary {
 /** All research jobs since the server started (without their events). */
 export const listJobs = () => request<Job[]>('/api/research')
 
-export const getTopic = (name: string) => request<TopicDetails>(`/api/topics/${encodeURIComponent(name)}`)
+export const getTopic = async (name: string) =>
+  withShownName(await request<TopicDetails>(`/api/topics/${encodeURIComponent(name)}`))
 
 /** What DELETE /api/topics/{name} removed and kept (D-084). */
 export interface DeleteSummary {
@@ -236,5 +242,12 @@ export interface DeleteSummary {
 }
 
 /** Delete one saved research for good: its run, reports, saved pages and knowledge-base notes. */
+/** Rename and/or pin a saved research: only how it is shown changes (D-085). */
+export const updateTopic = (name: string, change: { title?: string; pinned?: boolean }) =>
+  request<TopicSummary>(`/api/topics/${encodeURIComponent(name)}`, change, 'PATCH')
+
+/** The longest name a research may be given (the server's TITLE_MAX_CHARS). */
+export const TITLE_MAX_CHARS = 120
+
 export const deleteTopic = (name: string) =>
   request<DeleteSummary>(`/api/topics/${encodeURIComponent(name)}`, undefined, 'DELETE')

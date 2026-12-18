@@ -44,7 +44,7 @@ export default function ConfirmDelete({ topic, onDeleted, onClose }: Props) {
       className="m-auto w-[min(28rem,calc(100%-2rem))] rounded-lg border border-slate-200 bg-white p-5 text-slate-800 shadow-xl backdrop:bg-black/50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
     >
       <h2 id="delete-title" className="text-lg font-semibold">
-        Delete “{topic.topic}”?
+        Delete “{topic.title}”?
       </h2>
       <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
         {formatWhen(topic.when)} · {count(topic.sources, 'source')} · {count(topic.reports.length, 'report')}

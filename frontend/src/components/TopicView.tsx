@@ -33,7 +33,7 @@ export default function TopicView({ name, onOpenReport }: Props) {
   return (
     <div className="space-y-6">
       <div>
-        <h2 className="text-xl font-semibold">{topic.topic}</h2>
+        <h2 className="text-xl font-semibold">{topic.title}</h2>
         <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
           Researched {formatWhen(topic.when)} · {count(topic.sub_questions.length, 'sub-question')} · {count(topic.sources, 'source')}
         </p>

@@ -1,5 +1,5 @@
 // Small helpers for showing saved research (pure logic, unit-tested).
-import type { DeleteSummary, TopicSummary } from './api'
+import { TITLE_MAX_CHARS, type DeleteSummary, type TopicSummary } from './api'
 
 /** "2026-12-17 19:08", or "unknown time". */
 export function formatWhen(when: string | null): string {
@@ -69,4 +69,17 @@ export function menuPosition(
   const below = button.bottom + 4
   const top = below + height > windowHeight - 8 ? Math.max(button.top - height - 4, 8) : below
   return { left, top }
+}
+
+/** A new name tidied as the server does it: no spaces at the ends, no doubled spaces or line breaks. */
+export function cleanTitle(title: string): string {
+  return title.split(/\s+/).filter(Boolean).join(' ')
+}
+
+/** Why a new name can't be used, or null if it can (the server checks the same). */
+export function titleProblem(title: string): string | null {
+  const clean = cleanTitle(title)
+  if (!clean) return "The name can't be empty."
+  if (clean.length > TITLE_MAX_CHARS) return `The name is too long (at most ${TITLE_MAX_CHARS} characters).`
+  return null
 }

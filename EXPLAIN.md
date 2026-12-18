@@ -2743,6 +2743,19 @@ Our own code only does three small things: places the menu under its button (`me
 
 **Checked in the browser** on a separate test server with made-up research only (its names file in a temporary folder too): hover shows only that item's ⋯; the menu opens under it, lined up; a click elsewhere closes it; Tab → Enter → arrows → Escape works with the keyboard alone and the focus comes back; Delete from the menu deleted "TEST: bees"; at phone width in dark mode the ⋯ is always shown and the menu fits inside the screen.
 
+#### Task: Rename (done 2026-12-18)
+
+**What you see:** ⋯ → **Rename** turns the name into a text box, with the old name selected so typing replaces it. **Enter** saves, **Esc** cancels, and clicking somewhere else also saves (if the name is usable). An empty name gets *"The name can't be empty."* and the box stays open. The new name appears in the sidebar, in the research's details heading and in the delete box, and stays after a reload because the server saved it in `data/library.json`.
+
+**How it fits together:**
+- [RenameBox.tsx](frontend/src/components/RenameBox.tsx) is the text box. It checks the name with `titleProblem()` and tidies it with `cleanTitle()` (the same rules as the server, so most mistakes are caught before anything is sent), then calls `updateTopic()` in `api.ts`, which sends the `PATCH` request from the last server task.
+- After saving, `App` loads the list again; the open research's details get a new React `key`, which makes them load again with the new name. (A *key* tells React "this is a different thing now: start it fresh".)
+- The server still checks everything itself: never trust only the browser.
+
+**Two bugs found by trying it in the browser:**
+- **The focus got lost after a failed save.** While saving, the box was *disabled*, and a disabled box loses the keyboard focus, so after the error Escape and Enter went nowhere. Now the box is *read-only* while saving, which looks similar but keeps the focus.
+- **Your sidebar names went blank** on your own website. Your server hadn't been restarted, so it didn't send the new `title` field yet, and the sidebar showed "nothing". Now `api.ts` fills in the original title when a server doesn't send one (`withShownName()`). The lesson: the website and the server are updated separately, so the website should cope with a slightly older server.
+
 Two facts that shape the plan:
 - **One key for everyone.** On a public site, every user's research uses Ram's single free Gemini and Tavily quota (500 Gemini calls a day, 1,000 searches a month for the whole site). Since a research run uses about 20–50 calls, the per-user daily limits will be small.
 - **Faster has a ceiling.** Gemini's free tier allows 15 requests a minute, so a run of ~50 calls needs about 3–4 minutes of Gemini time no matter how cleverly we run things in parallel. That's why 9c measures where the time goes before changing anything.
