@@ -106,6 +106,7 @@ def delete_research(
     kb: "KnowledgeBase | None" = None,
     runs_dir: Path = config.RUNS_DIR,
     pages_dir: Path = config.PAGES_DIR,
+    labels_file: Path | None = None,
 ) -> DeleteResult:
     """Delete one saved research: its knowledge-base items, saved pages,
     reports and run file, keeping anything another saved research uses.
@@ -135,6 +136,13 @@ def delete_research(
             report.unlink()
             result.reports.append(report.name)
     past.run_file.unlink(missing_ok=True)
+    # 5. Its shown name and pin (D-085). The research is gone already, so a broken
+    #    names file only gets a warning instead of failing the delete.
+    from research_agent.agent.labels import LabelError, LabelStore
+    try:
+        LabelStore(labels_file).forget(past.name)
+    except LabelError as error:
+        logger.warning("deleted %s, but its name/pin could not be removed: %s", past.name, error)
     logger.info("deleted research %r (%s): %s; %d page file(s) removed, %d kept; %d report(s)",
                 run.topic, past.name, result.knowledge, result.pages_removed, result.pages_kept, len(result.reports))
     return result

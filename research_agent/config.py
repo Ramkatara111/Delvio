@@ -175,6 +175,10 @@ PAGE_CACHE_MAX_AGE_DAYS: int = 7
 
 # What the free tiers allow, and where real usage is recorded (D-074).
 USAGE_FILE: Path = DATA_DIR / "usage.jsonl"   # one line per real Gemini call or web search
+# Shown names and pins of saved research, set from the website's "⋯" menu (D-085).
+# Keyed by run name; the research's own files are never renamed.
+LIBRARY_FILE: Path = DATA_DIR / "library.json"
+TITLE_MAX_CHARS: int = 120          # longest name a research may be given
 GEMINI_DAILY_LIMIT: int = 500        # main model's free requests per day (C-016), reset midnight Pacific
 TAVILY_MONTHLY_LIMIT: int = 1000     # free Tavily searches (credits) per month
 

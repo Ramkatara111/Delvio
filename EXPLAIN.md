@@ -2708,6 +2708,26 @@ The trash icons will be replaced by a **"⋯" menu** on each saved research, wit
 - It's written safely: to a temporary file first, then swapped in, so a crash half-way can't leave a broken file.
 - With user accounts (9d), the note can get one level per user, or move into the user database chosen then.
 
+#### Task: rename and pin on the server (done 2026-12-18)
+
+[labels.py](research_agent/agent/labels.py) keeps the sticky note (`data/library.json`), and the server gained one endpoint:
+```
+PATCH /api/topics/20261218-134911_how-do-heat-pumps-work
+{"title": "Heat pumps (for Ram)"}        rename
+{"pinned": true}                          pin   ({"pinned": false} unpins)
+```
+*PATCH* is the web's word for "change part of this", next to GET (read), POST (create) and DELETE (remove).
+
+**What the topic list sends now:** `topic` (the original title, which never changes), `title` (the name to show: yours, or the original) and `pinned`. Pinned research comes first; within each group the newest is first. Python's `sorted()` is *stable*, which means items that compare equal keep their order, so one line does it: `sorted(topics, key=lambda t: not t["pinned"])`.
+
+**Careful choices:**
+- **Names are tidied and checked:** spaces trimmed, and an empty name or one over 120 characters is refused (and nothing is saved). Renaming back to the original title just removes the new name.
+- **A broken names file is never "fixed" by wiping it.** If `library.json` can't be read (say, edited by hand with a typo), the list still shows the original titles, but rename and pin are refused with a clear message until the file is fixed. Treating it as empty would erase every name at the next save.
+- **Deleting a research also removes its name and pin**, so the file never fills up with names of research that's gone.
+- **Tests can never touch your real file:** `tests/conftest.py` gives every test its own `library.json` in a temporary folder.
+
+**Checked:** 28 new tests on made-up research. One proves that renaming leaves the run file, report, saved pages and knowledge base **byte-for-byte** the same. Others cover pinned order, a server restart (a fresh app reads the same file), unsafe names like `../.env`, and the browser permission for PATCH (the React app only).
+
 Two facts that shape the plan:
 - **One key for everyone.** On a public site, every user's research uses Ram's single free Gemini and Tavily quota (500 Gemini calls a day, 1,000 searches a month for the whole site). Since a research run uses about 20–50 calls, the per-user daily limits will be small.
 - **Faster has a ceiling.** Gemini's free tier allows 15 requests a minute, so a run of ~50 calls needs about 3–4 minutes of Gemini time no matter how cleverly we run things in parallel. That's why 9c measures where the time goes before changing anything.

@@ -830,6 +830,7 @@ Records important choices: what was decided, what else was considered, and why. 
   2. Fields inside each run file: no extra file, but rewrites research files for a display change, and one shared research couldn't have a different name per user.
   3. A SQLite database: grows well into accounts, but more to set up now and best decided together with the 9d user database.
 - **Choice:** Option 1 (the user's choice).
+- **Built (server):** `research_agent/agent/labels.py` (`LabelStore`: `rename`, `set_pinned`, `forget`; `LabelFileError` for a broken file); `PATCH /api/topics/{name}` (`title` and/or `pinned`; 400 for a bad name, 409 for a broken file); `GET /api/topics` adds `title` and `pinned` and lists pinned research first (each group newest first). A broken file is never treated as empty, because the next save would wipe every name: changes are refused until it's fixed, and the list shows original titles meanwhile. Tests never use the real file (`tests/conftest.py` gives each its own).
 - **Rules:** the run name stays the key everywhere (files, reports, knowledge base); a missing entry means "original title, not pinned"; deleting a research removes its entry; titles are trimmed, may not be empty, and have a length limit.
 
 ## Open questions (need the user's approval — NOT decided)

@@ -6,7 +6,7 @@ import Sidebar from './components/Sidebar'
 import { closeAfterDelete, deletedMessage, formatWhen, reportBelongsTo, reportChoices } from './library'
 
 const topic = (name: string, extra: Partial<TopicSummary> = {}): TopicSummary => ({
-  number: 1, name, topic: `Topic ${name}`, when: '2026-12-17T19:08', questions: 3, sources: 10,
+  number: 1, name, topic: `Topic ${name}`, title: `Topic ${name}`, pinned: false, when: '2026-12-17T19:08', questions: 3, sources: 10,
   reports: [], latest_report: null, ...extra,
 })
 

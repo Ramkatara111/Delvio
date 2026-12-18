@@ -62,7 +62,9 @@ export interface Health {
 export interface TopicSummary {
   number: number
   name: string
-  topic: string
+  topic: string // the original title
+  title: string // the name it is shown with: the user's new name, or the original (D-085)
+  pinned: boolean
   when: string | null
   questions: number
   sources: number

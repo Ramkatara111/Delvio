@@ -30,7 +30,8 @@ from research_agent import config
 from research_agent.api.chat import ChatStore
 from research_agent.api.jobs import JobBusyError, JobManager
 from research_agent.agent.delete import DeleteError
-from research_agent.api.library import delete_topic, list_topics, read_report, topic_details
+from research_agent.agent.labels import LabelError, LabelFileError, LabelStore
+from research_agent.api.library import delete_topic, list_topics, read_report, topic_details, update_topic
 
 logger = logging.getLogger(__name__)
 
@@ -49,6 +50,14 @@ class AskRequest(BaseModel):
     question: str = Field(min_length=2, max_length=500)
     conversation_id: str | None = Field(default=None, description="from an earlier reply, for follow-ups")
     topic: str | None = Field(default=None, description="only use research on this exact topic")
+
+
+
+class TopicUpdate(BaseModel):
+    """A new shown name and/or pin for a saved research (D-085). Send only what changes."""
+
+    title: str | None = Field(default=None, max_length=1000, description="the new name (empty names are refused)")
+    pinned: bool | None = Field(default=None, description="true = show it at the top under Pinned")
 
 
 class SharedKnowledgeBase:
@@ -89,7 +98,7 @@ def make_research_runner(knowledge_base):
 
 def create_app(jobs: JobManager | None = None, poll_seconds: float = 0.5,
                chats: ChatStore | None = None, runs_dir=None, reports_dir=None, pages_dir=None,
-               allowed_origins: list[str] | None = None, knowledge_base=None) -> FastAPI:
+               allowed_origins: list[str] | None = None, knowledge_base=None, labels_file=None) -> FastAPI:
     """Build the app. Tests pass a JobManager with a fake runner (and a short poll)
     and a ChatStore with a fake knowledge base and Gemini; delete tests pass folders
     and `knowledge_base`, a function returning a test knowledge base."""
@@ -99,6 +108,7 @@ def create_app(jobs: JobManager | None = None, poll_seconds: float = 0.5,
     runs_dir = runs_dir or config.RUNS_DIR            # tests pass temporary folders
     reports_dir = reports_dir or config.REPORTS_DIR
     pages_dir = pages_dir or config.PAGES_DIR
+    labels = LabelStore(labels_file)                   # shown names and pins (D-085)
     app = FastAPI(title="AI Research Agent", version="0.1",
                   description="Research topics on the web, then ask questions about them.")
 
@@ -111,7 +121,7 @@ def create_app(jobs: JobManager | None = None, poll_seconds: float = 0.5,
     app.add_middleware(
         CORSMiddleware,
         allow_origins=config.API_ALLOWED_ORIGINS if allowed_origins is None else allowed_origins,
-        allow_methods=["GET", "POST", "DELETE"],
+        allow_methods=["GET", "POST", "PATCH", "DELETE"],
         allow_headers=["Content-Type", "Last-Event-ID"],
     )
 
@@ -174,15 +184,31 @@ def create_app(jobs: JobManager | None = None, poll_seconds: float = 0.5,
 
     @app.get("/api/topics")
     def topics() -> list[dict]:
-        """Every saved research, newest first, with the names of its reports."""
-        return list_topics(runs_dir, reports_dir)
+        """Every saved research (pinned first, then newest first), with its shown name and reports."""
+        return list_topics(runs_dir, reports_dir, labels)
 
     @app.get("/api/topics/{name}")
     def topic(name: str) -> dict:
-        details = topic_details(name, runs_dir, reports_dir)
+        details = topic_details(name, runs_dir, reports_dir, labels)
         if details is None:
             raise HTTPException(status_code=404, detail=f"no saved research {name!r}")
         return details
+
+    @app.patch("/api/topics/{name}")
+    def update(name: str, change: TopicUpdate) -> dict:
+        """Rename and/or pin a saved research. Only how it is SHOWN changes (D-085):
+        its files, reports and knowledge-base items keep their run name."""
+        if change.title is None and change.pinned is None:
+            raise HTTPException(status_code=400, detail="Nothing to change: send a title and/or pinned.")
+        try:
+            updated = update_topic(name, runs_dir, reports_dir, labels, change.title, change.pinned)
+        except LabelFileError as error:
+            raise HTTPException(status_code=409, detail=str(error)) from error
+        except LabelError as error:
+            raise HTTPException(status_code=400, detail=str(error)) from error
+        if updated is None:
+            raise HTTPException(status_code=404, detail=f"no saved research {name!r}")
+        return updated
 
     @app.delete("/api/topics/{name}")
     def delete(name: str) -> dict:
@@ -194,7 +220,7 @@ def create_app(jobs: JobManager | None = None, poll_seconds: float = 0.5,
             raise HTTPException(status_code=409, detail=f"Research on {busy.topic!r} is still running: "
                                 "delete when it has finished.")
         try:
-            deleted = delete_topic(name, runs_dir, reports_dir, pages_dir, knowledge_base())
+            deleted = delete_topic(name, runs_dir, reports_dir, pages_dir, knowledge_base(), labels.path)
         except DeleteError as error:
             raise HTTPException(status_code=409, detail=str(error)) from error
         if deleted is None:
