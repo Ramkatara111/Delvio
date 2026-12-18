@@ -4,6 +4,8 @@ Reuses the small research run and fake LLM from test_synthesis.py:
 question 1 uses sources a=1 (high), b=2 (low), c=3 (medium); question 2
 uses a=1 and d=4 (low); question 3 found nothing.
 """
+import json
+
 from research_agent.agent.researcher import Source
 from research_agent.llm import LLMError
 from research_agent.report.synthesis import KeyPoint, QuestionSynthesis
@@ -35,8 +37,9 @@ Q2 = points(("R1 was released in January 2025.", [1]),
 
 def build(*replies: object) -> tuple:
     llm, sleeps, messages = FakeLLM(*replies), [], []
+    # One section at a time: the scripted replies must go to the sections in order.
     report = write_report(make_run(), llm=llm, progress=messages.append,
-                          retry_wait=30, sleep=sleeps.append)
+                          retry_wait=30, sleep=sleeps.append, at_once=1)
     return report, llm, sleeps, messages
 
 
@@ -223,7 +226,8 @@ def test_no_retry_waits_when_the_quota_is_used_up() -> None:
     llm = FakeLLM(Q1, LLMError("quota used up"), LLMError("quota used up"))
     llm.quota_gone = True
     sleeps, messages = [], []
-    report = write_report(make_run(), llm=llm, progress=messages.append, retry_wait=30, sleep=sleeps.append)
+    report = write_report(make_run(), llm=llm, progress=messages.append, retry_wait=30, sleep=sleeps.append,
+                          at_once=1)
     assert sleeps == []
     assert len(llm.calls) == 3                       # q1, q2, summary - no retries
     assert "1 section(s) failed; not retrying: Gemini's free quota is used up" in messages
@@ -290,3 +294,41 @@ def test_source_titles_are_escaped() -> None:
                     kind="html", published_date="", questions=[], notes_count=1)
     line = source_line(source)
     assert line.startswith(r"[The \_\_init\_\_ file \[guide\] \<b\>](<https://a.com/x>)")
+
+
+# --- Sections at the same time (D-088) -----------------------------------------------------
+
+def test_sections_are_written_at_the_same_time_and_kept_in_order() -> None:
+    import threading
+    import time
+    from research_agent.llm import LLMResponse
+
+    class ByQuestionLLM:
+        """Answers by which question the prompt is about; question 1 is the slowest."""
+        def __init__(self) -> None:
+            self.active = self.most_at_once = 0
+            self.lock = threading.Lock()
+
+        def out_of_quota(self) -> bool:
+            return False
+
+        def generate(self, prompt: str, **kwargs: object) -> LLMResponse:
+            with self.lock:
+                self.active += 1
+                self.most_at_once = max(self.most_at_once, self.active)
+            first = "Who founded DeepSeek?" in prompt
+            time.sleep(0.3 if first else 0.05)
+            with self.lock:
+                self.active -= 1
+            if "summary" in str(kwargs.get("response_schema", "")).lower() or "Overview" in str(kwargs.get("response_schema", "")):
+                reply = overview(("DeepSeek is a Chinese AI lab.", [1]))
+            else:
+                reply = Q1 if first else Q2
+            return LLMResponse(text=json.dumps(reply), model="fake", prompt_tokens=1, reply_tokens=1,
+                               seconds=0.1, attempts=1, failures=[])
+
+    llm = ByQuestionLLM()
+    report = write_report(make_run(), llm=llm, at_once=3, sleep=lambda s: None)
+    assert llm.most_at_once >= 2                                   # sections overlapped
+    assert report.sections[0].key_points[0].text.startswith("DeepSeek was founded")   # still first
+    assert report.sections[1].key_points[0].text.startswith("R1 was released")

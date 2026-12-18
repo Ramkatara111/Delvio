@@ -29,6 +29,7 @@ from typing import Callable
 from pydantic import BaseModel, ValidationError
 
 from research_agent import config
+from research_agent.concurrency import run_at_once
 from research_agent.agent.researcher import ResearchResult, Source
 from research_agent.agent.run_store import run_file_name
 from research_agent.llm import LLMClient, LLMError
@@ -154,18 +155,20 @@ def write_report(
     progress: Callable[[str], None] | None = None,
     retry_wait: float = config.REPORT_RETRY_WAIT_SECONDS,
     sleep: Callable[[float], None] = time.sleep,
+    at_once: int = config.GEMINI_MAX_AT_ONCE,
 ) -> Report:
     """Build the report for a research run (about 1 LLM call per sub-question + 1).
 
-    `sleep` exists so tests don't really wait.
+    The sections are written at the same time, `at_once` at a time (D-088), and
+    kept in the sub-questions' order. `sleep` exists so tests don't really wait.
     """
     llm = llm or LLMClient()
     show = progress or (lambda message: None)
-    sections: list[QuestionSynthesis] = []
     total = len(run.findings)
     for number, findings in enumerate(run.findings, start=1):
         show(f"[{number}/{total}] combining notes: {findings.sub_question.question}")
-        sections.append(synthesize_question(findings, run, llm=llm))
+    sections: list[QuestionSynthesis] = run_at_once(
+        lambda findings: synthesize_question(findings, run, llm=llm), run.findings, at_once)
 
     # Retry sections that failed (usually Gemini busy, C-013) once, after a wait.
     failed = [i for i, s in enumerate(sections) if synthesis_failed(s)]
@@ -177,7 +180,9 @@ def write_report(
         sleep(retry_wait)
         for i in failed:
             show(f"   retrying: {sections[i].question}")
-            sections[i] = synthesize_question(run.findings[i], run, llm=llm)
+        retried = run_at_once(lambda i: synthesize_question(run.findings[i], run, llm=llm), failed, at_once)
+        for i, section in zip(failed, retried):
+            sections[i] = section
 
     report = Report(topic=run.topic, researched_at=run.created_at, summary=[],
                     sections=sections, open_questions=[], sources=run.sources)

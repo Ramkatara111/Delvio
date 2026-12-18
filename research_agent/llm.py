@@ -24,7 +24,7 @@ import math
 import re
 import time
 from collections.abc import Iterator
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 from contextvars import ContextVar
 from dataclasses import dataclass
 from typing import Any, Callable
@@ -61,6 +61,7 @@ RATE_LIMITED = "Gemini's per-minute limit was reached"
 SERVER_PROBLEM = "Gemini had a problem"
 NO_ANSWER = "No answer from Gemini"
 ALL_BUSY = "All Gemini models are busy"
+PACING = "Keeping under Gemini's free limit of 15 requests a minute"   # our own limiter (D-088)
 
 
 @dataclass
@@ -69,16 +70,18 @@ class LLMWait:
 
     reason: str      # e.g. BUSY
     seconds: float   # how long we wait
-    attempt: str     # which try comes next, e.g. "try 2 of 3"
+    attempt: str     # which try comes next, e.g. "try 2 of 3" ("" when it isn't a retry)
     until: float     # when the next try starts (seconds since 1970, like time.time())
+    next: str = "retrying"   # what happens after the wait: "retrying", or "next request" (pacing)
 
     @property
     def message(self) -> str:
-        return f"{self.reason}, waiting… retrying in {math.ceil(self.seconds)} s ({self.attempt})"
+        text = f"{self.reason}, waiting… {self.next} in {math.ceil(self.seconds)} s"
+        return f"{text} ({self.attempt})" if self.attempt else text
 
     def to_dict(self) -> dict:
         return {"reason": self.reason, "seconds": self.seconds, "attempt": self.attempt,
-                "until": self.until, "message": self.message}
+                "until": self.until, "next": self.next, "message": self.message}
 
 
 # Who is told about waits right now. A ContextVar is a variable with its own value in each
@@ -169,6 +172,7 @@ class LLMClient:
         sleep: Callable[[float], None] = time.sleep,
         clock: Callable[[], float] = time.time,
         usage: UsageLedger | None = None,
+        limiter=None,
     ) -> None:
         """Create the client.
 
@@ -178,6 +182,8 @@ class LLMClient:
 
         Every successful real call is recorded in the usage ledger (D-074);
         with a fake `client` nothing is recorded unless `usage` is given.
+        Every real request also goes through the shared limiter (D-088: at most
+        3 at once, 14 a minute); a fake `client` has none unless `limiter` is given.
         """
         self.models = models or [config.GEMINI_MODEL, config.GEMINI_FALLBACK_MODEL]
         self.attempts_per_model = attempts_per_model
@@ -193,6 +199,10 @@ class LLMClient:
         if usage is None and client is None:
             usage = UsageLedger()           # real Gemini: record what we spend
         self._usage = usage
+        if limiter is None and client is None:
+            from research_agent.limiter import GEMINI_LIMITER
+            limiter = GEMINI_LIMITER        # real Gemini: share the program's limiter
+        self._limiter = limiter
         if client is None:
             client = genai.Client(
                 api_key=config.get_api_key("GEMINI_API_KEY"),
@@ -261,9 +271,10 @@ class LLMClient:
                     attempts += 1
                     reason = BUSY
                     try:
-                        response = self._client.models.generate_content(
-                            model=model, contents=prompt, config=generation_config
-                        )
+                        with self._slot():          # waits if 3 are running or 14 started this minute
+                            response = self._client.models.generate_content(
+                                model=model, contents=prompt, config=generation_config
+                            )
                     except errors.APIError as error:
                         failures.append(f"{model} try {attempt}: {error.code} {error.status}")
                         logger.warning("LLM %s try %d failed: %s %s", model, attempt, error.code, error.status)
@@ -331,12 +342,22 @@ class LLMClient:
 
     def _wait(self, seconds: float, reason: str, attempt: str) -> None:
         """Wait before trying again, after telling the listener (if any) why and for how long."""
-        info = LLMWait(reason, seconds, attempt, until=self._clock() + seconds)
-        logger.info("LLM waiting %.1fs: %s", seconds, info.message)   # timing.py reads this from logs
+        self._announce(LLMWait(reason, seconds, attempt, until=self._clock() + seconds))
+        self._sleep(seconds)
+
+    def _announce(self, info: LLMWait) -> None:
+        """Log a wait and tell the listener (if any) about it."""
+        logger.info("LLM waiting %.1fs: %s", info.seconds, info.message)   # timing.py reads this from logs
         listener = _wait_listener.get()
         if listener is not None:
             listener(info)
-        self._sleep(seconds)
+
+    def _slot(self):
+        """A place in the shared limiter (D-088); a per-minute wait is announced like the others."""
+        if self._limiter is None:
+            return nullcontext()
+        return self._limiter.slot(on_wait=lambda seconds: self._announce(LLMWait(
+            PACING, seconds, "", until=self._clock() + seconds, next="next request")))
 
     # --- Quota bookkeeping ---------------------------------------------------------
 

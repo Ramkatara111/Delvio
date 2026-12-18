@@ -141,7 +141,7 @@ def test_researcher_logs_progress_skips_and_a_summary_with_tokens(tmp_path: Path
     plan = ResearchPlan(topic="DeepSeek", sub_questions=[SubQuestion(question="Where?", search_query="q")])
     researcher.research(plan)
     text = read_log(path)
-    assert "   took 1 notes (news, reliability high)" in shown        # progress still shown
+    assert "   took 1 notes (news, reliability high): A" in shown     # progress still shown
     assert "INFO    research_agent.agent.researcher: took 1 notes (news, reliability high)" in text
     assert "rating reason for https://a.com: Major outlet." in text
     assert "question 1 done: 1 sources (1 trusted)" in text

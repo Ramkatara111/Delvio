@@ -2837,6 +2837,27 @@ Each of these needs one shared **limiter** that keeps the total under 15 request
 - **Expected:** about 8 → 5 minutes. It will be measured, and the report quality compared, on the same topics afterwards.
 - **Checked before choosing:** Gemini does no hidden "thinking" before answering (one test call showed 0 thinking tokens), so that isn't the slow part. A note call that works first time takes ~5 s; the slow ones are retries and the slower fallback model.
 
+#### Task: build the parallel design (done 2026-12-18)
+
+**Three new pieces:**
+- **The limiter** ([limiter.py](research_agent/limiter.py)) is the doorman. Every request to Gemini, from any part of the program, first asks it for a place: at most 3 inside at once, and at most 14 started in any 60 seconds. A *semaphore* (a counter that threads wait on) handles the first rule; a short list of start times handles the second. If the minute is full, the wait shows on screen like Gemini's own waits.
+- **`run_at_once()`** ([concurrency.py](research_agent/concurrency.py)): `run_at_once(read_page, urls, at_once=3)` is like `[read_page(u) for u in urls]`, but runs up to 3 at the same time, each in its own **thread** (a second line of work inside the same program). While one thread waits for Gemini or a website, the others carry on. The results come back **in the same order as the URLs**, whatever finishes first, so the sources keep their numbers [1], [2], [3].
+- **Research and the report use it:** a sub-question's pages are downloaded and noted together, and the report's sections are written together.
+
+**Being careful with threads:** when two threads change the same number at the same moment, one change can be lost. This is called a *race condition*. So the run's budget counts calls under a **lock** (only one thread at a time may change the count), and a batch never asks for more pages than the budget has left. A test proves it: with a budget of 2 calls and 3 pages read at once, exactly 2 calls are made.
+
+**Tests:** 17 new ones check that:
+- pages overlap (3 at once take under half the time of one by one);
+- sources keep the search order even when the first page finishes last;
+- a failed page is replaced by the next search result;
+- the budget stays exact;
+- report sections overlap but stay in order;
+- the limiter's per-minute rule works (with a fake clock, so no real waiting).
+
+The older tests, whose fakes answer in a fixed order, now run one at a time on purpose. **592 tests pass, 5 runs in a row**: thread bugs often show up only sometimes, so one green run isn't enough.
+
+**The first real run was a surprise:** 2 sub-questions took **567 s**. The parallel part worked: pages overlapped, and there were no per-minute errors. But Google was very busy that evening, and **two calls got stuck, for 120 s and 297 s**; one of them tried the slower fallback model, which timed out twice. A sub-question waits for its slowest page, so one stuck page held up its whole question (C-031). The lesson: doing things at the same time can't hide one call that takes 5 minutes. Before comparing speed, we need to decide what to do with such a page.
+
 Two facts that shape the plan:
 - **One key for everyone.** On a public site, every user's research uses Ram's single free Gemini and Tavily quota (500 Gemini calls a day, 1,000 searches a month for the whole site). Since a research run uses about 20–50 calls, the per-user daily limits will be small.
 - **Faster has a ceiling.** Gemini's free tier allows 15 requests a minute, so a run of ~50 calls needs about 3–4 minutes of Gemini time no matter how cleverly we run things in parallel. That's why 9c measures where the time goes before changing anything.

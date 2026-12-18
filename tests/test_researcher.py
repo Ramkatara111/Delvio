@@ -4,6 +4,8 @@ All three tools (search, fetch, LLM) are replaced by fakes, so these tests
 check the loop's logic offline, instantly and without using any quota.
 """
 import json
+import threading
+import time
 
 import pytest
 
@@ -120,8 +122,12 @@ def plan(*queries: str) -> ResearchPlan:
 
 def make_researcher(results: dict, broken: set[str] | None = None, pages: int = 2,
                     rounds: int = 1, reflections: list | None = None, min_sources: int = 1,
-                    max_searches: int = 50, max_llm_calls: int = 100):
-    """A Researcher wired to fakes. rounds=1 means no reflection (fixed recipe)."""
+                    max_searches: int = 50, max_llm_calls: int = 100, at_once: int = 1):
+    """A Researcher wired to fakes. rounds=1 means no reflection (fixed recipe).
+
+    Pages are read one at a time by default, so these tests can check the exact
+    order of downloads; the tests under "Pages at the same time" use at_once=3.
+    """
     messages: list[str] = []
     fetcher = FakeFetcher(broken)
     llm = FakeLLM(reflections)
@@ -129,6 +135,7 @@ def make_researcher(results: dict, broken: set[str] | None = None, pages: int = 
         llm=llm, search=FakeSearch(results), fetcher=fetcher,
         pages_per_question=pages, max_notes_per_page=8, max_rounds=rounds, min_sources=min_sources,
         max_searches=max_searches, max_llm_calls=max_llm_calls, progress=messages.append,
+        at_once=at_once,
     )
     return researcher, fetcher, llm, messages
 
@@ -424,7 +431,7 @@ def test_notes_carry_the_source_rating() -> None:
     assert weak.reliability_reason == "Anonymous SEO page."      # spaces tidied
     assert weak.notes                                            # low pages keep their notes
     assert result.sources[1].reliability == "low"
-    assert "   took 2 notes (blog, reliability low)" in messages
+    assert "   took 2 notes (blog, reliability low): Title of https://lowq.com" in messages
 
 
 def test_notes_request_asks_for_a_source_rating() -> None:
@@ -514,7 +521,8 @@ def test_same_page_with_different_fragments_is_one_source() -> None:
 
 
 
-def test_quota_used_up_stops_llm_and_searches_for_the_rest_of_the_run() -> None:
+@pytest.mark.parametrize("at_once", [1, 3])
+def test_quota_used_up_stops_llm_and_searches_for_the_rest_of_the_run(at_once: int) -> None:
     from research_agent.llm import LLMQuotaError
 
     class QuotaLLM(FakeLLM):
@@ -523,15 +531,22 @@ def test_quota_used_up_stops_llm_and_searches_for_the_rest_of_the_run() -> None:
                 raise LLMQuotaError("The free Gemini quota is used up for every model.")
             return super().generate(prompt, **kwargs)
 
-    search = FakeSearch({"q1": ["https://a.com", "https://b.com", "https://c.com"], "q2": ["https://d.com"]})
+    search = FakeSearch({"q1": ["https://a.com", "https://b.com", "https://c.com", "https://e.com"],
+                         "q2": ["https://d.com"]})
     fetcher = FakeFetcher()
     messages: list[str] = []
     researcher = Researcher(llm=QuotaLLM(), search=search, fetcher=fetcher, pages_per_question=3,
-                            max_rounds=1, progress=messages.append)
+                            max_rounds=1, progress=messages.append, at_once=at_once)
     result = researcher.research(plan("q1", "q2"))
     first, second = result.findings
-    assert [p.url for p in first.pages] == ["https://a.com"]        # notes found so far are kept
-    assert "https://c.com" not in fetcher.fetched                    # nothing more downloaded
+    # One at a time, the quota error on b stops before c. Three at a time, a, b and c start
+    # together (D-088): c is read if it started before b's error arrived (that depends on
+    # timing), but nothing after them is read.
+    urls = [p.url for p in first.pages]
+    assert urls[0] == "https://a.com" and "https://b.com" not in urls  # notes found so far are kept
+    if at_once == 1:
+        assert urls == ["https://a.com"]
+    assert "https://e.com" not in fetcher.fetched                    # nothing more downloaded
     assert search.queries == ["q1"]                                  # no search wasted on q2
     assert second.stop_reason == "Gemini free quota used up"
     assert any(m.startswith("   stopped: The free Gemini quota") for m in messages)
@@ -592,3 +607,90 @@ def test_an_old_saved_page_is_downloaded_fresh(tmp_path) -> None:
 def test_with_a_fake_fetcher_the_real_page_folder_is_not_used() -> None:
     researcher, _, _, _ = make_researcher({"q1": ["https://a.com"]})
     assert researcher.page_cache is None
+
+
+# --- Pages at the same time (D-088) ---------------------------------------------------------
+
+class SlowFetcher(FakeFetcher):
+    """Waits a little per page (longest for the first URLs) and records how many overlap."""
+
+    def __init__(self, delays: dict[str, float]) -> None:
+        super().__init__()
+        self.delays = delays
+        self.active = 0
+        self.most_at_once = 0
+        self._lock = threading.Lock()
+
+    def fetch(self, url: str) -> Page:
+        with self._lock:
+            self.active += 1
+            self.most_at_once = max(self.most_at_once, self.active)
+        time.sleep(self.delays.get(url, 0.0))
+        with self._lock:
+            self.active -= 1
+        return super().fetch(url)
+
+
+def parallel_researcher(results: dict, fetcher: FakeFetcher, **kwargs):
+    messages: list[str] = []
+    llm = FakeLLM()
+    researcher = Researcher(llm=llm, search=FakeSearch(results), fetcher=fetcher, max_notes_per_page=8,
+                            min_sources=1, progress=messages.append, at_once=3, **kwargs)
+    return researcher, llm, messages
+
+
+def test_a_questions_pages_are_read_at_the_same_time() -> None:
+    urls = ["https://a.com", "https://b.com", "https://c.com"]
+    fetcher = SlowFetcher({url: 0.2 for url in urls})
+    researcher, llm, _ = parallel_researcher({"q1": urls}, fetcher, pages_per_question=3, max_rounds=1)
+    started = time.monotonic()
+    result = researcher.research(plan("q1"))
+    assert fetcher.most_at_once == 3                       # all three were downloading together
+    assert time.monotonic() - started < 0.5                # 3 x 0.2 s one by one would be 0.6 s
+    assert len(result.findings[0].pages) == 3
+
+
+def test_sources_keep_the_search_order_whatever_finishes_first() -> None:
+    urls = ["https://a.com", "https://b.com", "https://c.com"]
+    fetcher = SlowFetcher({"https://a.com": 0.3, "https://b.com": 0.1})   # a finishes last
+    researcher, _, _ = parallel_researcher({"q1": urls}, fetcher, pages_per_question=3, max_rounds=1)
+    result = researcher.research(plan("q1"))
+    assert [p.url for p in result.findings[0].pages] == urls
+    assert result.source_urls == urls                      # [1] [2] [3] as before
+
+
+def test_a_failed_page_is_replaced_by_the_next_result() -> None:
+    urls = ["https://a.com", "https://broken.com", "https://useless.com", "https://d.com", "https://e.com"]
+    fetcher = SlowFetcher({})
+    fetcher.broken = {"https://broken.com"}
+    researcher, _, _ = parallel_researcher({"q1": urls}, fetcher, pages_per_question=3, max_rounds=1)
+    findings = researcher.research(plan("q1")).findings[0]
+    # broken.com failed and useless.com wasn't relevant, so d.com and e.com were read next
+    assert [p.url for p in findings.pages] == ["https://a.com", "https://d.com", "https://e.com"]
+
+
+def test_the_budget_stays_exact_when_pages_are_read_at_once() -> None:
+    urls = ["https://a.com", "https://b.com", "https://c.com"]
+    fetcher = SlowFetcher({})
+    researcher, llm, _ = parallel_researcher({"q1": urls}, fetcher, pages_per_question=3, max_rounds=1,
+                                             max_llm_calls=2)
+    result = researcher.research(plan("q1"))
+    assert result.llm_calls_used == 2 == llm.count(_LLMNotes)     # never 3, even all at once
+    assert "https://c.com" not in fetcher.fetched
+    assert "LLM budget used up before reading more pages" in result.findings[0].skipped
+
+
+def test_two_results_that_redirect_to_one_page_count_once() -> None:
+    class RedirectFetcher(SlowFetcher):
+        def fetch(self, url: str) -> Page:
+            page = super().fetch(url)
+            if url == "https://old.com":
+                page.final_url = "https://a.com"           # old.com redirects to a.com
+            return page
+
+    fetcher = RedirectFetcher({})
+    researcher, _, _ = parallel_researcher(
+        {"q1": ["https://a.com", "https://old.com", "https://b.com", "https://c.com"]},
+        fetcher, pages_per_question=3, max_rounds=1)
+    findings = researcher.research(plan("q1")).findings[0]
+    assert [p.url for p in findings.pages] == ["https://a.com", "https://b.com", "https://c.com"]

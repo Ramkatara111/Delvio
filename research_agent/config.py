@@ -46,6 +46,9 @@ LLM_COOLDOWN_SECONDS: float = 20.0
 # A 429 says how long to wait. Up to this long we wait and retry; longer
 # (e.g. "retry in 18h" = daily free quota used up) we skip that model until then.
 LLM_MAX_RATE_LIMIT_WAIT_SECONDS: float = 60.0
+# Parallel research (D-088): a shared limiter for every Gemini request of this program.
+GEMINI_MAX_AT_ONCE: int = 3          # requests waiting for Gemini at the same time
+GEMINI_MAX_PER_MINUTE: int = 14      # requests started in any 60 s (the free tier allows 15)
 
 
 # --- Web search (Tavily) -------------------------------------------------------

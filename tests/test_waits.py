@@ -88,7 +88,7 @@ def test_a_progress_tracker_turns_waits_into_wait_events() -> None:
     assert events[0].kind == WAIT
     assert events[0].message == "Gemini is busy, waiting… retrying in 2 s (try 2 of 3)"
     assert events[0].to_dict()["wait"] == {"reason": BUSY, "seconds": 2.0, "attempt": "try 2 of 3",
-                                           "until": 1_000_002.0, "message": events[0].message}
+                                           "until": 1_000_002.0, "next": "retrying", "message": events[0].message}
 
 
 def test_a_plain_progress_function_gets_the_text() -> None:

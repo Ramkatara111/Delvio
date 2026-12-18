@@ -19,6 +19,7 @@ uses up the free quota (D-029).
     result = Researcher(progress=print).research(make_plan("DeepSeek"))
 """
 import logging
+import threading
 from dataclasses import dataclass, field
 from datetime import date
 from pathlib import Path
@@ -29,6 +30,7 @@ from pydantic import BaseModel, ValidationError
 from research_agent import config
 from research_agent.agent.page_store import load_fresh_page
 from research_agent.agent.planner import ResearchPlan, SubQuestion
+from research_agent.concurrency import run_at_once
 from research_agent.llm import LLMClient, LLMError, LLMQuotaError
 from research_agent.tools.fetch import FetchError, Page, PageFetcher, now_utc_iso, page_address
 from research_agent.tools.search import SearchError, SearchSetupError, WebSearch
@@ -158,11 +160,24 @@ class Budget:
         self.llm_stopped = ""    # set when the LLM can't be used any more (C-013)
         self.prompt_tokens = 0   # tokens sent to the LLM (free tiers limit these too)
         self.reply_tokens = 0    # tokens the LLM wrote back
+        # Pages are read at the same time (D-088): two threads must never both
+        # change a count at once, or one change could be lost.
+        self._lock = threading.Lock()
+
+    def use_llm_call(self) -> None:
+        """Count one LLM call."""
+        with self._lock:
+            self.llm_calls += 1
+
+    def llm_calls_left(self) -> int:
+        """How many more LLM calls the budget allows (0 once stopped)."""
+        return 0 if self.llm_stopped else max(0, self.max_llm_calls - self.llm_calls)
 
     def add_tokens(self, prompt_tokens: int | None, reply_tokens: int | None) -> None:
         """Add one LLM answer's token counts (None when the API did not say)."""
-        self.prompt_tokens += prompt_tokens or 0
-        self.reply_tokens += reply_tokens or 0
+        with self._lock:
+            self.prompt_tokens += prompt_tokens or 0
+            self.reply_tokens += reply_tokens or 0
 
     def summary(self) -> str:
         return (
@@ -357,6 +372,7 @@ class Researcher:
         progress: Callable[[str], None] | None = None,
         today: date | None = None,
         page_cache: Path | None = None,
+        at_once: int = config.GEMINI_MAX_AT_ONCE,
     ) -> None:
         # Pages saved by earlier runs are reused from `page_cache` (D-075). By
         # default only with the real fetcher: tests with a fake fetcher never
@@ -373,6 +389,7 @@ class Researcher:
         self.min_sources = min_sources
         self.max_searches = max_searches
         self.max_llm_calls = max_llm_calls
+        self.at_once = at_once     # pages of one sub-question read at the same time (D-088)
         show = progress or (lambda message: None)
 
         def report(message: str) -> None:
@@ -390,6 +407,7 @@ class Researcher:
         # a blocked or broken page for a later sub-question.
         self._failed_urls: dict[str, str] = {}
         self.pages_from_cache = 0     # pages reused from earlier runs (D-075)
+        self._lock = threading.Lock() # guards pages_from_cache while pages are read at once
 
     def research(self, plan: ResearchPlan) -> ResearchResult:
         """Research every sub-question in `plan` and return all findings."""
@@ -498,25 +516,42 @@ class Researcher:
             return
         self._progress(f"   searched '{query}': {len(results)} results")
 
+        # The pages to read, in search order, without pages this question already has.
         used_urls = {page.url for page in findings.pages}
-        new_pages = 0
+        candidates: list[str] = []
         for result in results:
-            if new_pages >= self.pages_per_question:
-                break
             url = page_address(result.url)   # "page#part" and "page" are one source
-            if url in used_urls:
-                continue  # already have notes from this page for this question
-            if not self.budget.can_call_llm():
+            if url not in used_urls and url not in candidates:
+                candidates.append(url)
+
+        # Read the pages still needed AT THE SAME TIME (D-088); if some fail, read
+        # the next ones. Results keep the search order, so sources are numbered as before.
+        new_pages = 0
+        while candidates and new_pages < self.pages_per_question:
+            calls_left = self.budget.llm_calls_left()
+            if calls_left == 0:
                 findings.skipped.append(f"{self.budget.llm_stop_reason()} before reading more pages")
                 return
-            page = self._get_page(url, findings)
-            if page is None or page.final_url in used_urls:
-                continue
-            page_notes = self._take_notes(findings.sub_question.question, page, findings)
-            if page_notes is not None:
+            batch_size = min(self.pages_per_question - new_pages, calls_left)
+            batch, candidates = candidates[:batch_size], candidates[batch_size:]
+            question = findings.sub_question.question
+            read = run_at_once(lambda url: self._read_page(url, question, used_urls, findings), batch, self.at_once)
+            for page_notes in read:
+                if page_notes is None or page_notes.url in used_urls:
+                    continue   # failed, not relevant, or the same page as another one (a redirect)
                 findings.pages.append(page_notes)
-                used_urls.add(page.final_url)
+                used_urls.add(page_notes.url)
                 new_pages += 1
+
+    def _read_page(self, url: str, question: str, used_urls: set[str],
+                   findings: QuestionFindings) -> PageNotes | None:
+        """Download one page and take notes on it (runs at the same time as other pages)."""
+        if not self.budget.can_call_llm():      # e.g. the quota ran out while earlier pages were read
+            return None
+        page = self._get_page(url, findings)
+        if page is None or page.final_url in used_urls:
+            return None
+        return self._take_notes(question, page, findings)
 
     def pages_used(self, result: ResearchResult) -> list[Page]:
         """The downloaded pages that gave notes in `result`, one per source.
@@ -539,7 +574,8 @@ class Researcher:
             saved = load_fresh_page(url, self.page_cache)
             if saved is not None:       # read by an earlier run, recently: no download
                 self._page_cache[url] = saved
-                self.pages_from_cache += 1
+                with self._lock:
+                    self.pages_from_cache += 1
                 self._progress(f"   saved copy ({saved.fetched_at[:10]}) {saved.kind.upper()} "
                                f"{saved.word_count} words: {saved.title[:60]}")
                 return saved
@@ -559,7 +595,7 @@ class Researcher:
 
         Returns None if the call failed or the page did not help.
         """
-        self.budget.llm_calls += 1
+        self.budget.use_llm_call()
         try:
             answer = self.llm.generate(
                 build_notes_prompt(question, page, self.max_notes_per_page),
@@ -581,10 +617,12 @@ class Researcher:
         notes = notes[: self.max_notes_per_page]
         if not llm_notes.relevant or not notes:
             findings.skipped.append(f"not relevant: {page.final_url}")
-            self._progress("   not relevant, skipped")
+            self._progress(f"   not relevant, skipped: {page.title[:50]}")
             return None
+        # The page's title, too: pages are read at the same time, so messages can mix.
         self._progress(
-            f"   took {len(notes)} notes ({llm_notes.source_type}, reliability {llm_notes.reliability})"
+            f"   took {len(notes)} notes ({llm_notes.source_type}, reliability {llm_notes.reliability}): "
+            f"{page.title[:50]}"
         )
         logger.debug("   rating reason for %s: %s", page.final_url, llm_notes.reliability_reason)
         return PageNotes(
@@ -613,7 +651,7 @@ class Researcher:
 
     def _reflect(self, findings: QuestionFindings) -> _LLMReflection | None:
         """Ask the LLM whether the notes answer the question. None on failure."""
-        self.budget.llm_calls += 1
+        self.budget.use_llm_call()
         try:
             answer = self.llm.generate(
                 build_reflection_prompt(findings, self.today or date.today()),

@@ -860,6 +860,11 @@ Records important choices: what was decided, what else was considered, and why. 
 - **Reasons:** most of the gain for the smallest change; progress stays question by question ("[2/5] …"), so the website, the log and the order of sources stay as readable as now; the reflection step ("enough?") still sees all of a round's pages.
 - **One shared limiter** (to build): at most 3 requests in flight and at most 14 started in any minute, so the free limit of 15 is never crossed even when Google answers fast.
 - **Quality check afterwards:** the same topics before and after: time, sources, citations, unverified numbers, and the answer evaluation (D-073).
+- **How it was built (2026-12-18):**
+  - `limiter.py`: one `RateLimiter` shared by every real `LLMClient` (a semaphore for "at most 3 inside", plus the start times of the last minute). A wait for the per-minute rule is announced like the other waits ("Keeping under Gemini's free limit…"). Fake clients in tests have no limiter unless they pass one.
+  - `concurrency.py`: `run_at_once(function, items, at_once)` runs items in threads and returns the results **in the items' order**. Each thread gets a copy of the caller's context, so the wait listener (a ContextVar, D-086) still applies inside it.
+  - The researcher reads the pages a sub-question still needs as one batch, never more than the run budget allows (`Budget` counts under a lock), and reads further results only if some failed. Progress lines name their page, because the lines of pages read together interleave.
+  - The scripted tests (fakes that answer in a fixed order) run one at a time on purpose; separate tests run three at a time and check order, overlap and the exact budget.
 
 ## Open questions (need the user's approval — NOT decided)
 
