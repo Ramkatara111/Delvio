@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import type { TopicSummary } from './api'
 import ConfirmDelete from './components/ConfirmDelete'
 import Sidebar from './components/Sidebar'
-import { closeAfterDelete, deletedMessage, formatWhen, reportBelongsTo, reportChoices } from './library'
+import { closeAfterDelete, deletedMessage, formatWhen, menuPosition, nextIndex, reportBelongsTo, reportChoices } from './library'
 
 const topic = (name: string, extra: Partial<TopicSummary> = {}): TopicSummary => ({
   number: 1, name, topic: `Topic ${name}`, title: `Topic ${name}`, pinned: false, when: '2026-12-17T19:08', questions: 3, sources: 10,
@@ -68,13 +68,28 @@ describe('after deleting a research', () => {
 })
 
 describe('deleting from the sidebar', () => {
-  it('shows a labelled trash button on each research, only when deleting is offered', () => {
+  it('gives each research a labelled "⋯" menu with Rename, Pin and Delete, and no bin', () => {
     const html = renderToStaticMarkup(
-      <Sidebar topics={[topic('a'), topic('b')]} selected={null} onSelect={() => {}} onDelete={() => {}} />,
+      <Sidebar topics={[topic('a'), topic('b', { pinned: true })]} selected={null} onSelect={() => {}} onDelete={() => {}} />,
     )
-    expect(html.match(/data-icon="trash"/g)).toHaveLength(2)
-    expect(html).toContain('aria-label="Delete research: Topic a"')
-    expect(renderToStaticMarkup(<Sidebar topics={[topic('a')]} selected={null} onSelect={() => {}} />)).not.toContain('trash')
+    expect(html.match(/data-menu-button/g)).toHaveLength(2)
+    expect(html).toContain('aria-label="Options for: Topic a"')
+    expect(html).toContain('aria-haspopup="menu"')
+    expect(html.match(/role="menu"/g)).toHaveLength(2)
+    expect(html).toMatch(/popover="auto"/)
+    expect(html).toContain('>Pin<')    // a, not pinned
+    expect(html).toContain('>Unpin<')  // b, pinned
+    expect(html.match(/>Delete</g)).toHaveLength(2)
+    expect(html).not.toContain('trash')
+    expect(renderToStaticMarkup(<Sidebar topics={[topic('a')]} selected={null} onSelect={() => {}} />)).not.toContain('data-menu-button')
+  })
+  it('greys out Rename and Pin until they are offered', () => {
+    const without = renderToStaticMarkup(<Sidebar topics={[topic('a')]} selected={null} onSelect={() => {}} onDelete={() => {}} />)
+    expect(without.match(/<button role="menuitem"[^>]*disabled=""/g)).toHaveLength(2)
+    const withAll = renderToStaticMarkup(
+      <Sidebar topics={[topic('a')]} selected={null} onSelect={() => {}} onDelete={() => {}} onRename={() => {}} onTogglePin={() => {}} />,
+    )
+    expect(withAll).not.toMatch(/<button role="menuitem"[^>]*disabled=""/)
   })
   it('asks "Are you sure? This cannot be undone." with Cancel focused first', () => {
     const html = renderToStaticMarkup(
@@ -85,5 +100,23 @@ describe('deleting from the sidebar', () => {
     expect(html).toContain('2 reports')
     expect(html).toMatch(/<button[^>]*autofocus[^>]*>Cancel<\/button>/i)
     expect(html).toContain('Delete for good')
+  })
+})
+
+describe('the "⋯" menu helpers', () => {
+  it('moves with the arrow keys and wraps around', () => {
+    expect(nextIndex(-1, 1, 3)).toBe(0)        // nothing focused yet: Down = first
+    expect(nextIndex(-1, -1, 3)).toBe(2)       // Up = last
+    expect(nextIndex(0, 1, 3)).toBe(1)
+    expect(nextIndex(2, 1, 3)).toBe(0)         // past the end: back to the first
+    expect(nextIndex(0, -1, 3)).toBe(2)
+    expect(nextIndex(1, -Infinity, 3)).toBe(0) // Home
+    expect(nextIndex(1, Infinity, 3)).toBe(2)  // End
+  })
+  it('opens under its button, inside the window, or above it if there is no room', () => {
+    const button = { top: 100, bottom: 124, right: 300 }
+    expect(menuPosition(button, 144, 110, 1200, 800)).toEqual({ left: 156, top: 128 })
+    expect(menuPosition({ ...button, right: 100 }, 144, 110, 1200, 800).left).toBe(8)              // not off the left edge
+    expect(menuPosition({ top: 740, bottom: 764, right: 300 }, 144, 110, 1200, 800).top).toBe(626) // no room below: above
   })
 })

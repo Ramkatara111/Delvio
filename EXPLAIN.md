@@ -2728,6 +2728,21 @@ PATCH /api/topics/20261218-134911_how-do-heat-pumps-work
 
 **Checked:** 28 new tests on made-up research. One proves that renaming leaves the run file, report, saved pages and knowledge base **byte-for-byte** the same. Others cover pinned order, a server restart (a fresh app reads the same file), unsafe names like `../.env`, and the browser permission for PATCH (the React app only).
 
+#### Task: the "⋯" menu (done 2026-12-18)
+
+**What you see:** the bin icons are gone. Point at a saved research and a **⋯** appears on its right; click it and a small menu opens with **Rename**, **Pin** (or **Unpin**) and **Delete** (in red). Delete opens the same *"Are you sure? This cannot be undone."* box as before. Rename and Pin are greyed out for now; the next two tasks make them work.
+
+**The menu is the browser's own *popover*** ([ResearchMenu.tsx](frontend/src/components/ResearchMenu.tsx)). Two attributes do most of the work: the button says `popoverTarget="…"` (which menu it opens) and the menu says `popover="auto"`. The browser then:
+- draws the menu **on top of everything**, so the sidebar's scroll area can't cut it off;
+- closes it on **Escape** and on **a click anywhere else** ("light dismiss");
+- gives the keyboard focus **back to the ⋯ button** when it closes.
+
+Our own code only does three small things: places the menu under its button (`menuPosition()`, which keeps it inside the window and opens it upwards if there's no room below), moves between the items with the arrow keys (`nextIndex()`), and closes it if the page scrolls. Both helpers are plain functions with tests.
+
+**"Show on hover, always on phones"** uses a media query about the device rather than the screen width: `[@media(hover:hover)]:opacity-0` hides the ⋯ only on devices that have a mouse (so they can hover), and `group-hover:opacity-100` shows it when the mouse is over that research. On a touch screen there's no hover, so it's always shown. A hidden ⋯ is still in the Tab order: when the keyboard focus reaches it, `focus-visible:opacity-100` makes it appear.
+
+**Checked in the browser** on a separate test server with made-up research only (its names file in a temporary folder too): hover shows only that item's ⋯; the menu opens under it, lined up; a click elsewhere closes it; Tab → Enter → arrows → Escape works with the keyboard alone and the focus comes back; Delete from the menu deleted "TEST: bees"; at phone width in dark mode the ⋯ is always shown and the menu fits inside the screen.
+
 Two facts that shape the plan:
 - **One key for everyone.** On a public site, every user's research uses Ram's single free Gemini and Tavily quota (500 Gemini calls a day, 1,000 searches a month for the whole site). Since a research run uses about 20–50 calls, the per-user daily limits will be small.
 - **Faster has a ceiling.** Gemini's free tier allows 15 requests a minute, so a run of ~50 calls needs about 3–4 minutes of Gemini time no matter how cleverly we run things in parallel. That's why 9c measures where the time goes before changing anything.
