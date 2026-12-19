@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import {
   API_URL,
   getHealth,
@@ -148,6 +148,28 @@ export default function App() {
     })
   }
 
+  // Phones: the sidebar is hidden and slides in over the page with the ☰ button (9e).
+  const [drawerOpen, setDrawerOpen] = useState(false)
+  const menuButton = useRef<HTMLButtonElement>(null)
+  function closeDrawer() {
+    setDrawerOpen(false)
+    menuButton.current?.focus() // back to the ☰ button (only visible on phones)
+  }
+  // While it is open: Escape closes it, and the page behind doesn't scroll.
+  useEffect(() => {
+    if (!drawerOpen) return
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && !document.querySelector('[popover]:popover-open, dialog[open]')) closeDrawer()
+    }
+    document.addEventListener('keydown', onKey)
+    const overflow = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    return () => {
+      document.removeEventListener('keydown', onKey)
+      document.body.style.overflow = overflow
+    }
+  }, [drawerOpen])
+
   /** "+ New research": back to the empty research start. A running research keeps going
    *  (its progress stays on the Research page); a finished one is cleared. */
   function newResearch() {
@@ -192,6 +214,8 @@ export default function App() {
         onNewResearch={newResearch}
         collapsed={collapsed}
         onToggleCollapsed={toggleCollapsed}
+        mobileOpen={drawerOpen}
+        onMobileClose={closeDrawer}
         footer={
           <>
             <ThemeSwitch theme={theme} onToggle={toggleTheme} />
@@ -200,7 +224,25 @@ export default function App() {
         }
       />
 
+      {/* Phones: a dim layer behind the open sidebar; a tap on it closes the sidebar. */}
+      {drawerOpen && <div className="fixed inset-0 z-30 bg-black/40 md:hidden" onClick={closeDrawer} aria-hidden="true" />}
+
       <div className="min-w-0 flex-1">
+        {/* Phones: a slim bar with the ☰ button that opens the sidebar. */}
+        <div className="sticky top-0 z-20 flex items-center gap-2 border-b border-slate-200 bg-white/95 px-3 py-2 dark:border-slate-800 dark:bg-slate-900/95 md:hidden">
+          <button
+            ref={menuButton}
+            type="button"
+            onClick={() => setDrawerOpen(true)}
+            aria-label="Open the sidebar"
+            aria-expanded={drawerOpen}
+            aria-controls="sidebar"
+            className="rounded-md p-1.5 text-slate-800 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800"
+          >
+            <span aria-hidden="true" className="block h-5 w-5 text-center text-xl leading-5">☰</span>
+          </button>
+          <span className="font-semibold">AI Research Agent</span>
+        </div>
         <main className="mx-auto max-w-5xl px-6 py-6">
           {status.state === 'checking' && <p className="text-slate-500 dark:text-slate-400">Connecting to the agent's server…</p>}
 

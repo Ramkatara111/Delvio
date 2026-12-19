@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import type { TopicSummary } from '../api'
 import { count, formatWhen, sidebarGroups } from '../library'
 import RenameBox from './RenameBox'
@@ -16,6 +16,8 @@ interface Props {
   onToggleCollapsed?: () => void
   footer?: ReactNode // shown at the bottom: the theme button and the server status
   message?: string // shown instead of the list, e.g. while connecting
+  mobileOpen?: boolean // phones: the sidebar slides in over the page (opened with the ☰ button)
+  onMobileClose?: () => void
 }
 
 /**
@@ -25,10 +27,14 @@ interface Props {
  */
 export default function Sidebar({
   topics, selected, onSelect, onDelete, onRename, onTogglePin,
-  onNewResearch, collapsed = false, onToggleCollapsed, footer, message,
+  onNewResearch, collapsed = false, onToggleCollapsed, footer, message, mobileOpen = false, onMobileClose,
 }: Props) {
-  // On a phone the list is folded behind a button, so it doesn't push the page down (md: = wider screens).
-  const [open, setOpen] = useState(false)
+  // Phones: when the sidebar slides in, the keyboard focus moves into it (its close button).
+  const closeButton = useRef<HTMLButtonElement>(null)
+  useEffect(() => {
+    if (mobileOpen) closeButton.current?.focus()
+  }, [mobileOpen])
+
   // The research being renamed: its name turns into a text box (D-085).
   const [renaming, setRenaming] = useState<string | null>(null)
 
@@ -59,7 +65,7 @@ export default function Sidebar({
             <button
               data-topic-button={topic.name}
               onClick={() => {
-                setOpen(false)
+                onMobileClose?.()
                 onSelect(topic.name)
               }}
               aria-current={topic.name === selected ? 'page' : undefined}
@@ -91,8 +97,13 @@ export default function Sidebar({
 
   return (
     <aside
+      id="sidebar"
       aria-label="Saved research"
-      className={`flex shrink-0 flex-col border-b border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900 md:sticky md:top-0 md:h-screen md:border-b-0 md:border-r ${collapsed ? 'md:w-14' : 'md:w-72'}`}
+      // Phones (below md): a panel fixed to the left edge that slides in and out; while it is
+      // out of sight it is also invisible, so Tab can't reach its buttons. Only closing animates
+      // the visibility (it turns hidden after the slide); opening makes it visible at once, so the
+      // focus can move into it straight away. Wider screens: sticky, full height.
+      className={`flex shrink-0 flex-col border-r border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900 max-md:fixed max-md:inset-y-0 max-md:left-0 max-md:z-40 max-md:w-72 max-md:max-w-[85vw] max-md:shadow-xl max-md:duration-200 md:sticky md:top-0 md:h-screen ${mobileOpen ? 'max-md:transition-[translate]' : 'max-md:invisible max-md:-translate-x-full max-md:transition-[translate,visibility]'} ${collapsed ? 'md:w-14' : 'md:w-72'}`}
     >
       {/* Top: the title and the collapse button */}
       <div className={`flex items-center gap-2 px-3 pt-3 ${collapsed ? 'md:justify-center md:px-2' : 'justify-between'}`}>
@@ -109,6 +120,18 @@ export default function Sidebar({
             <PanelIcon />
           </button>
         )}
+        {onMobileClose && (
+          <button
+            ref={closeButton}
+            type="button"
+            onClick={onMobileClose}
+            title="Close the sidebar"
+            aria-label="Close the sidebar"
+            className="rounded-md p-1.5 text-slate-700 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800 md:hidden"
+          >
+            <span aria-hidden="true" className="block h-5 w-5 text-center text-lg leading-5">✕</span>
+          </button>
+        )}
       </div>
 
       {/* "+ New research": back to the empty start */}
@@ -117,7 +140,7 @@ export default function Sidebar({
           <button
             type="button"
             onClick={() => {
-              setOpen(false)
+              onMobileClose?.()
               onNewResearch()
             }}
             title="New research"
@@ -136,15 +159,8 @@ export default function Sidebar({
           <p className="px-2 text-sm text-slate-500 dark:text-slate-400">{message}</p>
         ) : (
           <>
-            <button
-              onClick={() => setOpen(!open)}
-              aria-expanded={open}
-              className="w-full rounded-md border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 px-3 py-2 text-left text-sm font-medium md:hidden"
-            >
-              Saved research ({topics.length}) {open ? '▴' : '▾'}
-            </button>
-            {topics.length === 0 && <p className="mt-2 px-2 text-sm text-slate-500 dark:text-slate-400">Nothing researched yet.</p>}
-            <div className={`mt-2 md:mt-0 ${open ? '' : 'hidden'} md:block`}>
+            {topics.length === 0 && <p className="px-2 text-sm text-slate-500 dark:text-slate-400">Nothing researched yet.</p>}
+            <div>
               {sidebarGroups(topics).map((group) => (
                 <section key={group.label} aria-label={group.label} className="mb-4">
                   <h2 className="mb-1 flex items-center gap-1 px-2 text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">

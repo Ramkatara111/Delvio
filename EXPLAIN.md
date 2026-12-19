@@ -2964,6 +2964,18 @@ The switch is inside the bottom box too: flipping to Research shows the research
 
 **How it was checked without spending quota:** a research takes ~30 Gemini calls, so the finished view was checked with a fake research on a separate test server, which "finished" with one of your existing reports. Vite refuses to start a second development server for the same folder (a sensible guard), so the test copy of the website was *built* into a scratch folder and served from there.
 
+#### 9e. Task: the ☰ sidebar on phones (done 2026-12-19, D-091)
+
+A phone is too narrow for a sidebar next to the page, so below 768 px wide the sidebar now hides off the left edge. A slim bar at the top shows **☰** (the "hamburger" button) and the name. Tapping ☰ slides the sidebar in *over* the page, with a dim layer behind it. Tapping the dim layer, ✕, Escape, or picking a research closes it again.
+
+**Details that matter for keyboard and screen-reader users:**
+- **Focus moves with the panel.** Opening it puts the keyboard focus on its ✕ button; closing it puts the focus back on ☰. Without this, a keyboard user would be left "behind" the panel.
+- **A hidden panel is really hidden.** Sliding it off-screen isn't enough: its buttons could still be reached with Tab. While closed it is also `visibility: hidden`, which takes it out of the Tab order.
+- **A bug found in the browser:** at first, opening the panel didn't move the focus. The visibility was being *animated* along with the slide, so at the very moment the code moved the focus, the panel still counted as hidden and the browser refused. Now only *closing* animates the visibility (the panel turns hidden after it has slid away); opening makes it visible at once.
+- **Escape only closes what's on top.** If a ⋯ menu or the delete box is open inside the panel, Escape closes that first.
+
+While the panel is open, the page behind it doesn't scroll. On wider screens nothing changes: the sidebar stays beside the page and the ☰ bar isn't shown.
+
 ## 6. Glossary
 
 | Term | Simple meaning |

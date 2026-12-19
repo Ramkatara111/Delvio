@@ -33,7 +33,7 @@ describe('Sidebar', () => {
     const out = renderToStaticMarkup(
       <Sidebar topics={[topic('a'), topic('b', { latest_report: 'b' })]} selected="b" onSelect={() => {}} />,
     )
-    expect(out).toContain('Saved research (2)')
+    expect(out).toContain('Recent') // the group heading (the phone fold button is gone: 9e uses a ☰ panel)
     expect(out).toContain('Topic a')
     expect(out).toContain('2026-12-17 · 10 sources · report')
     expect(out.match(/aria-current="page"/g)?.length).toBe(1)
@@ -215,5 +215,26 @@ describe('the full-height sidebar (9e)', () => {
     const refusing = { getItem: () => { throw new Error('no storage') }, setItem: () => { throw new Error('no storage') } }
     expect(readSidebarCollapsed(refusing)).toBe(false)
     expect(() => saveSidebarCollapsed(refusing, true)).not.toThrow()
+  })
+})
+
+describe('the sidebar on phones (9e)', () => {
+  const render = (props: Partial<Parameters<typeof Sidebar>[0]> = {}) =>
+    renderToStaticMarkup(<Sidebar topics={[topic('a')]} selected={null} onSelect={() => {}} onMobileClose={() => {}} {...props} />)
+
+  it('is out of sight and out of the Tab order until the ☰ button opens it', () => {
+    const closed = render()
+    expect(closed).toContain('max-md:-translate-x-full')
+    expect(closed).toContain('max-md:invisible')
+    const open = render({ mobileOpen: true })
+    expect(open).not.toContain('max-md:-translate-x-full')
+    expect(open).not.toContain('max-md:invisible')
+  })
+  it('has a close button for phones and shows the whole list (no fold button)', () => {
+    const html = render({ mobileOpen: true })
+    expect(html).toContain('aria-label="Close the sidebar"')
+    expect(html).toContain('id="sidebar"') // the ☰ button's aria-controls
+    expect(html).toContain('Topic a')
+    expect(html).not.toContain('Saved research (1)')
   })
 })
