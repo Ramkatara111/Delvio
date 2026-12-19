@@ -18,7 +18,7 @@ import ResearchPage from './components/ResearchPage'
 import Sidebar from './components/Sidebar'
 import ThemeSwitch from './components/ThemeSwitch'
 import TopicView from './components/TopicView'
-import { closeAfterDelete, deletedMessage } from './library'
+import { closeAfterDelete, deletedMessage, readSidebarCollapsed, saveSidebarCollapsed } from './library'
 import { useResearchJob } from './useResearchJob'
 import { useTheme } from './useTheme'
 
@@ -133,93 +133,116 @@ export default function App() {
     void loadStatus().then(setStatus)
   }
 
+  // The sidebar folded to a thin strip, remembered in the browser (9e).
+  const [collapsed, setCollapsed] = useState(() => readSidebarCollapsed(window.localStorage))
+  function toggleCollapsed() {
+    setCollapsed((was) => {
+      saveSidebarCollapsed(window.localStorage, !was)
+      return !was
+    })
+  }
+
+  /** "+ New research": back to the empty research start. A running research keeps going
+   *  (its progress stays on the Research page); a finished one is cleared. */
+  function newResearch() {
+    showTab('research')
+    setNotice(null)
+    const running = research.job && !['done', 'failed'].includes(research.job.status)
+    if (!running) research.reset()
+  }
+
   function retry() {
     setStatus({ state: 'checking' })
     setAttempt((n) => n + 1)
   }
 
+  const sidebarMessage =
+    status.state === 'checking' ? "Connecting to the agent's server…" : status.state === 'offline' ? 'Not connected.' : undefined
+
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-800 dark:bg-slate-950 dark:text-slate-200">
-      <header className="border-b border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 py-3 md:px-6 md:py-4">
-          <h1 className="whitespace-nowrap text-xl font-semibold">AI Research Agent</h1>
-          <nav className="flex gap-1 text-sm">
-            {(['research', 'ask'] as const).map((name) => (
-              <button
-                key={name}
-                onClick={() => showTab(name)}
-                className={`rounded-md px-3 py-1.5 ${tab === name && showingTab ? 'bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900' : 'hover:bg-slate-100 dark:hover:bg-slate-800'}`}
-              >
-                {name === 'research' ? 'Research' : 'Ask'}
-              </button>
-            ))}
-          </nav>
-          <div className="flex items-center gap-3">
+    <div className="min-h-screen bg-slate-50 text-slate-800 dark:bg-slate-950 dark:text-slate-200 md:flex">
+      <Sidebar
+        topics={status.state === 'connected' ? status.topics : []}
+        message={sidebarMessage}
+        selected={openTopic}
+        onSelect={(name) => {
+          setOpenTopic(name)
+          setOpenReport(null)
+        }}
+        onDelete={setDeleting}
+        onRename={renameTopic}
+        onTogglePin={togglePin}
+        onNewResearch={newResearch}
+        collapsed={collapsed}
+        onToggleCollapsed={toggleCollapsed}
+        footer={
+          <>
             <ThemeSwitch theme={theme} onToggle={toggleTheme} />
-            <StatusBadge state={status.state === 'connected' && !serverUp ? 'offline' : status.state} />
-          </div>
-        </div>
-      </header>
+            <StatusBadge state={status.state === 'connected' && !serverUp ? 'offline' : status.state} compact={collapsed} />
+          </>
+        }
+      />
 
-      <main className="mx-auto max-w-6xl px-6 py-8">
-        {status.state === 'checking' && <p className="text-slate-500 dark:text-slate-400">Connecting to the agent's server…</p>}
-
-        {status.state === 'offline' && (
-          <div className="rounded-lg border border-red-200 dark:border-red-900 bg-red-50 dark:bg-red-950/40 p-4 text-red-800 dark:text-red-300">
-            <p className="font-medium">Not connected</p>
-            <p className="mt-1 text-sm">{status.message}</p>
+      <div className="min-w-0 flex-1">
+        {/* The Research/Ask tabs stay until the input box's own switch replaces them (9e, task 2). */}
+        <nav className="mx-auto flex max-w-5xl gap-1 px-6 pt-6 text-sm" aria-label="Pages">
+          {(['research', 'ask'] as const).map((name) => (
             <button
-              onClick={retry}
-              className="mt-3 rounded-md bg-red-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-red-700"
+              key={name}
+              onClick={() => showTab(name)}
+              className={`rounded-md px-3 py-1.5 ${tab === name && showingTab ? 'bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900' : 'hover:bg-slate-100 dark:hover:bg-slate-800'}`}
             >
-              Try again
+              {name === 'research' ? 'Research' : 'Ask'}
             </button>
-          </div>
-        )}
+          ))}
+        </nav>
 
-        {status.state === 'connected' && !serverUp && (
-          <p className="mb-4 rounded-md border border-red-200 dark:border-red-900 bg-red-50 dark:bg-red-950/40 px-3 py-2 text-sm text-red-800 dark:text-red-300">
-            The agent's server stopped answering. Start it again with <code>.\agent serve</code>: this page keeps what it
-            shows and reconnects by itself.
-          </p>
-        )}
+        <main className="mx-auto max-w-5xl px-6 py-6">
+          {status.state === 'checking' && <p className="text-slate-500 dark:text-slate-400">Connecting to the agent's server…</p>}
 
-        {notice && (
-          <p
-            role={notice.failed ? 'alert' : 'status'}
-            className={`mb-4 flex items-start justify-between gap-3 rounded-md border px-3 py-2 text-sm ${notice.failed ? 'border-red-200 bg-red-50 text-red-800 dark:border-red-900 dark:bg-red-950/40 dark:text-red-300' : 'border-green-200 bg-green-50 text-green-900 dark:border-green-900 dark:bg-green-950/40 dark:text-green-200'}`}
-          >
-            <span>{notice.text}</span>
-            <button onClick={() => setNotice(null)} aria-label="Close this message" className="shrink-0 font-medium">
-              ✕
-            </button>
-          </p>
-        )}
+          {status.state === 'offline' && (
+            <div className="rounded-lg border border-red-200 dark:border-red-900 bg-red-50 dark:bg-red-950/40 p-4 text-red-800 dark:text-red-300">
+              <p className="font-medium">Not connected</p>
+              <p className="mt-1 text-sm">{status.message}</p>
+              <button
+                onClick={retry}
+                className="mt-3 rounded-md bg-red-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-red-700"
+              >
+                Try again
+              </button>
+            </div>
+          )}
 
-        {deleting && <ConfirmDelete topic={deleting} onDeleted={afterDelete} onClose={() => setDeleting(null)} />}
+          {status.state === 'connected' && !serverUp && (
+            <p className="mb-4 rounded-md border border-red-200 dark:border-red-900 bg-red-50 dark:bg-red-950/40 px-3 py-2 text-sm text-red-800 dark:text-red-300">
+              The agent's server stopped answering. Start it again with <code>.\agent serve</code>: this page keeps what it
+              shows and reconnects by itself.
+            </p>
+          )}
 
-        {status.state === 'connected' && status.topics.length === 0 && (
-          <p className="mb-4 rounded-md border border-blue-200 dark:border-blue-900 bg-blue-50 dark:bg-blue-950/40 px-3 py-2 text-sm text-blue-900 dark:text-blue-200">
-            Nothing has been researched yet. Enter a topic on the Research tab: questions on the Ask tab are answered
-            from what research saved.
-          </p>
-        )}
+          {notice && (
+            <p
+              role={notice.failed ? 'alert' : 'status'}
+              className={`mb-4 flex items-start justify-between gap-3 rounded-md border px-3 py-2 text-sm ${notice.failed ? 'border-red-200 bg-red-50 text-red-800 dark:border-red-900 dark:bg-red-950/40 dark:text-red-300' : 'border-green-200 bg-green-50 text-green-900 dark:border-green-900 dark:bg-green-950/40 dark:text-green-200'}`}
+            >
+              <span>{notice.text}</span>
+              <button onClick={() => setNotice(null)} aria-label="Close this message" className="shrink-0 font-medium">
+                ✕
+              </button>
+            </p>
+          )}
 
-        {status.state === 'connected' && (
-          <div className="gap-8 md:grid md:grid-cols-[16rem_1fr]">
-            <Sidebar
-              topics={status.topics}
-              selected={openTopic}
-              onSelect={(name) => {
-                setOpenTopic(name)
-                setOpenReport(null)
-              }}
-              onDelete={setDeleting}
-              onRename={renameTopic}
-              onTogglePin={togglePin}
-            />
+          {deleting && <ConfirmDelete topic={deleting} onDeleted={afterDelete} onClose={() => setDeleting(null)} />}
 
-            <div className="mt-6 min-w-0 md:mt-0">
+          {status.state === 'connected' && status.topics.length === 0 && (
+            <p className="mb-4 rounded-md border border-blue-200 dark:border-blue-900 bg-blue-50 dark:bg-blue-950/40 px-3 py-2 text-sm text-blue-900 dark:text-blue-200">
+              Nothing has been researched yet. Enter a topic on the Research tab: questions on the Ask tab are answered
+              from what research saved.
+            </p>
+          )}
+
+          {status.state === 'connected' && (
+            <div className="min-w-0">
               {openReport && (
                 <ReportView name={openReport} onBack={() => setOpenReport(null)} backLabel={openTopic ? 'Back to the research' : 'Back'} />
               )}
@@ -236,24 +259,33 @@ export default function App() {
                 <ResearchPage research={research} onOpenReport={setOpenReport} limits={status.limits} />
               </div>
             </div>
-          </div>
-        )}
-      </main>
+          )}
+        </main>
+      </div>
     </div>
   )
 }
 
 const HEARTBEAT_SECONDS = 15
 
-function StatusBadge({ state }: { state: Status['state'] }) {
+/** The server's status. `compact` (in the folded sidebar): a coloured dot, with the words for screen readers. */
+function StatusBadge({ state, compact = false }: { state: Status['state']; compact?: boolean }) {
   const look = {
     checking: 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400',
     connected: 'bg-green-100 dark:bg-green-900/40 text-green-800 dark:text-green-300',
     offline: 'bg-red-100 dark:bg-red-900/40 text-red-800 dark:text-red-300',
   }[state]
+  const words = state === 'connected' ? 'server connected' : state === 'offline' ? 'server offline' : 'checking…'
+  if (compact) {
+    return (
+      <span className={`block h-3 w-3 rounded-full ${look}`} title={`${words} (${API_URL})`} role="status" aria-label={words}>
+        <span className="block h-full w-full rounded-full bg-current opacity-60" />
+      </span>
+    )
+  }
   return (
     <span className={`whitespace-nowrap rounded-full px-3 py-1 text-xs font-medium ${look}`} title={API_URL}>
-      {state === 'connected' ? 'server connected' : state === 'offline' ? 'server offline' : 'checking…'}
+      {words}
     </span>
   )
 }

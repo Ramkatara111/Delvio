@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import type { TopicSummary } from '../api'
 import { count, formatWhen, sidebarGroups } from '../library'
 import RenameBox from './RenameBox'
@@ -11,10 +11,22 @@ interface Props {
   onDelete?: (topic: TopicSummary) => void // opens the "Are you sure?" dialog
   onRename?: (topic: TopicSummary, title: string) => Promise<void> // saves the new name on the server
   onTogglePin?: (topic: TopicSummary) => Promise<void> // pins or unpins it on the server
+  onNewResearch?: () => void // "+ New research": back to the empty start
+  collapsed?: boolean // folded to a thin strip (wider screens only)
+  onToggleCollapsed?: () => void
+  footer?: ReactNode // shown at the bottom: the theme button and the server status
+  message?: string // shown instead of the list, e.g. while connecting
 }
 
-/** Every saved research: pinned ones first under "Pinned", then the rest, newest first. A click opens one. */
-export default function Sidebar({ topics, selected, onSelect, onDelete, onRename, onTogglePin }: Props) {
+/**
+ * The full-height sidebar on the left (9e, D-091): the title and a collapse button,
+ * "+ New research", the saved research (pinned ones first under "Pinned", the rest
+ * under "Recent", newest first), and at the bottom the theme button and server status.
+ */
+export default function Sidebar({
+  topics, selected, onSelect, onDelete, onRename, onTogglePin,
+  onNewResearch, collapsed = false, onToggleCollapsed, footer, message,
+}: Props) {
   // On a phone the list is folded behind a button, so it doesn't push the page down (md: = wider screens).
   const [open, setOpen] = useState(false)
   // The research being renamed: its name turns into a text box (D-085).
@@ -75,32 +87,84 @@ export default function Sidebar({ topics, selected, onSelect, onDelete, onRename
     )
   }
 
+  const collapseLabel = collapsed ? 'Expand the sidebar' : 'Collapse the sidebar'
+
   return (
-    <aside className="md:sticky md:top-4 md:max-h-[calc(100vh-2rem)] md:overflow-y-auto">
-      <h2 className="hidden px-2 text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400 md:block">
-        Saved research ({topics.length})
-      </h2>
-      <button
-        onClick={() => setOpen(!open)}
-        aria-expanded={open}
-        className="w-full rounded-md border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 px-3 py-2 text-left text-sm font-medium md:hidden"
-      >
-        Saved research ({topics.length}) {open ? '▴' : '▾'}
-      </button>
-      {topics.length === 0 && <p className="mt-2 px-2 text-sm text-slate-500 dark:text-slate-400">Nothing researched yet.</p>}
-      <div className={`mt-2 ${open ? '' : 'hidden'} md:block`}>
-        {sidebarGroups(topics).map((group) => (
-          <section key={group.label ?? 'all'} aria-label={group.label ?? undefined} className="mb-3">
-            {group.label && (
-              <h3 className="mb-1 flex items-center gap-1 px-2 text-xs font-medium text-slate-500 dark:text-slate-400">
-                {group.pinned && <PinIcon />}
-                {group.label}
-              </h3>
-            )}
-            <ul className="space-y-0.5">{group.topics.map(item)}</ul>
-          </section>
-        ))}
+    <aside
+      aria-label="Saved research"
+      className={`flex shrink-0 flex-col border-b border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900 md:sticky md:top-0 md:h-screen md:border-b-0 md:border-r ${collapsed ? 'md:w-14' : 'md:w-72'}`}
+    >
+      {/* Top: the title and the collapse button */}
+      <div className={`flex items-center gap-2 px-3 pt-3 ${collapsed ? 'md:justify-center md:px-2' : 'justify-between'}`}>
+        <h1 className={`whitespace-nowrap text-lg font-semibold ${collapsed ? 'md:hidden' : ''}`}>AI Research Agent</h1>
+        {onToggleCollapsed && (
+          <button
+            type="button"
+            onClick={onToggleCollapsed}
+            title={collapseLabel}
+            aria-label={collapseLabel}
+            aria-expanded={!collapsed}
+            className="hidden rounded-md p-1.5 text-slate-700 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800 md:block"
+          >
+            <PanelIcon />
+          </button>
+        )}
       </div>
+
+      {/* "+ New research": back to the empty start */}
+      {onNewResearch && (
+        <div className={`px-3 pt-3 ${collapsed ? 'md:px-2' : ''}`}>
+          <button
+            type="button"
+            onClick={() => {
+              setOpen(false)
+              onNewResearch()
+            }}
+            title="New research"
+            aria-label={collapsed ? 'New research' : undefined}
+            className={`flex w-full items-center gap-2 rounded-md border border-slate-300 px-3 py-2 text-sm font-medium hover:bg-slate-100 dark:border-slate-600 dark:hover:bg-slate-800 ${collapsed ? 'md:justify-center md:px-0' : ''}`}
+          >
+            <span aria-hidden="true" className="text-base leading-none">+</span>
+            <span className={collapsed ? 'md:hidden' : ''}>New research</span>
+          </button>
+        </div>
+      )}
+
+      {/* The saved research: a scrolling list between the top and the bottom */}
+      <div className={`min-h-0 flex-1 overflow-y-auto px-3 pt-4 ${collapsed ? 'md:hidden' : ''}`}>
+        {message ? (
+          <p className="px-2 text-sm text-slate-500 dark:text-slate-400">{message}</p>
+        ) : (
+          <>
+            <button
+              onClick={() => setOpen(!open)}
+              aria-expanded={open}
+              className="w-full rounded-md border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 px-3 py-2 text-left text-sm font-medium md:hidden"
+            >
+              Saved research ({topics.length}) {open ? '▴' : '▾'}
+            </button>
+            {topics.length === 0 && <p className="mt-2 px-2 text-sm text-slate-500 dark:text-slate-400">Nothing researched yet.</p>}
+            <div className={`mt-2 md:mt-0 ${open ? '' : 'hidden'} md:block`}>
+              {sidebarGroups(topics).map((group) => (
+                <section key={group.label} aria-label={group.label} className="mb-4">
+                  <h2 className="mb-1 flex items-center gap-1 px-2 text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+                    {group.pinned && <PinIcon />}
+                    {group.label}
+                  </h2>
+                  <ul className="space-y-0.5">{group.topics.map(item)}</ul>
+                </section>
+              ))}
+            </div>
+          </>
+        )}
+      </div>
+
+      {/* Bottom: the theme button and the server status */}
+      {footer && (
+        <div className={`flex items-center gap-3 border-t border-slate-200 px-3 py-3 dark:border-slate-800 ${collapsed ? 'md:flex-col md:px-2' : 'justify-between'}`}>
+          {footer}
+        </div>
+      )}
     </aside>
   )
 }
@@ -111,6 +175,17 @@ function PinIcon({ className = '' }: { className?: string }) {
     <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}
       strokeLinecap="round" strokeLinejoin="round" aria-label="pinned" role="img" data-icon="pin" className={className}>
       <path d="M12 17v5M9 3h6l-1 6 4 4v2H6v-2l4-4-1-6z" />
+    </svg>
+  )
+}
+
+/** An outline "side panel" icon for the collapse button: a window with a bar on the left. */
+function PanelIcon() {
+  return (
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8}
+      strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" data-icon="panel">
+      <rect x="3" y="4" width="18" height="16" rx="2" />
+      <path d="M9 4v16" />
     </svg>
   )
 }

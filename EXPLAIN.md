@@ -2925,6 +2925,19 @@ Two facts that shape the plan:
 
 ---
 
+#### 9e. Task: the full-height sidebar (done 2026-12-19, D-091)
+
+The first step of the new layout, the usual "chat app" look: the sidebar now runs down the **whole left edge** of the window, and the header at the top is gone.
+
+- **Top:** the name "AI Research Agent" and a small panel button. Clicking it **folds the sidebar** into a thin strip that shows only the icons, so reports get more room; clicking again opens it. The choice is remembered in the browser (like the theme), so a reload keeps it.
+- **"+ New research":** takes you back to the empty research form from wherever you are (an open research, a report, the Ask page). A research that's still running isn't stopped: its progress is still there. A finished one is cleared, so the form is empty.
+- **The list:** "Pinned" (if you pinned anything), then **"Recent"**, newest first, each with its ⋯ menu. The list scrolls on its own, so the top and bottom of the sidebar stay in place.
+- **Bottom:** the sun/moon button and the server status. In the folded strip the status becomes a coloured dot; a screen reader still hears "server connected".
+
+**How it stays full height:** the page is now two columns side by side (CSS *flexbox*). The sidebar column is exactly as tall as the window (`h-screen`) and *sticky*, so it stays put while the page beside it scrolls. Inside it, three parts are stacked: the top, the list (which takes the space left over and scrolls), and the bottom.
+
+**Not yet:** the Research/Ask tabs are still above the page; the next task replaces them with a switch inside a big centred input box. On phones the sidebar still sits above the page with its list folded; the ☰ button comes in a later 9e task.
+
 ## 6. Glossary
 
 | Term | Simple meaning |

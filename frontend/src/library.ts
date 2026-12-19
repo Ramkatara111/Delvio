@@ -84,12 +84,34 @@ export function titleProblem(title: string): string | null {
   return null
 }
 
-/** The sidebar's groups: "Pinned" first (if any), then the rest, each keeping the server's order (D-085). */
-export function sidebarGroups(topics: TopicSummary[]): { label: string | null; pinned: boolean; topics: TopicSummary[] }[] {
+/** The sidebar's groups: "Pinned" first (if any), then "Recent" (the rest), each keeping
+ *  the server's order, newest first (D-085, 9e). Empty groups are left out. */
+export function sidebarGroups(topics: TopicSummary[]): { label: string; pinned: boolean; topics: TopicSummary[] }[] {
   const pinned = topics.filter((topic) => topic.pinned)
   const rest = topics.filter((topic) => !topic.pinned)
-  if (pinned.length === 0) return [{ label: null, pinned: false, topics }]
-  const groups = [{ label: 'Pinned', pinned: true, topics: pinned }]
-  if (rest.length > 0) groups.push({ label: 'Other research', pinned: false, topics: rest })
+  const groups = []
+  if (pinned.length > 0) groups.push({ label: 'Pinned', pinned: true, topics: pinned })
+  if (rest.length > 0) groups.push({ label: 'Recent', pinned: false, topics: rest })
   return groups
+}
+
+/** Where the sidebar's folded/open choice is saved in the browser (9e). */
+export const SIDEBAR_STORAGE_KEY = 'research-agent-sidebar'
+
+/** True if the sidebar was left folded; a first visit (or storage the browser refuses) starts open. */
+export function readSidebarCollapsed(storage: Pick<Storage, 'getItem'> | null): boolean {
+  try {
+    return storage?.getItem(SIDEBAR_STORAGE_KEY) === 'collapsed'
+  } catch {
+    return false
+  }
+}
+
+/** Remember the choice; if the browser refuses, it still works until reload. */
+export function saveSidebarCollapsed(storage: Pick<Storage, 'setItem'> | null, collapsed: boolean): void {
+  try {
+    storage?.setItem(SIDEBAR_STORAGE_KEY, collapsed ? 'collapsed' : 'open')
+  } catch {
+    // nothing to do: the sidebar keeps working, only the choice isn't remembered
+  }
 }

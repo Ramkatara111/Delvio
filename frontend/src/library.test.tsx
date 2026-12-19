@@ -4,7 +4,7 @@ import { withShownName, type TopicSummary } from './api'
 import ConfirmDelete from './components/ConfirmDelete'
 import RenameBox from './components/RenameBox'
 import Sidebar from './components/Sidebar'
-import { cleanTitle, closeAfterDelete, deletedMessage, formatWhen, menuPosition, nextIndex, reportBelongsTo, reportChoices, sidebarGroups, titleProblem } from './library'
+import { cleanTitle, closeAfterDelete, deletedMessage, formatWhen, menuPosition, nextIndex, readSidebarCollapsed, reportBelongsTo, reportChoices, saveSidebarCollapsed, sidebarGroups, SIDEBAR_STORAGE_KEY, titleProblem } from './library'
 
 const topic = (name: string, extra: Partial<TopicSummary> = {}): TopicSummary => ({
   number: 1, name, topic: `Topic ${name}`, title: `Topic ${name}`, pinned: false, when: '2026-12-17T19:08', questions: 3, sources: 10,
@@ -162,24 +162,58 @@ describe('pinning', () => {
   it('puts pinned research in its own group first, keeping the order inside each group', () => {
     const list = [topic('c', { pinned: true }), topic('b'), topic('a', { pinned: true }), topic('z')]
     const groups = sidebarGroups(list)
-    expect(groups.map((g) => g.label)).toEqual(['Pinned', 'Other research'])
+    expect(groups.map((g) => g.label)).toEqual(['Pinned', 'Recent'])
     expect(groups[0].topics.map((t) => t.name)).toEqual(['c', 'a'])
     expect(groups[1].topics.map((t) => t.name)).toEqual(['b', 'z'])
   })
-  it('has no headings when nothing is pinned, and no empty "Other research" when everything is', () => {
-    expect(sidebarGroups([topic('a'), topic('b')])).toEqual([{ label: null, pinned: false, topics: [topic('a'), topic('b')] }])
+  it('shows only "Recent" when nothing is pinned, and no empty group', () => {
+    expect(sidebarGroups([topic('a'), topic('b')])).toEqual([{ label: 'Recent', pinned: false, topics: [topic('a'), topic('b')] }])
     expect(sidebarGroups([topic('a', { pinned: true })]).map((g) => g.label)).toEqual(['Pinned'])
+    expect(sidebarGroups([])).toEqual([])
   })
   it('shows the "Pinned" heading and a pin icon on pinned research only', () => {
     const html = renderToStaticMarkup(
       <Sidebar topics={[topic('p', { pinned: true }), topic('q')]} selected={null} onSelect={() => {}} onDelete={() => {}} />,
     )
     expect(html).toContain('aria-label="Pinned"')
-    expect(html).toContain('Other research')
+    expect(html).toContain('Recent')
     expect(html.match(/data-icon="pin"/g)).toHaveLength(2) // the heading's and p's
     expect(html.indexOf('Topic p')).toBeLessThan(html.indexOf('Topic q'))
     const none = renderToStaticMarkup(<Sidebar topics={[topic('q')]} selected={null} onSelect={() => {}} onDelete={() => {}} />)
     expect(none).not.toContain('Pinned')
     expect(none).not.toContain('data-icon="pin"')
+  })
+})
+
+
+describe('the full-height sidebar (9e)', () => {
+  const render = (props: Partial<Parameters<typeof Sidebar>[0]> = {}) =>
+    renderToStaticMarkup(<Sidebar topics={[topic('a')]} selected={null} onSelect={() => {}} {...props} />)
+
+  it('has the title, a New research button and its footer', () => {
+    const html = render({ onNewResearch: () => {}, footer: <span>FOOTER</span> })
+    expect(html).toContain('AI Research Agent')
+    expect(html).toContain('New research')
+    expect(html).toContain('FOOTER')
+  })
+  it('labels the collapse button by what it will do', () => {
+    expect(render({ onToggleCollapsed: () => {} })).toContain('aria-label="Collapse the sidebar"')
+    expect(render({ onToggleCollapsed: () => {}, collapsed: true })).toContain('aria-label="Expand the sidebar"')
+  })
+  it('shows a message instead of the list while there is none', () => {
+    const html = render({ message: 'Connecting…' })
+    expect(html).toContain('Connecting…')
+    expect(html).not.toContain('Topic a')
+  })
+  it('remembers whether it was folded, and starts open on a first visit', () => {
+    const saved = new Map<string, string>()
+    const storage = { getItem: (k: string) => saved.get(k) ?? null, setItem: (k: string, v: string) => void saved.set(k, v) }
+    expect(readSidebarCollapsed(storage)).toBe(false)
+    saveSidebarCollapsed(storage, true)
+    expect(saved.get(SIDEBAR_STORAGE_KEY)).toBe('collapsed')
+    expect(readSidebarCollapsed(storage)).toBe(true)
+    const refusing = { getItem: () => { throw new Error('no storage') }, setItem: () => { throw new Error('no storage') } }
+    expect(readSidebarCollapsed(refusing)).toBe(false)
+    expect(() => saveSidebarCollapsed(refusing, true)).not.toThrow()
   })
 })
