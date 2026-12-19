@@ -2951,6 +2951,19 @@ The tabs are gone. The page now starts like a chat app: a big friendly question 
 
 **After sending** (for now): Research shows its live progress and then the result; Ask shows the chat, with a small follow-up box under it. The next task moves that follow-up box into the same big input box at the bottom of the page.
 
+#### 9e. Task: what you see after sending (done 2026-12-19, D-091)
+
+**Research:** after you press Enter, the start screen makes way for the live progress (stages, progress bar, wait messages). When the research has finished, the page shows, top to bottom:
+1. a short green result (sources, what was added to the knowledge base, the summary) with "Research something else";
+2. the progress log, **folded** into one line, "What the agent did (progress log)": click it to open. It uses the browser's own `<details>` element, which opens and closes without any code;
+3. **the report itself**, right there. Before, you had to click "Open the report".
+
+**Ask:** after the first question the page becomes a chat. The same big input box now sits **at the bottom of the window** ("Ask a follow-up…"), and it stays there while the conversation scrolls, like a chat app. That's CSS `position: sticky; bottom: 0`: the box scrolls with the page until it reaches the bottom edge, then sticks. Each new question and answer scrolls into view. "New conversation" clears it and brings back the start screen.
+
+The switch is inside the bottom box too: flipping to Research shows the research start screen (or the research that's running), and flipping back to Ask shows the conversation again. It's still there because it lives in `App` (`useChat`), not in the chat page.
+
+**How it was checked without spending quota:** a research takes ~30 Gemini calls, so the finished view was checked with a fake research on a separate test server, which "finished" with one of your existing reports. Vite refuses to start a second development server for the same folder (a sensible guard), so the test copy of the website was *built* into a scratch folder and served from there.
+
 ## 6. Glossary
 
 | Term | Simple meaning |

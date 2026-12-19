@@ -10,6 +10,7 @@ interface Props {
   limits?: ResearchLimits // the server's limits (settings.toml can change them)
   researchBusy?: boolean // a research is starting or running: Research can't send
   askBusy?: boolean // a question is being answered: Ask can't send
+  placeholder?: string // instead of the mode's own, e.g. "Ask a follow-up…" in the chat
 }
 
 /**
@@ -18,7 +19,7 @@ interface Props {
  * research size and the send button on the right. Enter sends, Shift+Enter makes
  * a new line.
  */
-export default function Composer({ mode, onModeChange, onResearch, onAsk, limits, researchBusy = false, askBusy = false }: Props) {
+export default function Composer({ mode, onModeChange, onResearch, onAsk, limits, researchBusy = false, askBusy = false, placeholder }: Props) {
   const [text, setText] = useState('')
   const maxQuestions = limits?.maxQuestions ?? MAX_QUESTIONS
   const maxPages = limits?.maxPages ?? MAX_PAGES
@@ -58,7 +59,7 @@ export default function Composer({ mode, onModeChange, onResearch, onAsk, limits
           value={text}
           onChange={(event) => setText(event.target.value.slice(0, words.max))}
           onKeyDown={keyDown}
-          placeholder={words.placeholder}
+          placeholder={mode === 'ask' && placeholder ? placeholder : words.placeholder}
           aria-label={mode === 'research' ? 'Research topic' : 'Your question'}
           maxLength={words.max}
           rows={2}

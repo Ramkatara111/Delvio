@@ -7,11 +7,12 @@ type Loaded = { state: 'loading' } | { state: 'ready'; report: Report } | { stat
 /** One saved report, fetched from the server. */
 interface Props {
   name: string
-  onBack: () => void
+  onBack?: () => void // none: no Back link (the report shown under a finished research)
   backLabel?: string
+  scrollToTop?: boolean // jump to the top when it opens (not when shown under the research)
 }
 
-export default function ReportView({ name, onBack, backLabel = 'Back' }: Props) {
+export default function ReportView({ name, onBack, backLabel = 'Back', scrollToTop = true }: Props) {
   const [loaded, setLoaded] = useState<Loaded>({ state: 'loading' })
 
   useEffect(() => {
@@ -20,17 +21,19 @@ export default function ReportView({ name, onBack, backLabel = 'Back' }: Props) 
       (report) => !ignore && setLoaded({ state: 'ready', report }),
       (error) => !ignore && setLoaded({ state: 'failed', message: error instanceof Error ? error.message : String(error) }),
     )
-    window.scrollTo(0, 0)
+    if (scrollToTop) window.scrollTo(0, 0)
     return () => {
       ignore = true
     }
-  }, [name])
+  }, [name, scrollToTop])
 
   return (
     <div>
-      <button onClick={onBack} className="mb-4 text-sm text-blue-700 dark:text-blue-400 hover:underline">
-        ← {backLabel}
-      </button>
+      {onBack && (
+        <button onClick={onBack} className="mb-4 text-sm text-blue-700 dark:text-blue-400 hover:underline">
+          ← {backLabel}
+        </button>
+      )}
       {loaded.state === 'loading' && <p className="text-slate-500 dark:text-slate-400">Loading the report…</p>}
       {loaded.state === 'failed' && (
         <p className="rounded-md border border-red-200 dark:border-red-900 bg-red-50 dark:bg-red-950/40 px-3 py-2 text-sm text-red-800 dark:text-red-300">{loaded.message}</p>

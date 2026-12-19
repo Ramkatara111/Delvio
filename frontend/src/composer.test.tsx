@@ -3,6 +3,11 @@ import { describe, expect, it } from 'vitest'
 import Composer from './components/Composer'
 import StartScreen from './components/StartScreen'
 import { canSend, MODES, researchCost, shouldSend } from './composer'
+import type { Job } from './api'
+import ChatPage from './components/ChatPage'
+import ResearchPage from './components/ResearchPage'
+import type { ChatState } from './useChat'
+import type { ResearchJobState } from './useResearchJob'
 
 const noop = () => {}
 const box = (mode: 'research' | 'ask', extra = {}) =>
@@ -57,5 +62,47 @@ describe('the start screen', () => {
     expect(renderToStaticMarkup(<StartScreen {...props} mode="ask" hasResearch />)).toContain('What would you like to know?')
     expect(renderToStaticMarkup(<StartScreen {...props} hasResearch />)).not.toContain('Nothing has been researched yet')
     expect(renderToStaticMarkup(<StartScreen {...props} hasResearch={false} />)).toContain('Nothing has been researched yet')
+  })
+})
+
+describe('after sending (9e)', () => {
+  const job = (extra: Partial<Job> = {}): Job => ({
+    id: 'j1', topic: 'Bees', questions: 2, pages: 2, status: 'done', error: '', started: '', finished: '',
+    event_count: 0, events: [],
+    result: { topic: 'Bees', run_name: 'r', sources: 4, notes_added: 9, chunks_added: 20, report_name: 'r', summary: ['Bees fly.'] },
+    ...extra,
+  })
+  const research = (j: Job | null): ResearchJobState => ({
+    job: j, events: [], error: '', notice: '', connection: 'ok', starting: false, start: async () => {}, reset: () => {},
+  })
+
+  it('shows a finished research with its progress folded and the report below', () => {
+    const html = renderToStaticMarkup(<ResearchPage research={research(job())} />)
+    expect(html).toContain('Research finished')
+    expect(html).toContain('<details')
+    expect(html).toContain('What the agent did')
+    expect(html).toContain('Loading the report') // the report itself, fetched once on screen
+    expect(html).not.toContain('Open the report')
+    expect(html).not.toContain('← Back') // no Back link under a research
+  })
+  it('shows only the live progress while it runs, and no report for a failed research', () => {
+    const running = renderToStaticMarkup(<ResearchPage research={research(job({ status: 'running', result: null }))} />)
+    expect(running).not.toContain('<details')
+    expect(running).not.toContain('Loading the report')
+    const failed = renderToStaticMarkup(<ResearchPage research={research(job({ status: 'failed', error: 'No quota', result: null }))} />)
+    expect(failed).toContain('No quota')
+    expect(failed).not.toContain('Loading the report')
+  })
+  it('puts the chat input box at the bottom, asking for a follow-up', () => {
+    const chat: ChatState = {
+      messages: [{ id: 'm1', question: 'Who founded it?', error: 'Server offline' }], waiting: false, send: async () => {}, reset: () => {},
+    }
+    const html = renderToStaticMarkup(
+      <ChatPage chat={chat} composer={{ mode: 'ask', onModeChange: noop, onResearch: noop, onAsk: noop }} />,
+    )
+    expect(html.indexOf('Who founded it?')).toBeLessThan(html.indexOf('Ask a follow-up'))
+    expect(html).toContain('sticky bottom-0')
+    expect(html).toContain('New conversation')
+    expect(html).toContain('aria-label="Mode"') // the switch is in the bottom box too
   })
 })

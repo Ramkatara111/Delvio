@@ -5,10 +5,9 @@ import { count } from '../library'
 interface Props {
   job: Job
   onNew: () => void
-  onOpenReport?: (name: string) => void
 }
 
-export default function ResearchResult({ job, onNew, onOpenReport }: Props) {
+export default function ResearchResult({ job, onNew }: Props) {
   const newButton = (
     <button onClick={onNew} className="mt-3 rounded-md border border-slate-300 dark:border-slate-600 px-3 py-1.5 text-sm hover:bg-slate-50 dark:hover:bg-slate-800/50">
       Research something else
@@ -42,16 +41,9 @@ export default function ResearchResult({ job, onNew, onOpenReport }: Props) {
           ))}
         </ul>
       )}
-      <div className="flex gap-2">
-        {result.report_name && onOpenReport && (
-          <button
-            onClick={() => onOpenReport(result.report_name!)}
-            className="mt-3 rounded-md bg-green-700 px-3 py-1.5 text-sm font-medium text-white hover:bg-green-800"
-          >
-            Open the report
-          </button>
-        )}
+      <div className="flex flex-wrap items-center gap-3">
         {newButton}
+        {result.report_name && <span className="mt-3 text-sm text-green-900 dark:text-green-200">The full report is below.</span>}
       </div>
     </section>
   )

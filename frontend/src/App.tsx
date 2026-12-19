@@ -162,6 +162,17 @@ export default function App() {
     setAttempt((n) => n + 1)
   }
 
+  // The input box's settings, the same on the start screen and at the bottom of the chat.
+  const composer = {
+    mode,
+    onModeChange: setMode,
+    onResearch: (topic: string, questions: number, pages: number) => void research.start(topic, questions, pages),
+    onAsk: (question: string) => void chat.send(question),
+    limits: status.state === 'connected' ? status.limits : undefined,
+    researchBusy,
+    askBusy: chat.waiting,
+  }
+
   const sidebarMessage =
     status.state === 'checking' ? "Connecting to the agent's server…" : status.state === 'offline' ? 'Not connected.' : undefined
 
@@ -239,25 +250,16 @@ export default function App() {
 
               {!openTopic && !openReport && (
                 mode === 'research' && research.job ? (
-                  <ResearchPage research={research} onOpenReport={setOpenReport} />
+                  <ResearchPage research={research} />
                 ) : mode === 'ask' && chat.messages.length > 0 ? (
-                  <ChatPage chat={chat} onResearch={researchOffer} />
+                  <ChatPage chat={chat} onResearch={researchOffer} composer={composer} />
                 ) : (
                   <>
                     {/* A research that couldn't start (e.g. one is already running) says why here. */}
                     {mode === 'research' && research.error && (
                       <p className="rounded-md border border-amber-200 dark:border-amber-900 bg-amber-50 dark:bg-amber-950/40 px-3 py-2 text-sm text-amber-900 dark:text-amber-200">{research.error}</p>
                     )}
-                    <StartScreen
-                      mode={mode}
-                      onModeChange={setMode}
-                      onResearch={(...args) => void research.start(...args)}
-                      onAsk={(question) => void chat.send(question)}
-                      limits={status.limits}
-                      researchBusy={researchBusy}
-                      askBusy={chat.waiting}
-                      hasResearch={status.topics.length > 0}
-                    />
+                    <StartScreen {...composer} hasResearch={status.topics.length > 0} />
                   </>
                 )
               )}

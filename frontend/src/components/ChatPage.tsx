@@ -1,62 +1,63 @@
-import { useState, type FormEvent } from 'react'
+import { useEffect, useRef, type ComponentProps } from 'react'
 import type { ResearchOffer } from '../api'
 import type { ChatState } from '../useChat'
 import ChatReply from './ChatReply'
+import Composer from './Composer'
 import WaitNotice from './WaitNotice'
 
-/** The Ask conversation (D-054, D-061): its state lives in App (`useChat`), so the
- *  start screen's input box can send the first question. */
+/** The Ask conversation (D-054, D-061), like a chat app (9e): the messages, and the
+ *  big input box stuck to the bottom of the page. Its state lives in App (`useChat`). */
 interface Props {
   chat: ChatState
   onResearch?: (offer: ResearchOffer) => void
+  composer: Omit<ComponentProps<typeof Composer>, 'placeholder'> // the box's switch and send handlers
 }
 
-export default function ChatPage({ chat, onResearch }: Props) {
-  const [question, setQuestion] = useState('')
-
-  function send(event: FormEvent) {
-    event.preventDefault()
-    if (question.trim().length < 2 || chat.waiting) return
-    void chat.send(question)
-    setQuestion('')
-  }
+export default function ChatPage({ chat, onResearch, composer }: Props) {
+  // Each new question or answer scrolls into view, like a chat app.
+  const end = useRef<HTMLDivElement>(null)
+  const last = chat.messages[chat.messages.length - 1]
+  const lastState = last ? `${last.id}:${last.reply ? 'reply' : last.error ? 'error' : last.wait ? 'wait' : 'asked'}` : ''
+  useEffect(() => {
+    end.current?.scrollIntoView?.({ block: 'end', behavior: 'smooth' })
+  }, [lastState])
 
   return (
-    <div className="space-y-4">
-      {chat.messages.map((message) => (
-        <div key={message.id} className="space-y-2">
-          <p className="ml-auto w-fit max-w-[80%] rounded-lg bg-blue-600 px-3 py-2 text-sm text-white">{message.question}</p>
-          {message.reply && <ChatReply reply={message.reply} messageId={message.id} onResearch={onResearch} />}
-          {message.error && (
-            <p className="rounded-md border border-red-200 dark:border-red-900 bg-red-50 dark:bg-red-950/40 px-3 py-2 text-sm text-red-800 dark:text-red-300">{message.error}</p>
-          )}
-          {!message.reply && !message.error && message.wait && <WaitNotice wait={message.wait} />}
-          {!message.reply && !message.error && !message.wait && (
-            <p className="text-sm text-slate-500 dark:text-slate-400">
-              Searching the saved research and answering… (the first question after starting the server can take up to a minute while the search model loads)
-            </p>
-          )}
-        </div>
-      ))}
-
-      {/* Follow-ups. The next task moves this to the big input box at the bottom of the page. */}
-      <form onSubmit={send} className="flex gap-2">
-        <input
-          value={question}
-          onChange={(event) => setQuestion(event.target.value)}
-          placeholder="Ask a follow-up…"
-          maxLength={500}
-          aria-label="Your question"
-          className="min-w-0 flex-1 rounded-md border border-slate-300 dark:border-slate-600 px-3 py-2 focus:border-blue-500 dark:focus:border-blue-400 focus:outline-none"
-        />
+    <div className="mx-auto flex min-h-[calc(100vh-3rem)] max-w-3xl flex-col">
+      <div className="mb-4 flex justify-end">
         <button
-          type="submit"
-          disabled={chat.waiting || question.trim().length < 2}
-          className="rounded-md bg-blue-600 px-4 py-2 font-medium text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:bg-slate-300 dark:disabled:bg-slate-700"
+          type="button"
+          onClick={chat.reset}
+          disabled={chat.waiting}
+          className="rounded-md border border-slate-300 px-3 py-1.5 text-sm hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-50 dark:border-slate-600 dark:hover:bg-slate-800"
         >
-          Ask
+          New conversation
         </button>
-      </form>
+      </div>
+
+      <div className="flex-1 space-y-6">
+        {chat.messages.map((message) => (
+          <div key={message.id} className="space-y-2">
+            <p className="ml-auto w-fit max-w-[80%] whitespace-pre-wrap rounded-2xl bg-blue-600 px-4 py-2 text-sm text-white">{message.question}</p>
+            {message.reply && <ChatReply reply={message.reply} messageId={message.id} onResearch={onResearch} />}
+            {message.error && (
+              <p className="rounded-md border border-red-200 dark:border-red-900 bg-red-50 dark:bg-red-950/40 px-3 py-2 text-sm text-red-800 dark:text-red-300">{message.error}</p>
+            )}
+            {!message.reply && !message.error && message.wait && <WaitNotice wait={message.wait} />}
+            {!message.reply && !message.error && !message.wait && (
+              <p className="text-sm text-slate-500 dark:text-slate-400">
+                Searching the saved research and answering… (the first question after starting the server can take up to a minute while the search model loads)
+              </p>
+            )}
+          </div>
+        ))}
+        <div ref={end} />
+      </div>
+
+      {/* The input box stays at the bottom of the window while the messages scroll. */}
+      <div className="sticky bottom-0 mt-6 bg-slate-50 pt-2 pb-4 dark:bg-slate-950">
+        <Composer {...composer} placeholder="Ask a follow-up…" />
+      </div>
     </div>
   )
 }
