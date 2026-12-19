@@ -2984,6 +2984,18 @@ The redesign is finished, so the whole new layout was checked, measured rather t
 
 **Keyboard only:** the focus ring is visible everywhere. But the walk-through found a real problem (C-035): the sidebar comes first in the page, so Tab visited every saved research, about 33 presses, before reaching the input box. The usual fix, now added: a **"Skip to the main area"** link as the very first Tab stop. It's invisible until it gets the focus, then appears at the top left; Enter jumps to the main area, and the next Tab is the input box.
 
+#### 9f. Task: voice input (done 2026-12-19, D-092)
+
+The input box now has a **microphone button**. Click it, speak, and the words appear in the box; click the red stop button (or press Esc) when you're done, fix anything it misheard, and send as usual.
+
+**How it works:** browsers like Chrome and Edge have speech recognition built in, the **Web Speech API**. Our code makes a *recogniser*, sets it to English, and asks for two things: keep listening through pauses (`continuous`), and report guesses while you speak (`interimResults`). The recogniser then sends events: each one holds every piece heard so far, marked *final* (settled) or not yet. While you speak, the box shows the settled words plus the current guess; when you stop, only the settled words stay. If you had already typed something, what you said is added after it.
+
+**It costs nothing and needs no key, but it isn't private:** the browser does the work, and Chrome sends the audio to Google's servers to do it (Edge to Microsoft's). The button's tooltip says so, and README.md now has a **Privacy** section that also says where research and questions go (Gemini's free tier, Tavily). Firefox has no speech recognition, so it doesn't show the button.
+
+**Testable without a microphone:** the part that talks to the recogniser is plain code (`Listener` in `speech.ts`), separate from React. The tests give it a *fake* recogniser that "hears" sentences on command, so they check live words, stopping, errors and cancelling in a split second. The browser check worked the same way: the real recogniser's start and stop were swapped for a stand-in on that one page, so the real button and box were tested without switching on the microphone.
+
+When something goes wrong, the box says what to do: the microphone was refused (allow it in the address bar), none was found, nothing was heard, or there's no internet (the browser needs it to send the audio).
+
 ## 6. Glossary
 
 | Term | Simple meaning |

@@ -108,7 +108,7 @@ You need two terminals, both in the project folder:
 cd frontend; npm run dev
 ```
 
-Then open **http://localhost:5173**. On the **Research** tab you start research and watch its progress live. On the **Ask** tab you chat with your saved research. The sidebar lists past research and opens their reports.
+Then open **http://localhost:5173**. Type into the big box in the middle: with the switch inside it on **Research** you start a research and watch its progress live, then read the report; on **Ask** you chat with your saved research. Enter sends, Shift+Enter makes a new line, and the microphone button lets you speak instead of typing (Chrome and Edge). The sidebar on the left lists past research (⋯ menu: rename, pin, delete); on a phone it opens with the ☰ button.
 
 ## Changing settings
 
@@ -132,6 +132,12 @@ For anything else, the newest file in `logs/` has the full details.
 | Tavily search | 1,000 searches a month | up to 12 searches |
 
 The agent records what it spends (`.\agent usage`) and won't start research that would run out of quota half-way. A question costs 1–2 Gemini calls; "I don't know" answers often cost none.
+
+## Privacy
+
+Everything is saved on this computer only (see below). But some things leave it to do their job:
+- **Research and questions:** the topic, the pages read and your questions go to **Google Gemini's free tier**. Google may use what is sent to its free tier to improve its products, so don't type anything private. Searches go to **Tavily**.
+- **Voice input:** speech is turned into text by **your browser**, not by this project. Chrome sends the audio to Google's servers to do it, Edge to Microsoft's. Nothing is recorded or saved by the agent: only the text appears in the box, and you can edit it before sending. Browsers without speech recognition (e.g. Firefox) don't show the microphone button.
 
 ## Where things are saved
 

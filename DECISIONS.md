@@ -890,6 +890,13 @@ Records important choices: what was decided, what else was considered, and why. 
 - **Choice:** planned as 9e (layout) and 9f (voice and image), built one task at a time with a stop after each, before 9d. Voice uses the browser's own speech recognition (free, no new API or quota); images are answered by the Gemini model we already use (1 call per question).
 - **Still to decide (❓ in PLAN.md):** how an image question relates to the saved research.
 
+## D-092: Voice input through the browser's own speech recognition
+- **Date:** 2026-12-19 (9f; the method was the user's choice in their request)
+- **Context:** the user asked for a microphone button: speak, the words appear in the box, edit, send; free, no new API, no quota; English only.
+- **Options:** (a) the browser's Web Speech API (`SpeechRecognition`); (b) record audio and send it to Gemini to transcribe (uses quota, and a new upload path); (c) a local speech model (e.g. Whisper; large download, slow on this laptop's CPU).
+- **Choice:** (a), as the user asked. The recogniser keeps listening through pauses (`continuous`), shows guesses live (`interimResults`) and keeps only the settled words; the text is added after whatever was typed. Plain code (`Listener` in `speech.ts`) wraps it so tests can drive a fake recogniser.
+- **Trade-offs:** it isn't local: Chrome sends the audio to Google, Edge to Microsoft (said in the button's tooltip and README's Privacy section). Firefox has no speech recognition, so the button is hidden there. Accuracy depends on the browser's service.
+
 ## Open questions (need the user's approval — NOT decided)
 
 Phase 9 (D-080), each asked with options and pros/cons when its task starts:

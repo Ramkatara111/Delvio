@@ -106,3 +106,22 @@ describe('after sending (9e)', () => {
     expect(html).toContain('aria-label="Mode"') // the switch is in the bottom box too
   })
 })
+
+describe('voice input in the box (9f)', () => {
+  class Fake {
+    lang = ''; continuous = false; interimResults = false
+    onresult = null; onerror = null; onend = null
+    start() {} stop() {} abort() {}
+  }
+  it('shows the microphone, with the privacy note as its tooltip, when the browser can recognise speech', () => {
+    const html = box('research', { recogniser: Fake })
+    expect(html).toContain('aria-label="Speak instead of typing"')
+    expect(html).toContain('data-icon="mic"')
+    expect(html).toContain('send the audio to Google or Microsoft')
+  })
+  it('hides the microphone in browsers without speech recognition (e.g. Firefox)', () => {
+    const html = box('ask', { recogniser: null })
+    expect(html).not.toContain('Speak instead of typing')
+    expect(html).not.toContain('data-icon="mic"')
+  })
+})

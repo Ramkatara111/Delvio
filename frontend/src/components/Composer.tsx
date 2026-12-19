@@ -1,6 +1,14 @@
-import { useState, type FormEvent, type KeyboardEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
 import { MAX_PAGES, MAX_QUESTIONS, type ResearchLimits } from '../api'
 import { canSend, MODES, researchCost, shouldSend, type Mode } from '../composer'
+import { findRecogniser, Listener, type Recogniser } from '../speech'
+
+/** The browser's speech recogniser, if it has one (Chrome, Edge; not Firefox). */
+const BROWSER_RECOGNISER = typeof window === 'undefined' ? null : findRecogniser(window)
+
+/** Shown on the microphone button: what voice input does with the audio (privacy note in README.md). */
+export const VOICE_PRIVACY =
+  'Speak instead of typing (English). Your browser turns the speech into text; Chrome and Edge send the audio to Google or Microsoft to do this.'
 
 interface Props {
   mode: Mode
@@ -11,6 +19,7 @@ interface Props {
   researchBusy?: boolean // a research is starting or running: Research can't send
   askBusy?: boolean // a question is being answered: Ask can't send
   placeholder?: string // instead of the mode's own, e.g. "Ask a follow-up…" in the chat
+  recogniser?: (new () => Recogniser) | null // the browser's by default; tests pass a fake or null
 }
 
 /**
@@ -19,7 +28,7 @@ interface Props {
  * research size and the send button on the right. Enter sends, Shift+Enter makes
  * a new line.
  */
-export default function Composer({ mode, onModeChange, onResearch, onAsk, limits, researchBusy = false, askBusy = false, placeholder }: Props) {
+export default function Composer({ mode, onModeChange, onResearch, onAsk, limits, researchBusy = false, askBusy = false, placeholder, recogniser = BROWSER_RECOGNISER }: Props) {
   const [text, setText] = useState('')
   const maxQuestions = limits?.maxQuestions ?? MAX_QUESTIONS
   const maxPages = limits?.maxPages ?? MAX_PAGES
@@ -29,9 +38,40 @@ export default function Composer({ mode, onModeChange, onResearch, onAsk, limits
   const questions = Math.min(chosenQuestions ?? maxQuestions, maxQuestions)
   const pages = Math.min(chosenPages ?? maxPages, maxPages)
 
+  // Voice input (9f, D-092): while listening, the heard words appear in the box (read-only);
+  // afterwards they can be edited before sending.
+  const [listening, setListening] = useState(false)
+  const [voiceProblem, setVoiceProblem] = useState<string | null>(null)
+  const listener = useRef<Listener | null>(null)
+  useEffect(() => () => listener.current?.cancel(), []) // the box goes away: stop listening
+
+  function startListening() {
+    if (!recogniser) return
+    setVoiceProblem(null)
+    const session = new Listener(recogniser, text, {
+      onText: (heard) => setText(heard.slice(0, MODES[mode].max)),
+      onStop: (problem) => {
+        listener.current = null
+        setListening(false)
+        setVoiceProblem(problem)
+      },
+    })
+    try {
+      session.start()
+      listener.current = session
+      setListening(true)
+    } catch {
+      setVoiceProblem('Voice input could not start. Try again in a moment.')
+    }
+  }
+
+  function stopListening() {
+    listener.current?.stop()
+  }
+
   const words = MODES[mode]
   const busy = mode === 'research' ? researchBusy : askBusy
-  const ready = canSend(mode, text) && !busy
+  const ready = canSend(mode, text) && !busy && !listening
 
   function send() {
     if (!ready) return
@@ -46,6 +86,11 @@ export default function Composer({ mode, onModeChange, onResearch, onAsk, limits
   }
 
   function keyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
+    if (listening && event.key === 'Escape') {
+      event.preventDefault()
+      stopListening()
+      return
+    }
     if (shouldSend(event.key, event.shiftKey, event.nativeEvent.isComposing)) {
       event.preventDefault() // no new line
       send()
@@ -59,7 +104,8 @@ export default function Composer({ mode, onModeChange, onResearch, onAsk, limits
           value={text}
           onChange={(event) => setText(event.target.value.slice(0, words.max))}
           onKeyDown={keyDown}
-          placeholder={mode === 'ask' && placeholder ? placeholder : words.placeholder}
+          placeholder={listening ? 'Listening… speak now' : mode === 'ask' && placeholder ? placeholder : words.placeholder}
+          readOnly={listening}
           aria-label={mode === 'research' ? 'Research topic' : 'Your question'}
           maxLength={words.max}
           rows={2}
@@ -75,6 +121,18 @@ export default function Composer({ mode, onModeChange, onResearch, onAsk, limits
                 <NumberChoice label="Pages per question" short="Pages" value={pages} max={maxPages} onChange={setPages} />
               </>
             )}
+            {recogniser && (
+              <button
+                type="button"
+                onClick={listening ? stopListening : startListening}
+                title={listening ? 'Stop listening' : VOICE_PRIVACY}
+                aria-label={listening ? 'Stop listening' : 'Speak instead of typing'}
+                aria-pressed={listening}
+                className={`rounded-full p-2 ${listening ? 'animate-pulse bg-red-600 text-white hover:bg-red-700' : 'text-slate-700 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800'}`}
+              >
+                {listening ? <StopIcon /> : <MicIcon />}
+              </button>
+            )}
             <button
               type="submit"
               disabled={!ready}
@@ -87,6 +145,17 @@ export default function Composer({ mode, onModeChange, onResearch, onAsk, limits
           </div>
         </div>
       </div>
+      {listening && (
+        <p role="status" className="mt-2 flex items-center gap-2 px-4 text-sm font-medium text-red-700 dark:text-red-300">
+          <span aria-hidden="true" className="h-2 w-2 animate-pulse rounded-full bg-red-600" />
+          Listening… speak now. Click the red button (or press Esc) when you're done; you can edit the words before sending.
+        </p>
+      )}
+      {voiceProblem && !listening && (
+        <p role="alert" className="mt-2 px-4 text-sm text-amber-800 dark:text-amber-300">
+          {voiceProblem}
+        </p>
+      )}
       <p className="mt-2 px-4 text-xs text-slate-500 dark:text-slate-400">
         {mode === 'research' ? researchCost(questions, pages) : 'Answers use only your saved research, with a source for every sentence.'}
         {' '}Enter sends, Shift+Enter makes a new line.
@@ -132,6 +201,26 @@ function NumberChoice(props: { label: string; short: string; value: number; max:
         ))}
       </select>
     </label>
+  )
+}
+
+/** An outline microphone. */
+function MicIcon() {
+  return (
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}
+      strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" data-icon="mic">
+      <rect x="9" y="3" width="6" height="11" rx="3" />
+      <path d="M5 11a7 7 0 0 0 14 0M12 18v3" />
+    </svg>
+  )
+}
+
+/** A filled square: "stop". */
+function StopIcon() {
+  return (
+    <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" data-icon="stop">
+      <rect x="7" y="7" width="10" height="10" rx="1.5" fill="currentColor" />
+    </svg>
   )
 }
 
