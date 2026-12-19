@@ -884,6 +884,12 @@ Records important choices: what was decided, what else was considered, and why. 
 - **Alternatives:** keep counting answers only (simple, but "left today" is too high on busy days and research can start and run out half-way); estimate failed tries from the logs (indirect, and the logs aren't kept for that).
 - **Cost:** none in quota; the ledger file grows by one line per failed try.
 
+## D-091: A layout redesign and voice/image input, before user accounts
+- **Date:** 2026-12-19 (the user's request, made during 9c)
+- **Context:** after 9c the user asked for three more changes, in this order, before 9d: the ⋯ sidebar menu (rename, pin, delete; already built as 9b+, D-085), a layout redesign in the common chat-app style, and voice input plus image upload.
+- **Choice:** planned as 9e (layout) and 9f (voice and image), built one task at a time with a stop after each, before 9d. Voice uses the browser's own speech recognition (free, no new API or quota); images are answered by the Gemini model we already use (1 call per question).
+- **Still to decide (❓ in PLAN.md):** how an image question relates to the saved research.
+
 ## Open questions (need the user's approval — NOT decided)
 
 Phase 9 (D-080), each asked with options and pros/cons when its task starts:

@@ -212,6 +212,20 @@ Replaces the trash icons. Names and pins are saved **on the server**, so they su
 - [x] A time limit per page (D-089, the user's choice, fixes C-031): `LLMClient.generate(..., time_limit=)` (no new try starts after the deadline, a try with under 2 s left isn't started, each try's timeout and each wait are cut to the time left; `LLMTimeLimitError`, a kind of `LLMError`); the researcher gives each page's notes `NOTES_TIME_LIMIT_SECONDS` = 60 and skips a page that took too long, keeping the others. 8 new tests with a stuck fake Gemini and a fake clock; 600 pass, 3 runs in a row. Not yet seen on a real stuck page
 - [x] Before/after comparison (2026-12-19 14:01 IST, `measure_research --compare`, one plan for "How do noise-cancelling headphones work?", 4 sub-questions × 3 pages): **one at a time 175 s, parallel 190 s** (research stage 143 s vs 134 s). Report quality the same: sources 20 vs 21, notes 123 vs 135, key points 28 vs 29, sources cited 20 vs 21, 4 of 4 questions with 2+ trusted sources, 0 numbers not found in their sources, 0 failed sections, 0 pages over the time limit. Answer evaluation unchanged: 23/23 correct and grounded, 7/7 "I don't know". No speed gain that day: Gemini answered in ~1 s, so even one at a time ran close to 15 requests a minute, and 19 of the parallel run's 21 waits were our own limiter (C-033). Kept: same quality, and it should help on slow days (11 s calls), which this comparison didn't cover
 
+#### 9e. Layout redesign (the user's change, D-091; built before 9d)
+The usual chat-app layout, with our own name, icons and colours. Part 1 of the user's list, the ⋯ sidebar menu, is already done (9b+).
+- [ ] Full-height sidebar stuck to the left edge: at the top "AI Research Agent" and a button to collapse/expand it; a "+ New research" button (clears the page back to the empty start); "Pinned", then "Recent" (all saved research, newest first) with the ⋯ menu on hover; at the bottom the sun/moon button and the "server connected" status
+- [ ] Start screen: a big friendly heading in the centre ("What should we research?") and below it one large rounded input box; inside the box at the bottom a small **Research | Ask** switch (replaces the header tabs) and, on the right, the sub-questions and pages settings (only in Research mode); Enter sends, Shift+Enter makes a new line
+- [ ] After sending: Research shows the progress, then the report, in the main area; Ask shows the chat, with the input box moved to the bottom of the page
+- [ ] The old header with the Research/Ask tabs removed; on phones the sidebar is hidden and opens with a ☰ button
+- [ ] Check in the browser: light and dark, laptop and phone width, keyboard only; on made-up research only; tests for the new logic
+
+#### 9f. Voice input and image upload (the user's change, D-091; built before 9d)
+- [ ] Voice input: a microphone button in the input box; the browser's own speech recognition (free, no new API, no quota), English only; "Listening…" and a stop button while recording; the words appear in the box to edit before sending; if the browser can't do it, the button is hidden or says so clearly; a privacy line that the browser may send speech to its provider (e.g. Google in Chrome)
+- [ ] ❓ How an image question relates to the saved research: answer about the image only, use the image to start a research, or both
+- [ ] Image upload: a "+" button in the input box (JPG/PNG/WebP, with a size limit) and a small preview before sending; Gemini (our existing free model) looks at the image and answers the question about it, 1 Gemini call per question; images are kept only as long as needed and never committed
+- [ ] Tests and a browser check (light, dark, phone; a browser without speech recognition)
+
 #### 9d. User accounts, for a public website
 - [ ] ❓ The login method (e.g. email + password, or "sign in with Google/GitHub")
 - [ ] ❓ Where users and their data are stored, and how each user's knowledge base is kept separate

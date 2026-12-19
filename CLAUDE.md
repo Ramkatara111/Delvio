@@ -13,7 +13,7 @@ An AI research agent: give it a topic, it researches the web, writes a sourced r
 - **Language of reports and answers:** English only for now (Hindi may be added later, only if the user asks).
 
 ## Phase 9 (planned, D-080): four changes before going public
-Theme (9a) → delete research (9b) → live wait messages, then faster research (9c) → user accounts and free public hosting (9d). Build only after the user's OK, one task at a time. Rules for this phase:
+Theme (9a) → delete research (9b, plus the ⋯ sidebar menu) → live wait messages, then faster research (9c) → layout redesign (9e) → voice input and image upload (9f) → user accounts and free public hosting (9d, last; D-091). Build only after the user's OK, one task at a time. Rules for this phase:
 - Ask before every ❓ decision in `PLAN.md` (shared passages, parallel design, login method, user database, hosting), with options and pros/cons.
 - **Never enable billing** on any hosting, API or cloud account, and never choose a service that needs a card.
 - Passwords are stored only as a slow, salted hash: never plain text, never logged, never shown.
