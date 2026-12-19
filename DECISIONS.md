@@ -865,6 +865,7 @@ Records important choices: what was decided, what else was considered, and why. 
   - `concurrency.py`: `run_at_once(function, items, at_once)` runs items in threads and returns the results **in the items' order**. Each thread gets a copy of the caller's context, so the wait listener (a ContextVar, D-086) still applies inside it.
   - The researcher reads the pages a sub-question still needs as one batch, never more than the run budget allows (`Budget` counts under a lock), and reads further results only if some failed. Progress lines name their page, because the lines of pages read together interleave.
   - The scripted tests (fakes that answer in a fixed order) run one at a time on purpose; separate tests run three at a time and check order, overlap and the exact budget.
+- **Measured (2026-12-19):** on a fast afternoon (Gemini ~1 s per call) one page at a time took 175 s and parallel 190 s, with the same report quality; the per-minute limit was the ceiling both ways (C-033). Kept, because quality is the same and it should help on slow days; switching it off is one setting (`GEMINI_MAX_AT_ONCE = 1`).
 
 ## D-089: A time limit of 60 s per page's note-taking
 - **Date:** 2026-12-19 (task 9c, the user's choice; fixes C-031)

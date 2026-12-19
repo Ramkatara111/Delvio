@@ -336,3 +336,9 @@ Copy this template, give it the next number, and fill it in:
 - **Verified:** 3 new tests (failed tries counted apart; they use up the daily quota; the client records a 503 and a timeout but not a missing connection). 603 tests pass, 3 runs in a row. Failed tries from before the fix are not in the ledger, so today's count is still too low until the reset.
 - **Status:** Fixed. Still not counted: calls made outside this program, and whether Google counts every kind of failure isn't documented; this is our best reading of its behaviour.
 
+## C-033: Reading pages at the same time wasn't faster on a fast day
+- **Symptom:** the before/after comparison (2026-12-19 14:01 IST, one plan researched both ways) took 175 s one page at a time and 190 s three at a time. D-088 expected about 8 → 5 minutes.
+- **Cause:** that afternoon Gemini answered a note call in **~1 s** (two days earlier: ~11 s). At that speed even one-at-a-time research sends close to 15 requests a minute, the free tier's limit, so there was no room to send more. In the parallel run, **19 of its 21 waits** were our own limiter keeping under 15 a minute. The research stage was only a little faster (134 s vs 143 s); the rest of the difference was the knowledge-base step (48 s vs 21 s), which isn't parallel code and varies with the laptop's load.
+- **What it shows:** parallel work helps only when Gemini is slow (then a minute holds few requests); when it is fast, Google's per-minute limit is the ceiling for any design. Two days of measuring gave both kinds of day.
+- **Status:** Recorded, not a bug. Parallel reading is kept (same quality, a 60 s limit per page, and it should help on slow days). A comparison on a slow day hasn't been done.
+

@@ -2879,7 +2879,7 @@ When time is up it raises `LLMTimeLimitError`. That's a kind of `LLMError`, so c
 
 **Not seen yet:** a real stuck page. Google's busy spells come and go, so the before/after comparison will show whether it works on real runs.
 
-#### The before/after comparison (in progress)
+#### The before/after comparison (done 2026-12-19)
 
 **A fair test:** if each run made its own plan, Gemini would choose different sub-questions and find different pages, and we couldn't tell whether a difference came from the parallel code or from luck. So `python -m scripts.measure_research "topic" --compare` makes **one plan**, then researches it twice: first one page at a time (the old way, without the 60 s limit), then three at a time (the new way). It prints time and report-quality numbers side by side: sources, notes, key points, sources cited, numbers not found in their sources, and failed sections.
 
@@ -2899,6 +2899,25 @@ A try that couldn't even connect isn't written, because it never reached Google.
     Used today: 47 of 500 free Gemini requests; this month: 61 of 1000 web searches.
 
 **Honest limits:** the failed tries from before this change aren't in the notebook, so today's number stays too low until the reset. And Google doesn't document exactly which failures it counts; counting every one that reached it is our best reading.
+
+#### The comparison's result
+
+After the reset, the same tool ran again (14:01 IST): one plan, 4 sub-questions, researched both ways.
+
+| | one at a time | three at a time |
+|---|---|---|
+| Total time | 175 s | 190 s |
+| Research stage | 143 s | 134 s |
+| Sources / notes | 20 / 123 | 21 / 135 |
+| Key points / sources cited | 28 / 20 | 29 / 21 |
+| Numbers not found in their sources | 0 | 0 |
+| Failed sections / pages over 60 s | 0 / 0 | 0 / 0 |
+
+**Quality stayed the same**, and so did Ask: the answer evaluation still gives 23 of 23 correct and grounded answers and "I don't know" for all 7 questions the research can't answer.
+
+**But it wasn't faster that day.** Gemini answered a note call in about 1 second, ten times faster than two days before. At that speed even one page at a time sends close to 15 requests a minute, the free limit, so there's no room to send more at once: 19 of the parallel run's 21 waits were our own limiter saying "keeping under 15 a minute" (C-033). The knowledge-base step also took 48 s instead of 21 s; that step isn't parallel code, so that's the laptop, not the design.
+
+**The lesson:** doing things at the same time only helps when each thing is slow. When Gemini is fast, Google's per-minute limit is the ceiling for any design; when it is slow (11 s a call), the parallel version has room to win. We kept it: same quality, it protects against stuck pages with the 60 s limit, and switching it off is one setting (`GEMINI_MAX_AT_ONCE = 1`).
 
 Two facts that shape the plan:
 - **One key for everyone.** On a public site, every user's research uses Ram's single free Gemini and Tavily quota (500 Gemini calls a day, 1,000 searches a month for the whole site). Since a research run uses about 20–50 calls, the per-user daily limits will be small.
