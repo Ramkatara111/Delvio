@@ -3016,6 +3016,17 @@ The input box has a **+** button. Pick a photo (JPG, PNG or WebP, up to 5 MB), s
 
 **Checked:** one real call on a stock Windows wallpaper took 6.3 s; Gemini recognised Windows 11's "Bloom" wallpaper and suggested researching its design. The website was checked on a test server with a fake Gemini, so no quota was used.
 
+#### 9d. Decisions: how accounts work (2026-12-19, D-094)
+
+The public website needs accounts, so that each person sees only their own research. You chose:
+
+- **Username + password.** No email: the site collects no personal data. If someone forgets their password, the site's owner resets it with a command.
+- **Passwords are never stored.** The site stores a **hash**: a fingerprint made by a one-way function. Logging in hashes the typed password again and compares fingerprints. The function is **scrypt**, built into Python. It's deliberately slow, so someone who stole the file couldn't try millions of guesses quickly, and it mixes in a random **salt** per user, so two people with the same password get different fingerprints.
+- **A SQLite database** (`data/users.db`) holds the accounts and says which research belongs to whom. SQLite is a whole database in one file, built into Python.
+- **Each user gets their own knowledge base** (their own ChromaDB collection) and their own folders for research, reports and pages. Like separate filing cabinets rather than one cabinet with name tags: even a bug that forgets to check the name tag can't show someone else's papers.
+
+Still to decide when its task comes: the free hosting.
+
 ## 6. Glossary
 
 | Term | Simple meaning |

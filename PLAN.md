@@ -227,8 +227,8 @@ The usual chat-app layout, with our own name, icons and colours. Part 1 of the u
 - [x] Tests and a browser check: 18 Python tests (`test_image.py`, `test_api_image.py`: types by first bytes, size limits, refused files never reach Gemini, a Gemini error is "failed", only the website may send) and 16 website tests; in the browser on a test server with a fake Gemini (no quota): a GIF refused, preview, send with and without a question, "Gemini is looking at the photo…", the answer and the offer, the offer starting research; dark, light, phone width. A browser without speech recognition is covered by a test (button hidden), not by opening Firefox
 
 #### 9d. User accounts, for a public website
-- [ ] ❓ The login method (e.g. email + password, or "sign in with Google/GitHub")
-- [ ] ❓ Where users and their data are stored, and how each user's knowledge base is kept separate
+- [x] ❓ The login method — decided (the user's choice, D-094): **username + password**, no email (no personal data; a forgotten password is reset by the site's owner with a command). Passwords hashed with Python's built-in **scrypt** (slow, salted)
+- [x] ❓ Where users and their data are stored — decided (D-094): accounts and ownership in a **SQLite** file (`data/users.db`, built into Python); each user gets **their own ChromaDB collection** and their own folders for runs, reports and pages, so one user's search can't see another's passages
 - [ ] Sign up, log in, log out: passwords stored only as a slow, salted **hash** (never plain text, never logged); sessions that expire; tests
 - [ ] Every research, report, chat and knowledge-base passage belongs to one user, and every endpoint checks it: a user sees, asks about and deletes **only their own**. Tests that try to read or delete another user's research and must fail
 - [ ] Your existing saved research is moved to your account, and stays yours only

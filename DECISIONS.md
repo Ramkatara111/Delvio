@@ -905,11 +905,17 @@ Records important choices: what was decided, what else was considered, and why. 
 - **Built (2026-12-19):** `qa/image.py`, `POST /api/ask-image` (the photo as base64 inside JSON: no upload package needed), the "+" button. An image question stands alone: it is not part of the chat's follow-up memory.
 - **Rules that follow:** the image answer has no web sources, so it is shown as "from the image", not as a sourced fact (CLAUDE.md: every fact carries its source; this answer is about the user's own picture). Images: JPG, PNG or WebP, at most 5 MB, checked in the browser and again on the server; held only in memory while answering, never written to disk or logged, never committed.
 
+## D-094: Accounts: username + password, SQLite, one knowledge base per user
+- **Date:** 2026-12-19 (9d, the user's choices)
+- **Context:** the public website needs accounts, and each user must see, ask about and delete only their own research (D-080).
+- **Login, options:** (a) username + password; (b) email + password; (c) "sign in with Google/GitHub" (OAuth). **Choice: (a).** It collects no personal data and needs no outside service. Email would be stored without a use (no free email sending), and OAuth needs a registered app tied to a public address not chosen yet. Trade-off: no "forgot password" email; the site's owner resets a password with a command.
+- **Passwords:** stored only as an **scrypt** hash with a random salt per user (Python's `hashlib.scrypt`, no new package; deliberately slow so guessing many passwords is expensive). Never stored or logged in plain text.
+- **User database, options:** (a) a SQLite file; (b) a free hosted Postgres (Supabase, Neon); (c) a JSON file. **Choice: (a)**, `data/users.db`: built into Python, safe with several sign-ups at once, and on the same disk as the knowledge base, which needs a lasting disk anyway. A hosted database would add an account and a network trip without removing that need; a JSON file isn't safe for simultaneous writes.
+- **Separation, options:** (a) one ChromaDB collection per user, plus per-user folders for runs, reports and pages; (b) one shared collection with an owner label on every item. **Choice: (a).** A search can't see another user's passages even if a filter is forgotten, and deleting stays inside one user's data. With (b), identical text gets one id (D-045), so two users' copies would collide. Trade-off: a page two users research is stored twice.
+
 ## Open questions (need the user's approval — NOT decided)
 
 Phase 9 (D-080), each asked with options and pros/cons when its task starts:
-- **9d — login method:** e.g. email + password, or "sign in with Google/GitHub".
-- **9d — user database:** where users and their data are stored, and how each user's knowledge base is kept separate.
 - **9d — hosting:** a free host with no card that runs the agent and keeps its data.
 
 Waiting for the user, not for a decision now:
