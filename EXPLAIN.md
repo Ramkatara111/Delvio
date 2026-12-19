@@ -2996,6 +2996,12 @@ The input box now has a **microphone button**. Click it, speak, and the words ap
 
 When something goes wrong, the box says what to do: the microphone was refused (allow it in the address bar), none was found, nothing was heard, or there's no internet (the browser needs it to send the audio).
 
+#### 9f. Decision: how image questions work (2026-12-19, D-093)
+
+You chose **both**: when you upload a photo with a question, Gemini answers the question about the photo, and in the same single call also names a topic the photo is about. The reply then offers a **"Research it"** button for that topic, which starts a normal, fully sourced research only if you click it (the same rule as the chat's offer: research always needs your yes).
+
+The quick answer comes from the picture, not from web pages, so it carries no sources; it is labelled "from the image" to keep it apart from the sourced answers. Photos (JPG, PNG or WebP, up to 5 MB) are kept only in memory while Gemini answers, never saved on disk, never logged and never committed.
+
 ## 6. Glossary
 
 | Term | Simple meaning |

@@ -897,6 +897,13 @@ Records important choices: what was decided, what else was considered, and why. 
 - **Choice:** (a), as the user asked. The recogniser keeps listening through pauses (`continuous`), shows guesses live (`interimResults`) and keeps only the settled words; the text is added after whatever was typed. Plain code (`Listener` in `speech.ts`) wraps it so tests can drive a fake recogniser.
 - **Trade-offs:** it isn't local: Chrome sends the audio to Google, Edge to Microsoft (said in the button's tooltip and README's Privacy section). Firefox has no speech recognition, so the button is hidden there. Accuracy depends on the browser's service.
 
+## D-093: Image questions: an answer about the image, plus an offer to research it
+- **Date:** 2026-12-19 (9f, the user's choice)
+- **Context:** the user asked for photo upload in the input box, answered by the Gemini model we already use, 1 call per question, and asked to decide how image questions relate to the saved research.
+- **Options:** (a) answer about the image only; (b) the image only picks a topic for a new research; (c) both: an answer about the image, and in the same call a suggested topic with a "Research it" button.
+- **Choice:** (c), the user's choice. One Gemini call returns structured JSON: the answer and a short research topic (or none). Research starts only when the user clicks, as with the chat's offer (D-061).
+- **Rules that follow:** the image answer has no web sources, so it is shown as "from the image", not as a sourced fact (CLAUDE.md: every fact carries its source; this answer is about the user's own picture). Images: JPG, PNG or WebP, at most 5 MB, checked in the browser and again on the server; held only in memory while answering, never written to disk or logged, never committed.
+
 ## Open questions (need the user's approval — NOT decided)
 
 Phase 9 (D-080), each asked with options and pros/cons when its task starts:
