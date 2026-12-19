@@ -73,11 +73,13 @@ export default function ChatReply({ reply, messageId, onResearch }: Props) {
   )
 }
 
-function OfferBox({ offer, onResearch }: { offer: ResearchOffer; onResearch: (offer: ResearchOffer) => void }) {
+export function OfferBox({ offer, onResearch }: { offer: ResearchOffer; onResearch: (offer: ResearchOffer) => void }) {
   const text =
     offer.kind === 'new_topic'
       ? `This looks like a new topic (${offer.reason}).`
-      : 'The saved research has no answer to this. The agent can research it on the web.'
+      : offer.kind === 'image_topic'
+        ? 'Want a full report with web sources? The agent can research what the photo shows.'
+        : 'The saved research has no answer to this. The agent can research it on the web.'
   return (
     <div className="mt-3 rounded-md border border-blue-200 dark:border-blue-900 bg-blue-50 dark:bg-blue-950/40 p-3">
       <p className="text-slate-700 dark:text-slate-300">{text}</p>

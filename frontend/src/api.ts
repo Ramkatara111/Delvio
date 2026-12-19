@@ -188,7 +188,7 @@ export interface AnswerSource {
 
 /** Research the server suggests; it is only started when the user clicks (D-061). */
 export interface ResearchOffer {
-  kind: 'new_topic' | 'missing_answer'
+  kind: 'new_topic' | 'missing_answer' | 'image_topic'
   topic: string
   reason: string
   questions: number
@@ -239,9 +239,41 @@ export async function askQuestion(
   if (!response.ok) throw await failure(response)
   // A server from before 9c ignores "stream" and sends the reply as plain JSON.
   if (!response.headers.get('Content-Type')?.includes('ndjson')) return (await response.json()) as AskReply
+  return readStreamedReply<AskReply>(response, onWait)
+}
+
+/** The reply to a question about a photo (qa/image.py ImageAnswer, 9f, D-093). */
+export interface ImageReply {
+  question: string
+  answer: string // from the picture: no web sources
+  research_topic: string
+  failed: boolean // Gemini couldn't answer right now
+  answered: boolean
+  offer: ResearchOffer | null // research the photo's topic, only on a click
+}
+
+/** Ask about a photo (base64 text from `readAsBase64`); 1 Gemini call. `onWait` as for askQuestion. */
+export async function askAboutImage(question: string, image: string, onWait?: (wait: WaitInfo) => void): Promise<ImageReply> {
+  let response: Response
+  try {
+    response = await fetch(`${API_URL}/api/ask-image`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ question, image, stream: true }),
+    })
+  } catch {
+    throw cantReachServer()
+  }
+  if (response.status === 404) throw new ApiError('This server is older than photo questions: restart .\\agent serve.', 404)
+  if (!response.ok) throw await failure(response)
+  return readStreamedReply<ImageReply>(response, onWait)
+}
+
+/** Read a streamed reply: a line per wait for Gemini, then the reply or an error (9c). */
+async function readStreamedReply<T>(response: Response, onWait?: (wait: WaitInfo) => void): Promise<T> {
   for await (const line of jsonLines(response)) {
     if (line.type === 'wait') onWait?.(line as WaitInfo)
-    else if (line.type === 'reply') return line.reply as AskReply
+    else if (line.type === 'reply') return line.reply as T
     else if (line.type === 'error') throw new ApiError(errorMessage(line.status, { detail: line.detail }), line.status)
   }
   throw new ApiError('The server stopped before answering. Try again.', 0)

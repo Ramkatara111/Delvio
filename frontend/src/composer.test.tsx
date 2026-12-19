@@ -125,3 +125,13 @@ describe('voice input in the box (9f)', () => {
     expect(html).not.toContain('data-icon="mic"')
   })
 })
+
+describe('the photo button (9f)', () => {
+  it('shows a "+" to add a photo in both modes, accepting only JPG, PNG and WebP', () => {
+    for (const mode of ['research', 'ask'] as const) {
+      const html = box(mode)
+      expect(html).toContain('aria-label="Add a photo"')
+      expect(html).toContain('accept="image/jpeg,image/png,image/webp"')
+    }
+  })
+})

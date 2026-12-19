@@ -228,6 +228,7 @@ class LLMClient:
         temperature: float | None = None,
         response_schema: type | None = None,
         time_limit: float | None = None,
+        images: list[tuple[bytes, str]] | None = None,
     ) -> LLMResponse:
         """Send `prompt` to the LLM and return its answer.
 
@@ -245,6 +246,9 @@ class LLMClient:
                 waits included (D-089). No new try starts after it, each try's
                 timeout and each wait are cut to the time left. A thread can't
                 be stopped from outside, so the call itself watches the time.
+            images: optional pictures for the model to look at, as (bytes,
+                MIME type) pairs, e.g. (photo, "image/png") (9f, D-093). They
+                are sent with the prompt and never logged or saved here.
 
         Raises:
             LLMTimeLimitError: if `time_limit` ran out first.
@@ -257,6 +261,10 @@ class LLMClient:
             response_mime_type="application/json" if response_schema else None,
             response_schema=response_schema,
         )
+        # A picture goes first, then the question about it (Google's advice for image prompts).
+        contents: Any = prompt
+        if images:
+            contents = [types.Part.from_bytes(data=data, mime_type=mime) for data, mime in images] + [prompt]
         start = time.time()
         attempts = 0
         failures: list[str] = []  # short notes on each failure, for the error message
@@ -313,7 +321,7 @@ class LLMClient:
                     try:
                         with self._slot():          # waits if 3 are running or 14 started this minute
                             response = self._client.models.generate_content(
-                                model=model, contents=prompt, config=config_for_try
+                                model=model, contents=contents, config=config_for_try
                             )
                     except errors.APIError as error:
                         failures.append(f"{model} try {attempt}: {error.code} {error.status}")

@@ -3002,6 +3002,20 @@ You chose **both**: when you upload a photo with a question, Gemini answers the 
 
 The quick answer comes from the picture, not from web pages, so it carries no sources; it is labelled "from the image" to keep it apart from the sourced answers. Photos (JPG, PNG or WebP, up to 5 MB) are kept only in memory while Gemini answers, never saved on disk, never logged and never committed.
 
+#### 9f. Task: image upload (done 2026-12-19, D-093)
+
+The input box has a **+** button. Pick a photo (JPG, PNG or WebP, up to 5 MB), see a small preview, type a question (or none: then it asks "What is in this picture?"), and send. The photo and its answer appear in the chat, with a button to research what the photo shows.
+
+**The path of a photo:**
+1. **Browser:** `imageProblem()` refuses other files and big ones at once. The file is read as **base64**, a way to write any bytes as plain letters and digits, so it fits inside the usual JSON request (no new upload package on the server).
+2. **Server** (`POST /api/ask-image`): it decodes the text and checks the photo again, this time from its **first bytes** (every PNG starts with the same 8 bytes, every JPG with `FF D8 FF`). A file renamed to `.png` doesn't fool it, and a refused file never reaches Gemini.
+3. **One Gemini call** (`answer_about_image()` in `qa/image.py`): the LLM client now accepts `images=`; the picture is sent first, then the question. The answer comes back as JSON with two fields, `answer` and `research_topic`.
+4. **Chat:** the answer is labelled **"From the image · no web sources"**, because it comes from the picture, not from pages we can cite. Below it, "Research …" starts a normal, fully sourced research, but only when you click.
+
+**Privacy:** the photo lives in the server's memory only while Gemini answers. It is never written to disk or to the logs (the log line only says its type and size). In the browser, the chat's preview is a temporary address the tab forgets on "New conversation".
+
+**Checked:** one real call on a stock Windows wallpaper took 6.3 s; Gemini recognised Windows 11's "Bloom" wallpaper and suggested researching its design. The website was checked on a test server with a fake Gemini, so no quota was used.
+
 ## 6. Glossary
 
 | Term | Simple meaning |

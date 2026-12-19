@@ -149,6 +149,11 @@ QA_MIN_SIMILARITY: float = 0.40
 # small, because it costs ~1 Tavily search per question and ~5 Gemini calls per question.
 QA_RESEARCH_QUESTIONS: int = 3
 QA_RESEARCH_PAGES: int = 2
+
+# Image questions (9f, D-093): photos the browser may send with a question. Held in
+# memory only while Gemini answers; never saved or logged.
+IMAGE_MAX_BYTES: int = 5 * 1024 * 1024
+IMAGE_TYPES: tuple[str, ...] = ("image/jpeg", "image/png", "image/webp")
 # Conversation memory (D-054): how many earlier turns the question rewriter sees.
 QA_HISTORY_TURNS: int = 3
 QA_REWRITE_TEMPERATURE: float = 0.0   # rewriting, not creative writing

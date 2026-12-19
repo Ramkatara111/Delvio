@@ -108,7 +108,7 @@ You need two terminals, both in the project folder:
 cd frontend; npm run dev
 ```
 
-Then open **http://localhost:5173**. Type into the big box in the middle: with the switch inside it on **Research** you start a research and watch its progress live, then read the report; on **Ask** you chat with your saved research. Enter sends, Shift+Enter makes a new line, and the microphone button lets you speak instead of typing (Chrome and Edge). The sidebar on the left lists past research (⋯ menu: rename, pin, delete); on a phone it opens with the ☰ button.
+Then open **http://localhost:5173**. Type into the big box in the middle: with the switch inside it on **Research** you start a research and watch its progress live, then read the report; on **Ask** you chat with your saved research. Enter sends, Shift+Enter makes a new line, and the microphone button lets you speak instead of typing (Chrome and Edge), and the **+** button adds a photo (JPG, PNG or WebP, up to 5 MB) to ask about it. The sidebar on the left lists past research (⋯ menu: rename, pin, delete); on a phone it opens with the ☰ button.
 
 ## Changing settings
 
@@ -137,6 +137,7 @@ The agent records what it spends (`.\agent usage`) and won't start research that
 
 Everything is saved on this computer only (see below). But some things leave it to do their job:
 - **Research and questions:** the topic, the pages read and your questions go to **Google Gemini's free tier**. Google may use what is sent to its free tier to improve its products, so don't type anything private. Searches go to **Tavily**.
+- **Photos:** a photo you add with **+** goes to Gemini with your question (1 call) and is then forgotten: the agent never saves or logs it.
 - **Voice input:** speech is turned into text by **your browser**, not by this project. Chrome sends the audio to Google's servers to do it, Edge to Microsoft's. Nothing is recorded or saved by the agent: only the text appears in the box, and you can edit it before sending. Browsers without speech recognition (e.g. Firefox) don't show the microphone button.
 
 ## Where things are saved

@@ -189,7 +189,7 @@ export default function App() {
     mode,
     onModeChange: setMode,
     onResearch: (topic: string, questions: number, pages: number) => void research.start(topic, questions, pages),
-    onAsk: (question: string) => void chat.send(question),
+    onAsk: (question: string, image?: File) => void chat.send(question, image),
     limits: status.state === 'connected' ? status.limits : undefined,
     researchBusy,
     askBusy: chat.waiting,

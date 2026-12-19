@@ -9,6 +9,7 @@ Endpoints so far:
     GET  /api/research/{job_id}       one job: status, progress events (?since=N for new ones only), result
     GET  /api/research/{job_id}/events   live progress as Server-Sent Events (D-060)
     POST /api/ask                     answer a question from the saved research, with chat memory (D-061)
+    POST /api/ask-image               answer a question about a photo, and suggest a topic to research (D-093)
     GET  /api/topics                  past research, newest first (D-062)
     GET  /api/topics/{name}           one research: sub-questions, numbered sources, reports
     GET  /api/reports/{name}          a saved report's Markdown
@@ -18,6 +19,8 @@ never imports it.
 """
 from __future__ import annotations
 
+import base64
+import binascii
 import logging
 import threading
 
@@ -32,6 +35,7 @@ from research_agent.api.jobs import JobBusyError, JobManager
 from research_agent.agent.delete import DeleteError
 from research_agent.agent.labels import LabelError, LabelFileError, LabelStore
 from research_agent.api.library import delete_topic, list_topics, read_report, topic_details, update_topic
+from research_agent.qa.image import ImageError, answer_about_image, check_image
 
 logger = logging.getLogger(__name__)
 
@@ -50,6 +54,18 @@ class AskRequest(BaseModel):
     question: str = Field(min_length=2, max_length=500)
     conversation_id: str | None = Field(default=None, description="from an earlier reply, for follow-ups")
     topic: str | None = Field(default=None, description="only use research on this exact topic")
+    stream: bool = Field(default=False, description="send live waits for Gemini first, as lines of JSON (9c)")
+
+
+# A photo of IMAGE_MAX_BYTES is about 4/3 as long in base64 text, plus a little room.
+IMAGE_MAX_BASE64 = config.IMAGE_MAX_BYTES * 4 // 3 + 16
+
+
+class ImageQuestion(BaseModel):
+    """A question about a photo (9f, D-093). The photo comes as base64 text inside the JSON."""
+
+    question: str = Field(default="", max_length=500, description="empty: 'What is in this picture?'")
+    image: str = Field(min_length=1, max_length=IMAGE_MAX_BASE64, description="the photo's bytes in base64")
     stream: bool = Field(default=False, description="send live waits for Gemini first, as lines of JSON (9c)")
 
 
@@ -99,10 +115,12 @@ def make_research_runner(knowledge_base):
 
 def create_app(jobs: JobManager | None = None, poll_seconds: float = 0.5,
                chats: ChatStore | None = None, runs_dir=None, reports_dir=None, pages_dir=None,
-               allowed_origins: list[str] | None = None, knowledge_base=None, labels_file=None) -> FastAPI:
+               allowed_origins: list[str] | None = None, knowledge_base=None, labels_file=None,
+               image_llm=None) -> FastAPI:
     """Build the app. Tests pass a JobManager with a fake runner (and a short poll)
     and a ChatStore with a fake knowledge base and Gemini; delete tests pass folders
-    and `knowledge_base`, a function returning a test knowledge base."""
+    and `knowledge_base`, a function returning a test knowledge base; image tests
+    pass `image_llm`, a fake Gemini (None = the real one)."""
     knowledge_base = knowledge_base or SharedKnowledgeBase()
     jobs = jobs or JobManager(make_research_runner(knowledge_base))
     chats = chats or ChatStore(knowledge_base)
@@ -189,6 +207,29 @@ def create_app(jobs: JobManager | None = None, poll_seconds: float = 0.5,
                 stream_answer(lambda: chats.ask(question, request.conversation_id, request.topic)),
                 media_type="application/x-ndjson")
         return chats.ask(question, request.conversation_id, request.topic)
+
+    @app.post("/api/ask-image", response_model=None)
+    def ask_image(request: ImageQuestion) -> dict | StreamingResponse:
+        """Answer a question about a photo with 1 Gemini call (9f, D-093).
+
+        The reply has `answer` (from the picture, no web sources), `research_topic`
+        and `offer`, research the browser may suggest; nothing is researched here.
+        The photo stays in memory while Gemini answers: never saved or logged.
+        """
+        try:
+            data = base64.b64decode(request.image, validate=True)
+            check_image(data)                    # refused here, before anything is streamed
+        except binascii.Error:
+            raise HTTPException(400, "The photo could not be read (not valid base64).") from None
+        except ImageError as error:
+            raise HTTPException(413 if "too large" in str(error) else 400, str(error)) from None
+
+        def answer() -> dict:
+            return answer_about_image(request.question, data, llm=image_llm).to_dict()
+
+        if request.stream:
+            return StreamingResponse(stream_answer(answer), media_type="application/x-ndjson")
+        return answer()
 
     @app.get("/api/topics")
     def topics() -> list[dict]:
