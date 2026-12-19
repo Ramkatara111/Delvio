@@ -15,10 +15,13 @@ import ChatPage from './components/ChatPage'
 import ConfirmDelete from './components/ConfirmDelete'
 import ReportView from './components/ReportView'
 import ResearchPage from './components/ResearchPage'
+import StartScreen from './components/StartScreen'
 import Sidebar from './components/Sidebar'
 import ThemeSwitch from './components/ThemeSwitch'
 import TopicView from './components/TopicView'
 import { closeAfterDelete, deletedMessage, readSidebarCollapsed, saveSidebarCollapsed } from './library'
+import type { Mode } from './composer'
+import { useChat } from './useChat'
 import { useResearchJob } from './useResearchJob'
 import { useTheme } from './useTheme'
 
@@ -74,27 +77,30 @@ export default function App() {
     return () => clearInterval(timer)
   }, [connected])
 
-  // What is open on top of the tabs: a saved research (from the sidebar) and/or a report.
+  // What is open over the main area: a saved research (from the sidebar) and/or a report.
   // A report shows over its topic, so Back from the report returns to the topic. (Plain state, no router: D-070.)
   const [openTopic, setOpenTopic] = useState<string | null>(null)
   const [openReport, setOpenReport] = useState<string | null>(null)
-  const showingTab = !openTopic && !openReport
 
-  // Which page is shown. Both stay mounted (only hidden), so a running job and a chat keep their state.
-  const [tab, setTab] = useState<'research' | 'ask'>('research')
+  // The input box's Research | Ask switch (9e: replaces the old tabs).
+  const [mode, setMode] = useState<Mode>('research')
 
-  // The research job lives here, so both the research page and the chat's offer can start it.
-  // When a job ends, the saved-research list is reloaded (new research appears at once).
+  // The research job and the conversation live here, so the start screen can begin
+  // either one and the chat's offer can start research. When a job ends, the
+  // saved-research list is reloaded (new research appears at once).
   const research = useResearchJob(() => void loadStatus().then(setStatus))
+  const chat = useChat()
+  const researchBusy = research.starting || research.job?.status === 'queued' || research.job?.status === 'running'
 
   /** The chat's "Research it" button: the click is the user's yes (D-061). */
   function researchOffer(offer: ResearchOffer) {
-    showTab('research')
+    showMode('research')
     void research.start(offer.topic, offer.questions, offer.pages)
   }
 
-  function showTab(name: 'research' | 'ask') {
-    setTab(name)
+  /** Show the main area in this mode, closing any open research or report. */
+  function showMode(name: Mode) {
+    setMode(name)
     setOpenTopic(null)
     setOpenReport(null)
   }
@@ -145,7 +151,7 @@ export default function App() {
   /** "+ New research": back to the empty research start. A running research keeps going
    *  (its progress stays on the Research page); a finished one is cleared. */
   function newResearch() {
-    showTab('research')
+    showMode('research')
     setNotice(null)
     const running = research.job && !['done', 'failed'].includes(research.job.status)
     if (!running) research.reset()
@@ -184,19 +190,6 @@ export default function App() {
       />
 
       <div className="min-w-0 flex-1">
-        {/* The Research/Ask tabs stay until the input box's own switch replaces them (9e, task 2). */}
-        <nav className="mx-auto flex max-w-5xl gap-1 px-6 pt-6 text-sm" aria-label="Pages">
-          {(['research', 'ask'] as const).map((name) => (
-            <button
-              key={name}
-              onClick={() => showTab(name)}
-              className={`rounded-md px-3 py-1.5 ${tab === name && showingTab ? 'bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900' : 'hover:bg-slate-100 dark:hover:bg-slate-800'}`}
-            >
-              {name === 'research' ? 'Research' : 'Ask'}
-            </button>
-          ))}
-        </nav>
-
         <main className="mx-auto max-w-5xl px-6 py-6">
           {status.state === 'checking' && <p className="text-slate-500 dark:text-slate-400">Connecting to the agent's server…</p>}
 
@@ -234,13 +227,6 @@ export default function App() {
 
           {deleting && <ConfirmDelete topic={deleting} onDeleted={afterDelete} onClose={() => setDeleting(null)} />}
 
-          {status.state === 'connected' && status.topics.length === 0 && (
-            <p className="mb-4 rounded-md border border-blue-200 dark:border-blue-900 bg-blue-50 dark:bg-blue-950/40 px-3 py-2 text-sm text-blue-900 dark:text-blue-200">
-              Nothing has been researched yet. Enter a topic on the Research tab: questions on the Ask tab are answered
-              from what research saved.
-            </p>
-          )}
-
           {status.state === 'connected' && (
             <div className="min-w-0">
               {openReport && (
@@ -251,13 +237,30 @@ export default function App() {
                 <TopicView key={`${openTopic}|${status.topics.find((t) => t.name === openTopic)?.title}`} name={openTopic} onOpenReport={setOpenReport} />
               )}
 
-              {/* The tabs stay mounted (only hidden), so a chat and a running job keep their state. */}
-              <div className={showingTab && tab === 'ask' ? '' : 'hidden'}>
-                <ChatPage onResearch={researchOffer} hasResearch={status.topics.length > 0} />
-              </div>
-              <div className={showingTab && tab === 'research' ? '' : 'hidden'}>
-                <ResearchPage research={research} onOpenReport={setOpenReport} limits={status.limits} />
-              </div>
+              {!openTopic && !openReport && (
+                mode === 'research' && research.job ? (
+                  <ResearchPage research={research} onOpenReport={setOpenReport} />
+                ) : mode === 'ask' && chat.messages.length > 0 ? (
+                  <ChatPage chat={chat} onResearch={researchOffer} />
+                ) : (
+                  <>
+                    {/* A research that couldn't start (e.g. one is already running) says why here. */}
+                    {mode === 'research' && research.error && (
+                      <p className="rounded-md border border-amber-200 dark:border-amber-900 bg-amber-50 dark:bg-amber-950/40 px-3 py-2 text-sm text-amber-900 dark:text-amber-200">{research.error}</p>
+                    )}
+                    <StartScreen
+                      mode={mode}
+                      onModeChange={setMode}
+                      onResearch={(...args) => void research.start(...args)}
+                      onAsk={(question) => void chat.send(question)}
+                      limits={status.limits}
+                      researchBusy={researchBusy}
+                      askBusy={chat.waiting}
+                      hasResearch={status.topics.length > 0}
+                    />
+                  </>
+                )
+              )}
             </div>
           )}
         </main>

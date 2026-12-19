@@ -2938,6 +2938,19 @@ The first step of the new layout, the usual "chat app" look: the sidebar now run
 
 **Not yet:** the Research/Ask tabs are still above the page; the next task replaces them with a switch inside a big centred input box. On phones the sidebar still sits above the page with its list folded; the ☰ button comes in a later 9e task.
 
+#### 9e. Task: the start screen with one big input box (done 2026-12-19, D-091)
+
+The tabs are gone. The page now starts like a chat app: a big friendly question in the middle, **"What should we research?"**, and under it one large rounded box to type in.
+
+- **The Research | Ask switch** sits inside the box, at the bottom left. In Research mode the box starts a research run; in Ask mode it asks a question about your saved research (the heading becomes "What would you like to know?").
+- **The research size** (sub-questions and pages per question) sits at the bottom right, only in Research mode, next to a round send button with an arrow. Under the box: roughly how much free quota the research will use.
+- **Keys:** Enter sends, Shift+Enter starts a new line. One careful detail: people typing Hindi, Chinese or Japanese use an *input method*, where Enter confirms the word being typed. While that is happening the browser marks the key press as "composing", and the box doesn't send.
+- **The box grows** with the text, up to a limit, using a new CSS feature (`field-sizing: content`). Browsers that don't have it yet simply show a fixed two-line box that scrolls.
+
+**One change under the hood:** the Ask conversation used to live inside the chat page. Now the *start screen* sends the first question, so the conversation was moved up into `App` as a small hook, `useChat()`, just like the research job (`useResearchJob()`). Both pages only *show* that state. This is a common React pattern called **lifting state up**: when two parts of the page need the same data, it lives in their shared parent.
+
+**After sending** (for now): Research shows its live progress and then the result; Ask shows the chat, with a small follow-up box under it. The next task moves that follow-up box into the same big input box at the bottom of the page.
+
 ## 6. Glossary
 
 | Term | Simple meaning |
