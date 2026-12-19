@@ -15,3 +15,9 @@ def separate_library_file(tmp_path, monkeypatch):
     from research_agent import config
     monkeypatch.setattr(config, "LIBRARY_FILE", tmp_path / "library.json")
     monkeypatch.setattr(config, "USERS_FILE", tmp_path / "users.db")
+    monkeypatch.setattr(config, "USERS_DATA_DIR", tmp_path / "users")
+    monkeypatch.setattr(config, "KNOWLEDGE_DIR", tmp_path / "knowledge")
+    # A safety net (C-036): code that reads these settings while running writes to the test's
+    # temporary folder, never to the real data/ and reports/ folders.
+    for name, folder in (("RUNS_DIR", "runs"), ("PAGES_DIR", "pages"), ("REPORTS_DIR", "reports")):
+        monkeypatch.setattr(config, name, tmp_path / folder)

@@ -62,7 +62,7 @@ export function useResearchJob(onFinished?: (job: Job) => void): ResearchJobStat
   const running = job?.status === 'queued' || job?.status === 'running'
   useEffect(() => {
     if (!jobId || !running) return
-    const source = new EventSource(researchEventsUrl(jobId, streamFrom))
+    const source = new EventSource(researchEventsUrl(jobId, streamFrom), { withCredentials: true })
     source.onopen = () => setConnection('ok')
     source.addEventListener('progress', (message) => {
       const event = JSON.parse((message as MessageEvent).data) as ProgressEvent

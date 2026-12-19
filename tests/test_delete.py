@@ -17,6 +17,7 @@ from research_agent.agent.run_store import run_to_dict
 from research_agent.tools.fetch import Page
 from tests.test_store import kb  # noqa: F401  (kb is a pytest fixture)
 from tests.test_synthesis import page
+from tests.login import log_in
 
 
 def saved_page(url: str, asked_for: str | None = None) -> Page:
@@ -215,7 +216,7 @@ def api_client(folders, runner=None, run_in_thread: bool = False):
     jobs = JobManager(runner or (lambda topic, questions, pages, progress: {}), run_in_thread=run_in_thread)
     app = create_app(jobs, runs_dir=folders.runs, reports_dir=folders.reports, pages_dir=folders.pages,
                      knowledge_base=lambda: folders.kb)
-    return TestClient(app), jobs
+    return log_in(TestClient(app)), jobs
 
 
 def test_the_server_deletes_a_research(folders) -> None:

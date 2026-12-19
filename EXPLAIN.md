@@ -3046,6 +3046,33 @@ The database keeps only a **hash** of each token, so even a copy of the file can
 
 **A forgotten password:** there's no email, so the site's owner runs `.\agent users reset NAME`. It asks for the new password twice without showing it, and logs that user out everywhere.
 
+
+### 9d. Each user's own research, and the login screen
+
+**The idea: a filing cabinet per user.** Every account gets its own *space*:
+```
+data/users/user-1/runs/          alice's research runs
+data/users/user-1/reports/       her reports
+data/users/user-1/pages/         the page texts her research read
+data/users/user-1/library.json   her names and pins
+ChromaDB collection research_user_1   her knowledge base
+```
+plus her own chat conversations. `api/spaces.py` builds a space the first time a user needs it and keeps it while the server runs. The folder and collection names come from the user's **number** in `users.db`, never from anything the browser sends, so nobody can type their way into another folder.
+
+**Every endpoint checks who is asking.** FastAPI has *dependencies*: a function an endpoint lists as a parameter, run before the endpoint itself. Ours is `logged_in`: it reads the login cookie, finds the user, or answers **401 "Please log in."** Each endpoint then works only in `space_of(user)`. Only `/api/health` and the login endpoints are open.
+
+**Someone else's research is "not found".** If alice asks for bob's research, report or research job, the answer is 404, exactly as if it didn't exist. A "403 Forbidden" would confirm that it exists, and its name could already leak something. A conversation id belonging to someone else simply starts a new conversation.
+
+**Research is still one at a time for the whole server**, because all users share one free Gemini quota. If bob's research is running, alice gets "another research is running on this server", without bob's topic.
+
+**Tests that try to break it** (`tests/test_ownership.py`, 25 tests): two made-up users, each with made-up research. Alice tries to list, open, read the report of, rename, pin and delete bob's research; to ask about it; to read his research job and its live progress; to reuse his conversation id. Every attempt must fail, and bob's files must stay whole. Requests without a login, with a made-up cookie, or after logging out must get 401.
+
+**The website.** Until someone is logged in, the page shows only a login screen: **Log in** or **Create account** (username, password, and the password again). The rules are checked at once in the browser (`login.ts`, the same as the server's), and again on the server. After logging in, the usual page appears, with the name and **Log out** at the bottom of the sidebar. Logging out removes the whole page from memory, so nothing of one user's chat stays for the next person on the same computer. If the session ends some other way (expired, or logged out in another tab), the next request gets 401 and the login screen comes back with "Your session has ended".
+
+**Why the website now goes through Vite's proxy.** The browser treats `localhost:5173` (the website) and `127.0.0.1:8000` (the server) as two different *sites*, and our cookie is `SameSite=Lax`, which a browser doesn't send from one site to another. Instead of weakening the cookie, the website now calls `/api/...` on its **own** address, and Vite passes those calls on to the server. Like a receptionist forwarding calls: the browser only ever talks to one address. The public version will do the same by serving the website from the agent's own server.
+
+**A mistake I made and caught (C-036):** while passing the user's folders through the research code, I made it always pass a folder, even when none was given. That overrode a test's temporary folder, and the test saved made-up "Is coffee healthy?" research into the real `data/` folder. I removed exactly those 7 files (after checking each one was the test's), fixed the code, and the tests now point every data folder at a temporary one, so this can't happen again.
+
 ## 6. Glossary
 
 | Term | Simple meaning |

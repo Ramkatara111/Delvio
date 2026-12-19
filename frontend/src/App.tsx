@@ -1,8 +1,13 @@
 import { useEffect, useRef, useState } from 'react'
 import {
   API_URL,
+  ApiError,
   getHealth,
+  getMe,
   getTopics,
+  logOut,
+  onLoggedOut,
+  type Me,
   MAX_PAGES,
   MAX_QUESTIONS,
   type DeleteSummary,
@@ -13,6 +18,7 @@ import {
 } from './api'
 import ChatPage from './components/ChatPage'
 import ConfirmDelete from './components/ConfirmDelete'
+import LoginScreen from './components/LoginScreen'
 import ReportView from './components/ReportView'
 import ResearchPage from './components/ResearchPage'
 import StartScreen from './components/StartScreen'
@@ -24,6 +30,7 @@ import type { Mode } from './composer'
 import { useChat } from './useChat'
 import { useResearchJob } from './useResearchJob'
 import { useTheme } from './useTheme'
+import type { Theme } from './theme'
 
 /** The connection check: is the agent's server reachable, and what has been researched? */
 type Status =
@@ -42,9 +49,59 @@ async function loadStatus(): Promise<Status> {
   }
 }
 
+/** Who is using the page (9d, D-094): checking, nobody (the login screen), or a user. */
+type Login = { state: 'checking' } | { state: 'out'; notice?: string } | { state: 'in'; me: Me | null }
+
+/**
+ * The website: the login screen until someone logs in, then their own research (9d, D-094).
+ * Logging out (or a session that ends) removes the whole page below, so nothing of one
+ * user's research or chat stays in the browser for the next one.
+ */
 export default function App() {
-  const [status, setStatus] = useState<Status>({ state: 'checking' })
   const [theme, toggleTheme] = useTheme()
+  const [login, setLogin] = useState<Login>({ state: 'checking' })
+
+  useEffect(() => {
+    let ignore = false
+    getMe().then(
+      (me) => !ignore && setLogin({ state: 'in', me }),
+      (error) => {
+        if (ignore) return
+        if (error instanceof ApiError && error.status === 401) setLogin({ state: 'out' })
+        else if (error instanceof ApiError && error.status === 404)
+          setLogin({ state: 'out', notice: 'This server is older than accounts: restart .\\agent serve, then reload this page.' })
+        else setLogin({ state: 'in', me: null }) // server unreachable: the page says so and keeps trying
+      },
+    )
+    // Any later "Please log in." (the session expired or ended elsewhere) brings the login screen back.
+    onLoggedOut(() => setLogin({ state: 'out', notice: 'Your session has ended. Please log in again.' }))
+    return () => {
+      ignore = true
+      onLoggedOut(null)
+    }
+  }, [])
+
+  async function logOutNow() {
+    await logOut().catch(() => {}) // even if the server is unreachable, this page forgets the user
+    setLogin({ state: 'out' })
+  }
+
+  if (login.state === 'checking') return <div className="min-h-screen bg-slate-50 dark:bg-slate-900" />
+  if (login.state === 'out')
+    return <LoginScreen onLoggedIn={(me) => setLogin({ state: 'in', me })} theme={theme} onToggleTheme={toggleTheme} notice={login.notice} />
+  return <Workspace me={login.me} onLogOut={logOutNow} theme={theme} toggleTheme={toggleTheme} />
+}
+
+interface WorkspaceProps {
+  me: Me | null // null: not known yet (the server was unreachable)
+  onLogOut: () => void
+  theme: Theme
+  toggleTheme: () => void
+}
+
+/** One logged-in user's page: the sidebar with their research, and the main area. */
+function Workspace({ me, onLogOut, theme, toggleTheme }: WorkspaceProps) {
+  const [status, setStatus] = useState<Status>({ state: 'checking' })
 
   // Each "Try again" click bumps this number, which runs the connection check again.
   const [attempt, setAttempt] = useState(0)
@@ -227,6 +284,7 @@ export default function App() {
           <>
             <ThemeSwitch theme={theme} onToggle={toggleTheme} />
             <StatusBadge state={status.state === 'connected' && !serverUp ? 'offline' : status.state} compact={collapsed} />
+            <AccountButton me={me} onLogOut={onLogOut} compact={collapsed} />
           </>
         }
       />
@@ -341,5 +399,28 @@ function StatusBadge({ state, compact = false }: { state: Status['state']; compa
     <span className={`whitespace-nowrap rounded-full px-3 py-1 text-xs font-medium ${look}`} title={API_URL}>
       {words}
     </span>
+  )
+}
+
+/** The sidebar's bottom: who is logged in, and Log out (9d). */
+function AccountButton({ me, onLogOut, compact }: { me: Me | null; onLogOut: () => void; compact: boolean }) {
+  const label = me ? `Log out (${me.username})` : 'Log out'
+  return (
+    <button
+      type="button"
+      onClick={onLogOut}
+      title={label}
+      aria-label={label}
+      className={`flex min-w-0 items-center gap-2 rounded-md px-2 py-1 text-sm text-slate-700 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800 ${compact ? '' : 'w-full'}`}
+    >
+      <svg viewBox="0 0 24 24" className="h-4 w-4 shrink-0" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+        <path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3M10 17l-5-5 5-5M5 12h11" strokeLinecap="round" strokeLinejoin="round" />
+      </svg>
+      {!compact && (
+        <span className="truncate">
+          {me ? <><span className="font-medium">{me.username}</span> · </> : null}Log out
+        </span>
+      )}
+    </button>
   )
 }

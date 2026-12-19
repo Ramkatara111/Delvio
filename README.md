@@ -109,7 +109,9 @@ You need two terminals, both in the project folder:
 cd frontend; npm run dev
 ```
 
-Then open **http://localhost:5173**. Type into the big box in the middle: with the switch inside it on **Research** you start a research and watch its progress live, then read the report; on **Ask** you chat with your saved research. Enter sends, Shift+Enter makes a new line, and the microphone button lets you speak instead of typing (Chrome and Edge), and the **+** button adds a photo (JPG, PNG or WebP, up to 5 MB) to ask about it. The sidebar on the left lists past research (⋯ menu: rename, pin, delete); on a phone it opens with the ☰ button.
+Then open **http://localhost:5173**. The first time, choose **Create account** and pick a username and a password (no email). Each account sees only its own research; your name and **Log out** are at the bottom of the sidebar. Forgot a password? `.\agent users reset NAME` sets a new one. The website passes its calls on to `.\agent serve` (Vite's proxy), so keep both running.
+
+Type into the big box in the middle: with the switch inside it on **Research** you start a research and watch its progress live, then read the report; on **Ask** you chat with your saved research. Enter sends, Shift+Enter makes a new line, and the microphone button lets you speak instead of typing (Chrome and Edge), and the **+** button adds a photo (JPG, PNG or WebP, up to 5 MB) to ask about it. The sidebar on the left lists past research (⋯ menu: rename, pin, delete); on a phone it opens with the ☰ button.
 
 ## Changing settings
 
@@ -148,7 +150,9 @@ Everything is saved on this computer only (see below). But some things leave it 
 | `reports/` | the reports, as Markdown files |
 | `data/runs/` | each research run: sub-questions, notes and sources |
 | `data/pages/` | the full text of the pages read |
-| `data/knowledge/` | the knowledge base (ChromaDB) |
+| `data/knowledge/` | the knowledge base (ChromaDB): one collection per website user |
+| `data/users.db` | website accounts: usernames, password hashes (never the passwords), sessions |
+| `data/users/user-<n>/` | each website user's own runs, reports, pages and names/pins |
 | `data/usage.jsonl` | what each run spent |
 | `logs/` | a detailed log of every run: read the newest one when something goes wrong |
 

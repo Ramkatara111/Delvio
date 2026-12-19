@@ -104,23 +104,31 @@ def research_and_report(
     progress: Callable[[str], None] = lambda message: None,
     kb=None,
     usage=None,
+    runs_dir: Path | None = None,
+    pages_dir: Path | None = None,
+    reports_dir: Path | None = None,
 ) -> ResearchReport:
     """The research path: research and store the topic (pipeline), then write
     and save its report. Planning failures raise PlanError / LLMError; not
     enough free quota left raises NotEnoughQuota. `usage` is the ledger the
-    run's cost is read from (tests pass their own)."""
+    run's cost is read from (tests pass their own). The folders are the user's own
+    on the website (D-094); None = the usual data/ folders."""
     from research_agent.agent.pipeline import research_topic
     from research_agent.progress import show_waits, start_stage
     from research_agent.report.writer import render_markdown, save_report, write_report
 
     with show_waits(progress):   # also while the report is written (9c)
-        outcome = research_topic(topic, questions=questions, pages=pages, progress=progress, kb=kb, usage=usage)
+        # Only folders that were given: research_topic's own defaults stay in charge otherwise (C-036).
+        folders = {key: value for key, value in (("runs_dir", runs_dir), ("pages_dir", pages_dir)) if value}
+        outcome = research_topic(topic, questions=questions, pages=pages, progress=progress, kb=kb, usage=usage,
+                                 **folders)
         if not outcome.result.sources:
             progress("No usable sources were found, so there is no report.")
             return ResearchReport(outcome=outcome, report_file=None, cost=run_cost(outcome, usage))
         start_stage(progress, "report", steps=len(outcome.result.findings), message="Writing the report")
         report = write_report(outcome.result, progress=progress)
-        path = save_report(render_markdown(report), report.topic, name=outcome.run_file.stem)
+        where = {"folder": reports_dir} if reports_dir else {}      # a user's own folder (D-094)
+        path = save_report(render_markdown(report), report.topic, name=outcome.run_file.stem, **where)
         logger.info("report for %r saved to %s", topic, path)
         return ResearchReport(outcome=outcome, report_file=path, report=report, cost=run_cost(outcome, usage))
 

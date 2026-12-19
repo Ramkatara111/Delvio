@@ -25,15 +25,17 @@ import binascii
 import logging
 import threading
 
-from fastapi import FastAPI, Header, HTTPException, Query
+from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, StreamingResponse
 from pydantic import BaseModel, Field
 
 from research_agent import config
-from research_agent.accounts import UserStore
-from research_agent.api.auth import auth_routes
+from research_agent.accounts import User, UserStore
+from research_agent.api.auth import auth_routes, current_user
 from research_agent.api.chat import ChatStore, stream_answer
+from research_agent.api.spaces import (  # noqa: F401  (SharedKnowledgeBase, make_research_runner: used by tests)
+    LazyKnowledgeBase, SharedKnowledgeBase, Space, Spaces, make_research_runner)
 from research_agent.api.jobs import JobBusyError, JobManager
 from research_agent.agent.delete import DeleteError
 from research_agent.agent.labels import LabelError, LabelFileError, LabelStore
@@ -80,58 +82,44 @@ class TopicUpdate(BaseModel):
     pinned: bool | None = Field(default=None, description="true = show it at the top under Pinned")
 
 
-class SharedKnowledgeBase:
-    """Opens the knowledge base on first use and shares it between requests."""
-
-    def __init__(self) -> None:
-        self._kb = None
-        self._lock = threading.Lock()
-
-    def __call__(self):
-        with self._lock:
-            if self._kb is None:
-                from research_agent.knowledge.store import KnowledgeBase
-                self._kb = KnowledgeBase()
-            return self._kb
-
-
-def make_research_runner(knowledge_base):
-    """The real job runner: research + knowledge base + report (D-055), summed up as JSON."""
-
-    def run(topic: str, questions: int, pages: int, progress) -> dict:
-        from research_agent.agent.orchestrator import research_and_report
-        done = research_and_report(topic, questions=questions, pages=pages, progress=progress, kb=knowledge_base())
-        outcome, added = done.outcome, done.outcome.added
-        return {
-            "topic": outcome.result.topic,
-            "run_name": outcome.run_file.stem,
-            "sources": len(outcome.result.sources),
-            "notes_added": added.notes if added else 0,
-            "chunks_added": added.chunks if added else 0,
-            "report_name": done.report_file.stem if done.report_file else None,
-            "summary": [point.text for point in done.report.summary] if done.report else [],
-            "cost": done.cost.describe() if done.cost else "",
-        }
-
-    return run
+def _no_default_runner(topic, questions, pages, progress):
+    raise RuntimeError("research must run in a user's space")
 
 
 def create_app(jobs: JobManager | None = None, poll_seconds: float = 0.5,
                chats: ChatStore | None = None, runs_dir=None, reports_dir=None, pages_dir=None,
                allowed_origins: list[str] | None = None, knowledge_base=None, labels_file=None,
-               image_llm=None, users: UserStore | None = None) -> FastAPI:
+               image_llm=None, users: UserStore | None = None, spaces: Spaces | None = None) -> FastAPI:
     """Build the app. Tests pass a JobManager with a fake runner (and a short poll)
     and a ChatStore with a fake knowledge base and Gemini; delete tests pass folders
     and `knowledge_base`, a function returning a test knowledge base; image tests
-    pass `image_llm`, a fake Gemini (None = the real one); account tests pass `users`."""
-    knowledge_base = knowledge_base or SharedKnowledgeBase()
-    jobs = jobs or JobManager(make_research_runner(knowledge_base))
-    chats = chats or ChatStore(knowledge_base)
-    runs_dir = runs_dir or config.RUNS_DIR            # tests pass temporary folders
-    reports_dir = reports_dir or config.REPORTS_DIR
-    pages_dir = pages_dir or config.PAGES_DIR
-    labels = LabelStore(labels_file)                   # shown names and pins (D-085)
+    pass `image_llm`, a fake Gemini (None = the real one); account tests pass `users`,
+    ownership tests `spaces`.
+
+    Every endpoint but /api/health and /api/auth/* needs a logged-in user and works
+    only in that user's space: their folders, knowledge base and chats (D-094).
+    """
     users = users or UserStore()                       # accounts and sessions (D-094)
+    use_space_runner = jobs is None                    # tests' own JobManager keeps its fake runner
+    jobs = jobs or JobManager(_no_default_runner)
+    if spaces is None and any(x is not None for x in (chats, runs_dir, reports_dir, pages_dir, knowledge_base, labels_file)):
+        # Older tests pass one set of folders: every user gets that one space (tests only).
+        kb = knowledge_base or LazyKnowledgeBase()
+        runs, reports, pages = runs_dir or config.RUNS_DIR, reports_dir or config.REPORTS_DIR, pages_dir or config.PAGES_DIR
+        spaces = Spaces.single(Space(runs_dir=runs, reports_dir=reports, pages_dir=pages, labels=LabelStore(labels_file),
+                                     knowledge_base=kb, chats=chats or ChatStore(kb),
+                                     runner=make_research_runner(kb, runs, pages, reports)))
+    spaces = spaces or Spaces()                        # each user's own space (D-094)
+
+    def logged_in(request: Request) -> User:
+        """The logged-in user, or 401: used by every endpoint that touches research."""
+        user = current_user(request, users)
+        if user is None:
+            raise HTTPException(status_code=401, detail="Please log in.")
+        return user
+
+    def space_of(user: User) -> Space:
+        return spaces.get(user)
     app = FastAPI(title="AI Research Agent", version="0.1",
                   description="Research topics on the web, then ask questions about them.")
 
@@ -158,38 +146,41 @@ def create_app(jobs: JobManager | None = None, poll_seconds: float = 0.5,
                 "max_pages": config.RESEARCH_PAGES_PER_QUESTION}
 
     @app.post("/api/research", status_code=202)
-    def start_research(request: ResearchRequest) -> dict:
+    def start_research(request: ResearchRequest, user: User = Depends(logged_in)) -> dict:
         """Start research in the background; returns the job at once (202 Accepted)."""
         topic = " ".join(request.topic.split())
+        runner = space_of(user).runner if use_space_runner else None
         try:
-            job = jobs.start(topic, request.questions, request.pages)
+            job = jobs.start(topic, request.questions, request.pages, owner=user.id, runner=runner)
         except JobBusyError as error:
             raise HTTPException(status_code=409, detail=str(error)) from error
         return job.to_dict()
 
     @app.get("/api/research")
-    def list_jobs() -> list[dict]:
-        return [job.to_dict(since=len(job.events)) for job in jobs.all()]     # without the events
+    def list_jobs(user: User = Depends(logged_in)) -> list[dict]:
+        return [job.to_dict(since=len(job.events)) for job in jobs.all(owner=user.id)]   # without the events
 
-    def find_job(job_id: str):
-        job = jobs.get(job_id)
+    def find_job(job_id: str, user: User):
+        # Another user's job is "not found", exactly like one that doesn't exist.
+        job = jobs.get(job_id, owner=user.id)
         if job is None:
             raise HTTPException(status_code=404, detail=f"no research job {job_id!r}")
         return job
 
     @app.get("/api/research/{job_id}")
-    def get_job(job_id: str, since: int = Query(default=0, ge=0)) -> dict:
-        return find_job(job_id).to_dict(since=since)
+    def get_job(job_id: str, since: int = Query(default=0, ge=0), user: User = Depends(logged_in)) -> dict:
+        return find_job(job_id, user).to_dict(since=since)
 
     @app.get("/api/research/{job_id}/events")
     def job_events(job_id: str, since: int = Query(default=0, ge=0),
-                   last_event_id: str | None = Header(default=None)) -> StreamingResponse:
+                   last_event_id: str | None = Header(default=None),
+                   user: User = Depends(logged_in)) -> StreamingResponse:
         """Push each progress event as it happens (Server-Sent Events), ending with an "end" event.
 
         In the browser: new EventSource("/api/research/<id>/events"). After a lost
         connection the browser sends Last-Event-ID and only gets what it missed.
         """
-        job = find_job(job_id)
+        job = find_job(job_id, user)
         if last_event_id and last_event_id.isdigit():
             since = max(since, int(last_event_id))
         return StreamingResponse(
@@ -199,7 +190,7 @@ def create_app(jobs: JobManager | None = None, poll_seconds: float = 0.5,
         )
 
     @app.post("/api/ask", response_model=None)
-    def ask(request: AskRequest) -> dict | StreamingResponse:
+    def ask(request: AskRequest, user: User = Depends(logged_in)) -> dict | StreamingResponse:
         """Answer from the saved research (1 Gemini call, +1 to rewrite a follow-up).
 
         Send the reply's conversation_id with the next question for follow-ups.
@@ -208,6 +199,7 @@ def create_app(jobs: JobManager | None = None, poll_seconds: float = 0.5,
         wait for a busy Gemini, then the answer (api/chat.py stream_answer; 9c).
         """
         question = " ".join(request.question.split())
+        chats = space_of(user).chats             # the user's own conversations and knowledge base
         if request.stream:
             return StreamingResponse(
                 stream_answer(lambda: chats.ask(question, request.conversation_id, request.topic)),
@@ -215,7 +207,7 @@ def create_app(jobs: JobManager | None = None, poll_seconds: float = 0.5,
         return chats.ask(question, request.conversation_id, request.topic)
 
     @app.post("/api/ask-image", response_model=None)
-    def ask_image(request: ImageQuestion) -> dict | StreamingResponse:
+    def ask_image(request: ImageQuestion, user: User = Depends(logged_in)) -> dict | StreamingResponse:
         """Answer a question about a photo with 1 Gemini call (9f, D-093).
 
         The reply has `answer` (from the picture, no web sources), `research_topic`
@@ -238,25 +230,28 @@ def create_app(jobs: JobManager | None = None, poll_seconds: float = 0.5,
         return answer()
 
     @app.get("/api/topics")
-    def topics() -> list[dict]:
-        """Every saved research (pinned first, then newest first), with its shown name and reports."""
-        return list_topics(runs_dir, reports_dir, labels)
+    def topics(user: User = Depends(logged_in)) -> list[dict]:
+        """The user's saved research (pinned first, then newest first), with shown names and reports."""
+        space = space_of(user)
+        return list_topics(space.runs_dir, space.reports_dir, space.labels)
 
     @app.get("/api/topics/{name}")
-    def topic(name: str) -> dict:
-        details = topic_details(name, runs_dir, reports_dir, labels)
+    def topic(name: str, user: User = Depends(logged_in)) -> dict:
+        space = space_of(user)
+        details = topic_details(name, space.runs_dir, space.reports_dir, space.labels)
         if details is None:
             raise HTTPException(status_code=404, detail=f"no saved research {name!r}")
         return details
 
     @app.patch("/api/topics/{name}")
-    def update(name: str, change: TopicUpdate) -> dict:
+    def update(name: str, change: TopicUpdate, user: User = Depends(logged_in)) -> dict:
         """Rename and/or pin a saved research. Only how it is SHOWN changes (D-085):
         its files, reports and knowledge-base items keep their run name."""
         if change.title is None and change.pinned is None:
             raise HTTPException(status_code=400, detail="Nothing to change: send a title and/or pinned.")
         try:
-            updated = update_topic(name, runs_dir, reports_dir, labels, change.title, change.pinned)
+            space = space_of(user)
+            updated = update_topic(name, space.runs_dir, space.reports_dir, space.labels, change.title, change.pinned)
         except LabelFileError as error:
             raise HTTPException(status_code=409, detail=str(error)) from error
         except LabelError as error:
@@ -266,16 +261,18 @@ def create_app(jobs: JobManager | None = None, poll_seconds: float = 0.5,
         return updated
 
     @app.delete("/api/topics/{name}")
-    def delete(name: str) -> dict:
+    def delete(name: str, user: User = Depends(logged_in)) -> dict:
         """Delete one saved research: its run, reports, saved pages and knowledge-base
         items, keeping what another research uses (D-084). The browser asks first."""
-        busy = jobs.busy()
+        busy = jobs.busy(owner=user.id)
         if busy:
             # A running research may be saving the very pages this would remove.
             raise HTTPException(status_code=409, detail=f"Research on {busy.topic!r} is still running: "
                                 "delete when it has finished.")
         try:
-            deleted = delete_topic(name, runs_dir, reports_dir, pages_dir, knowledge_base(), labels.path)
+            space = space_of(user)
+            deleted = delete_topic(name, space.runs_dir, space.reports_dir, space.pages_dir,
+                                   space.knowledge_base(), space.labels.path)
         except DeleteError as error:
             raise HTTPException(status_code=409, detail=str(error)) from error
         if deleted is None:
@@ -283,8 +280,9 @@ def create_app(jobs: JobManager | None = None, poll_seconds: float = 0.5,
         return deleted
 
     @app.get("/api/reports/{name}")
-    def report(name: str) -> dict:
-        found = read_report(name, reports_dir, runs_dir)
+    def report(name: str, user: User = Depends(logged_in)) -> dict:
+        space = space_of(user)
+        found = read_report(name, space.reports_dir, space.runs_dir)
         if found is None:
             raise HTTPException(status_code=404, detail=f"no saved report {name!r}")
         return found

@@ -192,6 +192,7 @@ LIBRARY_FILE: Path = DATA_DIR / "library.json"
 
 # Accounts (9d, D-094): users, password hashes and sessions in one SQLite file.
 USERS_FILE: Path = DATA_DIR / "users.db"
+USERS_DATA_DIR: Path = DATA_DIR / "users"   # data/users/user-<id>/: each user's runs, reports, pages, names
 SESSION_DAYS: int = 14                 # a login lasts this long, then the user logs in again
 LOGIN_MAX_FAILURES: int = 5            # wrong passwords for one name before it is locked for a while
 LOGIN_LOCK_MINUTES: int = 15

@@ -29,6 +29,7 @@ from tests.test_store import FakeEmbedder
 from tests.test_synthesis import FakeLLM as ReportLLM
 from tests.test_synthesis import points
 from tests.test_writer import overview
+from tests.login import log_in
 
 
 def journey_app(tmp_path, monkeypatch):
@@ -48,7 +49,7 @@ def journey_app(tmp_path, monkeypatch):
                            reply(("Site 1 reports fact 1.", [1])))
     app = create_app(jobs=JobManager(make_research_runner(lambda: kb), run_in_thread=False),
                      chats=ChatStore(lambda: kb, llm=answer_llm), runs_dir=runs, reports_dir=reports)
-    return TestClient(app), kb
+    return log_in(TestClient(app)), kb
 
 
 def test_research_then_read_then_ask(tmp_path, monkeypatch) -> None:

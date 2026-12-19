@@ -354,3 +354,8 @@ Copy this template, give it the next number, and fill it in:
 - **Solution:** a "Skip to the main area" link as the very first Tab stop, hidden until it has the focus (`sr-only focus:not-sr-only`); it jumps to `<main id="main" tabIndex={-1}>`, so the next Tab is the input box.
 - **Verified:** in the browser: Tab shows the link at the top left, Enter, then Tab reaches the topic box, Research, Ask, Sub-questions, Pages.
 
+## C-036: A test saved its made-up research into the real data folder
+- **Symptom:** while building per-user folders (9d), `test_research_then_read_then_ask` failed, and 5 made-up run files ("Is coffee healthy?") plus 2 page files (`site0.com`, `site1.com`, text "Full text.") appeared in the real `data/runs/` and `data/pages/`.
+- **Cause:** `research_and_report` now passes folders on to `research_topic`, and I wrote `runs_dir=runs_dir or config.RUNS_DIR`. That always passed the real folder, which overrode the temporary folder the test had set as `research_topic`'s default. The tests' settings fixture didn't cover `RUNS_DIR`, `PAGES_DIR` or `REPORTS_DIR`, so nothing stopped it.
+- **Solution:** only folders that were actually given are passed on (`research_and_report`, `save_report`). A safety net in `tests/conftest.py` now points `RUNS_DIR`, `PAGES_DIR`, `REPORTS_DIR`, `USERS_DATA_DIR` and `KNOWLEDGE_DIR` at each test's temporary folder. The 7 stray files were checked (topic, URLs and text all the test's own) and removed; the 15 real runs were untouched.
+- **Verified:** after the fix, a marker file was made before each full test run, and no file in `data/` or `reports/` is newer than it (670 tests).

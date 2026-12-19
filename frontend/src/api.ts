@@ -1,8 +1,19 @@
 // Talking to the agent's web server (research_agent/api, Phase 6b).
 // Every call to the server goes through this file, like llm.py on the Python side.
 
-/** Where the server runs: `.\agent serve` (127.0.0.1:8000). Can be changed in frontend/.env.local. */
-export const API_URL: string = import.meta.env.VITE_API_URL ?? 'http://127.0.0.1:8000'
+/** Where the server runs. Empty = this website's own address: Vite passes /api/... on to
+ *  `.\agent serve` (vite.config.ts), so the login cookie travels with every call (9d, D-094).
+ *  Can be changed in frontend/.env.local. */
+export const API_URL: string = import.meta.env.VITE_API_URL ?? ''
+
+/** Every call sends the login cookie (needed when API_URL is another address). */
+const WITH_LOGIN: RequestInit = { credentials: 'include' }
+
+/** Called when the server says "Please log in." (401): the page shows the login screen. */
+let whenLoggedOut: (() => void) | null = null
+export function onLoggedOut(handler: (() => void) | null): void {
+  whenLoggedOut = handler
+}
 
 /** A failed call, with a message a person can read. */
 export class ApiError extends Error {
@@ -19,6 +30,7 @@ export async function request<T>(path: string, body?: unknown, method?: 'DELETE'
   let response: Response
   try {
     response = await fetch(`${API_URL}${path}`, {
+      ...WITH_LOGIN,
       method: method ?? (body === undefined ? 'GET' : 'POST'),
       headers: body === undefined ? undefined : { 'Content-Type': 'application/json' },
       body: body === undefined ? undefined : JSON.stringify(body),
@@ -27,17 +39,22 @@ export async function request<T>(path: string, body?: unknown, method?: 'DELETE'
     throw cantReachServer()
   }
   if (!response.ok) throw await failure(response)
+  if (response.status === 204) return undefined as T // e.g. log out: no answer body
   return (await response.json()) as T
 }
 
 /** The browser gives no details when fetch fails: the server is off, or it refused this page (CORS). */
 function cantReachServer(): ApiError {
-  return new ApiError(`Can't reach the agent's server at ${API_URL}. Is it running? Start it with .\\agent serve`, 0)
+  const where = API_URL ? ` at ${API_URL}` : ''
+  return new ApiError(`Can't reach the agent's server${where}. Is it running? Start it with .\\agent serve`, 0)
 }
 
 /** An error answer from the server, in plain words. */
 async function failure(response: Response): Promise<ApiError> {
   const data = await response.json().catch(() => ({}))
+  // Logged out (session ended or expired): back to the login screen. Not for a wrong
+  // password, which is also 401 but comes from the login form itself.
+  if (response.status === 401 && !response.url.includes('/api/auth/')) whenLoggedOut?.()
   return new ApiError(errorMessage(response.status, data), response.status)
 }
 
@@ -80,6 +97,19 @@ export interface TopicSummary {
 }
 
 export const getHealth = () => request<Health>('/api/health')
+
+// --- Accounts (/api/auth/..., 9d, D-094) ------------------------------------------------------
+
+/** The logged-in user. */
+export interface Me {
+  username: string
+}
+
+/** Who is logged in; ApiError 401 if nobody (404: a server from before accounts). */
+export const getMe = () => request<Me>('/api/auth/me')
+export const logIn = (username: string, password: string) => request<Me>('/api/auth/login', { username, password })
+export const signUp = (username: string, password: string) => request<Me>('/api/auth/signup', { username, password })
+export const logOut = () => request<void>('/api/auth/logout', {})
 /** A server from before D-085 sends no shown name or pin: use the original title, not pinned. */
 export function withShownName<T extends TopicSummary>(topic: T): T {
   return { ...topic, title: topic.title ?? topic.topic, pinned: topic.pinned ?? false }
@@ -229,6 +259,7 @@ export async function askQuestion(
   let response: Response
   try {
     response = await fetch(`${API_URL}/api/ask`, {
+      ...WITH_LOGIN,
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ question, conversation_id: conversationId ?? null, stream: true }),
@@ -257,6 +288,7 @@ export async function askAboutImage(question: string, image: string, onWait?: (w
   let response: Response
   try {
     response = await fetch(`${API_URL}/api/ask-image`, {
+      ...WITH_LOGIN,
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ question, image, stream: true }),

@@ -70,7 +70,8 @@ def research_topic(
         plan = plan_maker(topic, max_questions=questions)
         start_stage(progress, "research", steps=len(plan.sub_questions),
                     message=f"Researching {len(plan.sub_questions)} sub-questions")
-        researcher = researcher or Researcher(pages_per_question=pages, progress=progress)
+        # Pages saved earlier by the same user are reused (D-075); each user has their own folder (D-094).
+        researcher = researcher or Researcher(pages_per_question=pages, progress=progress, page_cache=pages_dir)
         result = researcher.research(plan)
         start_stage(progress, "store", message="Saving the run and its pages")
         run_file = save_run(result, runs_dir)

@@ -24,7 +24,7 @@ def failing_runner(topic, questions, pages, progress):
 
 def client_with(runner, run_in_thread=False):
     jobs = JobManager(runner, run_in_thread=run_in_thread)
-    return TestClient(create_app(jobs)), jobs
+    return log_in(TestClient(create_app(jobs))), jobs
 
 
 def test_health() -> None:
@@ -171,7 +171,7 @@ from tests.test_answer import HITS, FakeKB, FakeLLM, hit, reply  # noqa: E402
 def ask_client(*replies, hits=HITS, max_conversations=50):
     llm = FakeLLM(*replies)
     chats = ChatStore(lambda: FakeKB(hits), llm=llm, max_conversations=max_conversations)
-    return TestClient(create_app(JobManager(fake_runner, run_in_thread=False), chats=chats)), llm, chats
+    return log_in(TestClient(create_app(JobManager(fake_runner, run_in_thread=False), chats=chats))), llm, chats
 
 
 def test_ask_answers_with_citations_and_sources() -> None:
@@ -244,7 +244,7 @@ def library_client(tmp_path):
     runs, reports = make_runs(tmp_path)
     (tmp_path / "secret.md").write_text("outside the folder", encoding="utf-8")
     app = create_app(JobManager(fake_runner, run_in_thread=False), runs_dir=runs, reports_dir=reports)
-    return TestClient(app)
+    return log_in(TestClient(app))
 
 
 def test_topics_are_listed_newest_first(tmp_path) -> None:
@@ -325,7 +325,7 @@ def test_other_websites_are_not_allowed() -> None:
 
 def test_allowed_origins_can_be_changed() -> None:
     app = create_app(JobManager(fake_runner, run_in_thread=False), allowed_origins=["http://localhost:3000"])
-    client = TestClient(app)
+    client = log_in(TestClient(app))
     assert client.get("/api/health", headers={"Origin": "http://localhost:3000"}).headers[
         "access-control-allow-origin"] == "http://localhost:3000"
     assert "access-control-allow-origin" not in client.get("/api/health", headers={"Origin": REACT}).headers
@@ -334,6 +334,7 @@ def test_allowed_origins_can_be_changed() -> None:
 # --- Live waits while answering (9c) -----------------------------------------------------------------
 
 import json  # noqa: E402
+from tests.login import log_in
 
 
 class BusyOnceLLM(FakeLLM):
@@ -356,7 +357,7 @@ def stream_lines(client, **body) -> list[dict]:
 
 def test_a_streamed_answer_sends_each_wait_then_the_reply() -> None:
     chats = ChatStore(lambda: FakeKB(HITS), llm=BusyOnceLLM(reply(("DeepSeek was founded in 2023.", [1]))))
-    client = TestClient(create_app(JobManager(fake_runner, run_in_thread=False), chats=chats))
+    client = log_in(TestClient(create_app(JobManager(fake_runner, run_in_thread=False), chats=chats)))
     lines = stream_lines(client, question="Who founded DeepSeek?")
     assert [line["type"] for line in lines] == ["wait", "reply"]
     assert lines[0]["message"] == "Gemini is busy, waiting… retrying in 2 s (try 2 of 3)"
@@ -367,7 +368,7 @@ def test_a_streamed_answer_sends_each_wait_then_the_reply() -> None:
 
 def test_without_stream_the_reply_is_plain_json_as_before() -> None:
     chats = ChatStore(lambda: FakeKB(HITS), llm=BusyOnceLLM(reply(("DeepSeek was founded in 2023.", [1]))))
-    client = TestClient(create_app(JobManager(fake_runner, run_in_thread=False), chats=chats))
+    client = log_in(TestClient(create_app(JobManager(fake_runner, run_in_thread=False), chats=chats)))
     answer = client.post("/api/ask", json={"question": "Who founded DeepSeek?"}).json()
     assert answer["answered"] and answer["sentences"][0]["source_ids"] == [1]
 
@@ -376,6 +377,6 @@ def test_a_streamed_setup_problem_ends_with_an_error_line() -> None:
     def broken_kb():
         raise config.MissingAPIKeyError("GEMINI_API_KEY is not set.")
 
-    client = TestClient(create_app(JobManager(fake_runner, run_in_thread=False), chats=ChatStore(broken_kb, llm=FakeLLM())))
+    client = log_in(TestClient(create_app(JobManager(fake_runner, run_in_thread=False), chats=ChatStore(broken_kb, llm=FakeLLM()))))
     lines = stream_lines(client, question="Who founded DeepSeek?")
     assert lines == [{"type": "error", "status": 503, "detail": "GEMINI_API_KEY is not set."}]

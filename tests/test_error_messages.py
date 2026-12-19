@@ -12,6 +12,7 @@ from research_agent.llm import LLMConnectionError, LLMError
 from research_agent.tools.search import SearchError, SearchSetupError
 from tests.test_llm import api_error, make_client, ok
 from tests.test_search import make_search
+from tests.login import log_in
 
 
 # --- API keys ------------------------------------------------------------------
@@ -144,7 +145,7 @@ def test_the_web_server_answers_a_missing_key_with_503_and_the_fix(monkeypatch) 
         def ask(self, *args, **kwargs):
             raise config.MissingAPIKeyError("GEMINI_API_KEY is not set. Open .env and add a line like 'GEMINI_API_KEY=your-key'.")
 
-    client = TestClient(create_app(chats=NoKeyChats(knowledge_base=None)))
+    client = log_in(TestClient(create_app(chats=NoKeyChats(knowledge_base=None))))
     response = client.post("/api/ask", json={"question": "Who founded DeepSeek?"})
     assert response.status_code == 503
     assert response.json()["detail"].startswith("GEMINI_API_KEY is not set")

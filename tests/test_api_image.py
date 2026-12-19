@@ -12,6 +12,7 @@ from research_agent.api.jobs import JobManager
 from research_agent.llm import LLMError
 from research_agent.qa.image import ImageAnswer
 from tests.test_image import JPG, PNG, FakeLLM
+from tests.login import log_in
 
 
 def no_research(topic, questions, pages, progress):
@@ -21,7 +22,7 @@ def no_research(topic, questions, pages, progress):
 def client_for(reply) -> tuple[TestClient, FakeLLM]:
     llm = FakeLLM(reply)
     app = create_app(JobManager(no_research, run_in_thread=False), image_llm=llm)
-    return TestClient(app), llm
+    return log_in(TestClient(app)), llm
 
 
 def b64(data: bytes) -> str:

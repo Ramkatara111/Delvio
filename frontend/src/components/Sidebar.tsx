@@ -175,9 +175,9 @@ export default function Sidebar({
         )}
       </div>
 
-      {/* Bottom: the theme button and the server status */}
+      {/* Bottom: the theme button, the server status and (9d) who is logged in */}
       {footer && (
-        <div className={`flex items-center gap-3 border-t border-slate-200 px-3 py-3 dark:border-slate-800 ${collapsed ? 'md:flex-col md:px-2' : 'justify-between'}`}>
+        <div className={`flex flex-wrap items-center gap-3 border-t border-slate-200 px-3 py-3 dark:border-slate-800 ${collapsed ? 'md:flex-col md:px-2' : 'justify-between'}`}>
           {footer}
         </div>
       )}
