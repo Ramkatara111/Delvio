@@ -342,3 +342,15 @@ Copy this template, give it the next number, and fill it in:
 - **What it shows:** parallel work helps only when Gemini is slow (then a minute holds few requests); when it is fast, Google's per-minute limit is the ceiling for any design. Two days of measuring gave both kinds of day.
 - **Status:** Recorded, not a bug. Parallel reading is kept (same quality, a 60 s limit per page, and it should help on slow days). A comparison on a slow day hasn't been done.
 
+## C-034: Opening the phone sidebar didn't move the keyboard focus into it
+- **Symptom:** in the browser check of the ☰ panel (9e), opening it left the focus on the page behind it, although the code asks the close button for the focus.
+- **Cause:** the panel's `visibility` was animated together with its slide. At the start of a transition the value is still the old one, `hidden`, and the browser refuses to focus an element inside a hidden one.
+- **Solution:** only closing animates the visibility (the panel turns hidden after it has slid away); opening switches it to visible at once (`transition-[translate]` while open, `transition-[translate,visibility]` while closed).
+- **Verified:** in the browser, opening puts the focus on "Close the sidebar", Escape puts it back on ☰, and Tab skips the closed panel. A second oddity in the same check was not a bug: while the browser pane is hidden it draws no frames, so the slide-out never finished until a screenshot forced one.
+
+## C-035: Keyboard users had to pass every saved research to reach the input box
+- **Symptom:** in the final 9e check, Tab from the top of the page went through the collapse button, New research, and then two stops for each of the 15 saved researches, about 33 presses before the input box.
+- **Cause:** the new layout puts the full-height sidebar first in the page, and a long list in it.
+- **Solution:** a "Skip to the main area" link as the very first Tab stop, hidden until it has the focus (`sr-only focus:not-sr-only`); it jumps to `<main id="main" tabIndex={-1}>`, so the next Tab is the input box.
+- **Verified:** in the browser: Tab shows the link at the top left, Enter, then Tab reaches the topic box, Research, Ask, Sub-questions, Pages.
+

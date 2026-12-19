@@ -200,6 +200,13 @@ export default function App() {
 
   return (
     <div className="min-h-screen bg-slate-50 text-slate-800 dark:bg-slate-950 dark:text-slate-200 md:flex">
+      {/* Keyboard users: the first Tab stop jumps past the sidebar's list (hidden until focused). */}
+      <a
+        href="#main"
+        className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-50 focus:rounded-md focus:bg-blue-600 focus:px-3 focus:py-2 focus:text-sm focus:font-medium focus:text-white"
+      >
+        Skip to the main area
+      </a>
       <Sidebar
         topics={status.state === 'connected' ? status.topics : []}
         message={sidebarMessage}
@@ -243,7 +250,7 @@ export default function App() {
           </button>
           <span className="font-semibold">AI Research Agent</span>
         </div>
-        <main className="mx-auto max-w-5xl px-6 py-6">
+        <main id="main" tabIndex={-1} className="mx-auto max-w-5xl px-6 py-6 focus:outline-none">
           {status.state === 'checking' && <p className="text-slate-500 dark:text-slate-400">Connecting to the agent's server…</p>}
 
           {status.state === 'offline' && (

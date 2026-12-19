@@ -2976,6 +2976,14 @@ A phone is too narrow for a sidebar next to the page, so below 768 px wide the s
 
 While the panel is open, the page behind it doesn't scroll. On wider screens nothing changes: the sidebar stays beside the page and the ☰ bar isn't shown.
 
+#### 9e. Task: the final check of the new layout (done 2026-12-19, D-091)
+
+The redesign is finished, so the whole new layout was checked, measured rather than judged by eye.
+
+**Readability:** a small checker ran inside the browser. For every visible piece of text it found the text colour and the colour really behind it (mixing see-through layers), and computed the **contrast ratio** that the web accessibility guidelines (WCAG) use: at least 4.5 : 1 for normal text, 3 : 1 for large text. It ran on every new screen, in light and dark mode: the start screen in both modes, a chat with an answer, a research while running and when finished (progress log open, report below), and the phone layout with the ☰ panel open. Result: **0 problems** in about 900 measurements. The ⋯ buttons are invisible until you point at a research, by design, and pass once shown.
+
+**Keyboard only:** the focus ring is visible everywhere. But the walk-through found a real problem (C-035): the sidebar comes first in the page, so Tab visited every saved research, about 33 presses, before reaching the input box. The usual fix, now added: a **"Skip to the main area"** link as the very first Tab stop. It's invisible until it gets the focus, then appears at the top left; Enter jumps to the main area, and the next Tab is the input box.
+
 ## 6. Glossary
 
 | Term | Simple meaning |
