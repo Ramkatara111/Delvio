@@ -14,3 +14,4 @@ def separate_library_file(tmp_path, monkeypatch):
     """Every test gets its own names-and-pins file (D-085), never the real data/library.json."""
     from research_agent import config
     monkeypatch.setattr(config, "LIBRARY_FILE", tmp_path / "library.json")
+    monkeypatch.setattr(config, "USERS_FILE", tmp_path / "users.db")

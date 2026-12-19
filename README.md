@@ -92,6 +92,7 @@ cd ..
 | `.\agent delete 2` | deletes research no. 2: its run, reports, saved pages and knowledge-base notes (asks first; cannot be undone; stop `serve` first) |
 | `.\agent usage` | the free quota used today and this month |
 | `.\agent settings` | the settings you can change, and their values now |
+| `.\agent users` / `.\agent users reset NAME` | the website's accounts; give one a new password if it was forgotten (asked twice, never shown) |
 | `.\agent serve` | starts the web server for the website |
 
 You can also just type a question or a topic to `.\agent ask`. The agent decides whether to answer from what it knows or to offer new research. **Research always asks you first**, because it uses free quota.

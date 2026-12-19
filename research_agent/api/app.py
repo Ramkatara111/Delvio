@@ -13,6 +13,7 @@ Endpoints so far:
     GET  /api/topics                  past research, newest first (D-062)
     GET  /api/topics/{name}           one research: sub-questions, numbered sources, reports
     GET  /api/reports/{name}          a saved report's Markdown
+    POST /api/auth/signup | login | logout, GET /api/auth/me   accounts (api/auth.py, D-094)
 
 Like the command line, this module only calls into the agent; the agent
 never imports it.
@@ -30,6 +31,8 @@ from fastapi.responses import JSONResponse, StreamingResponse
 from pydantic import BaseModel, Field
 
 from research_agent import config
+from research_agent.accounts import UserStore
+from research_agent.api.auth import auth_routes
 from research_agent.api.chat import ChatStore, stream_answer
 from research_agent.api.jobs import JobBusyError, JobManager
 from research_agent.agent.delete import DeleteError
@@ -116,11 +119,11 @@ def make_research_runner(knowledge_base):
 def create_app(jobs: JobManager | None = None, poll_seconds: float = 0.5,
                chats: ChatStore | None = None, runs_dir=None, reports_dir=None, pages_dir=None,
                allowed_origins: list[str] | None = None, knowledge_base=None, labels_file=None,
-               image_llm=None) -> FastAPI:
+               image_llm=None, users: UserStore | None = None) -> FastAPI:
     """Build the app. Tests pass a JobManager with a fake runner (and a short poll)
     and a ChatStore with a fake knowledge base and Gemini; delete tests pass folders
     and `knowledge_base`, a function returning a test knowledge base; image tests
-    pass `image_llm`, a fake Gemini (None = the real one)."""
+    pass `image_llm`, a fake Gemini (None = the real one); account tests pass `users`."""
     knowledge_base = knowledge_base or SharedKnowledgeBase()
     jobs = jobs or JobManager(make_research_runner(knowledge_base))
     chats = chats or ChatStore(knowledge_base)
@@ -128,6 +131,7 @@ def create_app(jobs: JobManager | None = None, poll_seconds: float = 0.5,
     reports_dir = reports_dir or config.REPORTS_DIR
     pages_dir = pages_dir or config.PAGES_DIR
     labels = LabelStore(labels_file)                   # shown names and pins (D-085)
+    users = users or UserStore()                       # accounts and sessions (D-094)
     app = FastAPI(title="AI Research Agent", version="0.1",
                   description="Research topics on the web, then ask questions about them.")
 
@@ -142,7 +146,9 @@ def create_app(jobs: JobManager | None = None, poll_seconds: float = 0.5,
         allow_origins=config.API_ALLOWED_ORIGINS if allowed_origins is None else allowed_origins,
         allow_methods=["GET", "POST", "PATCH", "DELETE"],
         allow_headers=["Content-Type", "Last-Event-ID"],
+        allow_credentials=True,        # the login cookie may come along, from the allowed addresses only
     )
+    app.include_router(auth_routes(users))
 
     @app.get("/api/health")
     def health() -> dict:

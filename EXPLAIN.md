@@ -3027,6 +3027,25 @@ The public website needs accounts, so that each person sees only their own resea
 
 Still to decide when its task comes: the free hosting.
 
+#### 9d. Task: sign up, log in, log out (server side, done 2026-12-19, D-094)
+
+The server now has accounts. The website doesn't show a login screen yet: that comes with the next task, when each research starts to belong to its user.
+
+**Signing up** (`UserStore.sign_up` in `accounts.py`): the username (3–30 letters, digits, - or _, kept in lower case) and password (8–200 characters) are checked, then a random 16-byte **salt** is made and the password goes through **scrypt**. Only the salt and the 32-byte result are saved in `data/users.db`. A test reads the database file byte by byte to check the password isn't in it.
+
+**Logging in:** the typed password is hashed with the stored salt and compared with the stored hash, using `hmac.compare_digest`, which takes the same time however many bytes match. Then the server makes a **session token**, 256 random bits, and gives it to the browser in a **cookie**. A cookie is a small value the browser stores and sends back with every request to the same site. Three flags protect it:
+- **httpOnly:** page scripts can't read it, so even a script injected into the page couldn't steal it;
+- **SameSite=Lax:** another website can't make the browser send it;
+- **Secure** (once the site runs on HTTPS): it only travels encrypted.
+
+The database keeps only a **hash** of each token, so even a copy of the file can't be used to log in. Sessions end after 14 days, or on log-out.
+
+**Small defences against guessing:**
+- A wrong password and an unknown username get the same message, *"Wrong username or password."*, and take the same time. So nobody can find out which usernames exist.
+- After 5 wrong passwords, that username is locked for 15 minutes, even for the right password.
+
+**A forgotten password:** there's no email, so the site's owner runs `.\agent users reset NAME`. It asks for the new password twice without showing it, and logs that user out everywhere.
+
 ## 6. Glossary
 
 | Term | Simple meaning |

@@ -22,6 +22,7 @@ and a question the saved research can't answer is offered a small research
 from __future__ import annotations
 
 import argparse
+import getpass
 import sys
 import time
 from collections.abc import Callable
@@ -64,6 +65,10 @@ def build_parser() -> argparse.ArgumentParser:
     delete.add_argument("choice", help="its number from 'list', or words from its topic")
     delete.add_argument("--yes", action="store_true", help="don't ask for confirmation")
 
+    users = commands.add_parser("users", help="list the website's accounts, or reset a forgotten password")
+    users.add_argument("action", nargs="?", choices=["list", "reset"], default="list")
+    users.add_argument("username", nargs="?", help="for reset: whose password")
+
     ask = commands.add_parser("ask", help="ask a question; the answer comes from the saved research")
     ask.add_argument("question", nargs="?", help="the question, in quotes")
     ask.add_argument("--chat", action="store_true", help="keep asking; follow-ups are understood")
@@ -77,7 +82,8 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
-def main(argv: list[str] | None = None, say: Say = print, ask_user: Callable[[str], str] = input) -> int:
+def main(argv: list[str] | None = None, say: Say = print, ask_user: Callable[[str], str] = input,
+         ask_password: Callable[[str], str] | None = None) -> int:
     """Run one command; returns the exit code (0 = success)."""
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8", errors="replace")   # the Windows console can't print every character
@@ -94,6 +100,10 @@ def main(argv: list[str] | None = None, say: Say = print, ask_user: Callable[[st
         return usage_command(say)
     if args.command == "settings":
         return settings_command(say)
+    if args.command == "users":
+        if args.action == "reset" and not args.username:
+            parser.error("reset needs a username, e.g. users reset ram")
+        return users_command(args.action, args.username, say, ask_password or getpass.getpass)
     if args.command == "show" and not args.write:
         return show_command(args.choice, False, say)
     log_file = setup_logging(args.command)
@@ -116,6 +126,37 @@ def run_command(args, say: Say, ask_user: Callable[[str], str]) -> int:
     if args.command == "delete":
         return delete_command(args.choice, args.yes, say, ask_user)
     return ask_command(args, open_knowledge_base(), say, ask_user)
+
+
+# --- users ----------------------------------------------------------------------------
+
+def users_command(action: str, username: str | None, say: Say, ask_password: Callable[[str], str]) -> int:
+    """List the website's accounts, or give one a new password (D-094).
+
+    The new password is typed twice and never shown (getpass); resetting also logs
+    that user out everywhere.
+    """
+    from research_agent.accounts import AccountError, UserStore
+
+    users = UserStore()
+    if action == "list":
+        names = [user.username for user in users.all_users()]
+        say(f"{len(names)} account(s): " + ", ".join(names) if names else "No accounts yet.")
+        return 0
+    if users.find(username) is None:
+        say(f"No user called {username!r}. '.\\agent users' lists them.")
+        return 1
+    first = ask_password(f"New password for {username.strip().lower()}: ")
+    if ask_password("Type it again: ") != first:
+        say("The two passwords are different. Nothing changed.")
+        return 1
+    try:
+        users.set_password(username, first)
+    except AccountError as error:
+        say(f"{error} Nothing changed.")
+        return 1
+    say(f"New password set for {username.strip().lower()}; they were logged out everywhere.")
+    return 0
 
 
 # --- serve ----------------------------------------------------------------------------

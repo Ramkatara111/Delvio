@@ -189,6 +189,13 @@ USAGE_FILE: Path = DATA_DIR / "usage.jsonl"   # one line per real Gemini call or
 # Shown names and pins of saved research, set from the website's "⋯" menu (D-085).
 # Keyed by run name; the research's own files are never renamed.
 LIBRARY_FILE: Path = DATA_DIR / "library.json"
+
+# Accounts (9d, D-094): users, password hashes and sessions in one SQLite file.
+USERS_FILE: Path = DATA_DIR / "users.db"
+SESSION_DAYS: int = 14                 # a login lasts this long, then the user logs in again
+LOGIN_MAX_FAILURES: int = 5            # wrong passwords for one name before it is locked for a while
+LOGIN_LOCK_MINUTES: int = 15
+SESSION_COOKIE_SECURE: bool = False     # True once the site runs on HTTPS (the browser then sends the cookie only over HTTPS)
 TITLE_MAX_CHARS: int = 120          # longest name a research may be given
 GEMINI_DAILY_LIMIT: int = 500        # main model's free requests per day (C-016), reset midnight Pacific
 TAVILY_MONTHLY_LIMIT: int = 1000     # free Tavily searches (credits) per month
