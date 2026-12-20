@@ -118,13 +118,16 @@ function Workspace({ me, onLogOut, theme, toggleTheme }: WorkspaceProps) {
     }
   }, [attempt])
 
-  // After the first connection, a quiet check every 15 s: if the server stops, the page keeps
+  // After the first connection, a quiet check now and then: if the server stops, the page keeps
   // everything it shows (chat, progress) and only warns, instead of switching to "Not connected".
+  // Only while the page is visible, and when it becomes visible again: the public site's free
+  // tunnel allows 20,000 requests a month for everyone (D-099, C-040).
   const [serverUp, setServerUp] = useState(true)
   const connected = status.state === 'connected'
   useEffect(() => {
     if (!connected) return
-    const timer = setInterval(() => {
+    const check = () => {
+      if (document.hidden) return
       getHealth().then(
         () => setServerUp((wasUp) => {
           if (!wasUp) void loadStatus().then(setStatus) // back again: refresh the saved research
@@ -132,8 +135,13 @@ function Workspace({ me, onLogOut, theme, toggleTheme }: WorkspaceProps) {
         }),
         () => setServerUp(false),
       )
-    }, HEARTBEAT_SECONDS * 1000)
-    return () => clearInterval(timer)
+    }
+    const timer = setInterval(check, HEARTBEAT_SECONDS * 1000)
+    document.addEventListener('visibilitychange', check)
+    return () => {
+      clearInterval(timer)
+      document.removeEventListener('visibilitychange', check)
+    }
   }, [connected])
 
   // What is open over the main area: a saved research (from the sidebar) and/or a report.
@@ -392,7 +400,7 @@ function Workspace({ me, onLogOut, theme, toggleTheme }: WorkspaceProps) {
   )
 }
 
-const HEARTBEAT_SECONDS = 15
+const HEARTBEAT_SECONDS = 120 // 30 checks an hour per open, visible page (was 15 s: C-040)
 
 /** The server's status. `compact` (in the folded sidebar): a coloured dot, with the words for screen readers. */
 function StatusBadge({ state, compact = false }: { state: Status['state']; compact?: boolean }) {

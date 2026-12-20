@@ -44,3 +44,11 @@ describe("the server isn't running (Vite's proxy answers 502)", () => {
     expect(errorMessage(500, {})).toContain('error 500')
   })
 })
+
+import { TUNNEL_HEADERS } from './api'
+
+describe('calls get past the free tunnel\'s warning page (D-099)', () => {
+  it('sends the header ngrok looks for', () => {
+    expect(TUNNEL_HEADERS['ngrok-skip-browser-warning']).toBeTruthy()
+  })
+})

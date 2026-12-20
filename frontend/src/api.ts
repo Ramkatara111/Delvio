@@ -9,6 +9,11 @@ export const API_URL: string = import.meta.env.VITE_API_URL ?? ''
 /** Every call sends the login cookie (needed when API_URL is another address). */
 const WITH_LOGIN: RequestInit = { credentials: 'include' }
 
+/** Sent with every call: on the public site, ngrok's free plan shows browsers a warning
+ *  page first, and would show it to our own calls too; this header lets them through (D-099).
+ *  Elsewhere it does nothing. */
+export const TUNNEL_HEADERS: Record<string, string> = { 'ngrok-skip-browser-warning': '1' }
+
 /** Called when the server says "Please log in." (401): the page shows the login screen. */
 let whenLoggedOut: (() => void) | null = null
 export function onLoggedOut(handler: (() => void) | null): void {
@@ -32,7 +37,7 @@ export async function request<T>(path: string, body?: unknown, method?: 'DELETE'
     response = await fetch(`${API_URL}${path}`, {
       ...WITH_LOGIN,
       method: method ?? (body === undefined ? 'GET' : 'POST'),
-      headers: body === undefined ? undefined : { 'Content-Type': 'application/json' },
+      headers: body === undefined ? TUNNEL_HEADERS : { ...TUNNEL_HEADERS, 'Content-Type': 'application/json' },
       body: body === undefined ? undefined : JSON.stringify(body),
     })
   } catch {
@@ -280,7 +285,7 @@ export async function askQuestion(
     response = await fetch(`${API_URL}/api/ask`, {
       ...WITH_LOGIN,
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { ...TUNNEL_HEADERS, 'Content-Type': 'application/json' },
       body: JSON.stringify({ question, conversation_id: conversationId ?? null, stream: true }),
     })
   } catch {
@@ -309,7 +314,7 @@ export async function askAboutImage(question: string, image: string, onWait?: (w
     response = await fetch(`${API_URL}/api/ask-image`, {
       ...WITH_LOGIN,
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { ...TUNNEL_HEADERS, 'Content-Type': 'application/json' },
       body: JSON.stringify({ question, image, stream: true }),
     })
   } catch {

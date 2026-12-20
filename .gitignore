@@ -50,3 +50,6 @@ desktop.ini
 # Generated reports: the user's research output, like data/runs (D-039).
 # The folder itself stays (reports/.gitkeep).
 reports/*.md
+
+# Downloaded programs, e.g. the ngrok tunnel (D-099)
+tools/

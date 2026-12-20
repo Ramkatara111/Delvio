@@ -144,7 +144,7 @@ def create_app(jobs: JobManager | None = None, poll_seconds: float = 0.5,
         CORSMiddleware,
         allow_origins=config.API_ALLOWED_ORIGINS if allowed_origins is None else allowed_origins,
         allow_methods=["GET", "POST", "PATCH", "DELETE"],
-        allow_headers=["Content-Type", "Last-Event-ID"],
+        allow_headers=["Content-Type", "Last-Event-ID", "ngrok-skip-browser-warning"],
         allow_credentials=True,        # the login cookie may come along, from the allowed addresses only
     )
     app.include_router(auth_routes(users))
