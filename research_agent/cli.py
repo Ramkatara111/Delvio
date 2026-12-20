@@ -96,11 +96,11 @@ def build_parser() -> argparse.ArgumentParser:
     delete.add_argument("--yes", action="store_true", help="don't ask for confirmation")
 
     users = commands.add_parser("users", help="list the website's accounts, or reset a forgotten password")
-    users.add_argument("action", nargs="?", choices=["list", "reset", "claim"], default="list",
+    users.add_argument("action", nargs="?", choices=["list", "reset", "claim", "delete"], default="list",
                        help="list | reset NAME (new password) | claim NAME (move the research saved "
-                            "before accounts into that account)")
-    users.add_argument("username", nargs="?", help="for reset and claim: whose account")
-    users.add_argument("--yes", action="store_true", help="claim: don't ask for confirmation")
+                            "before accounts into that account) | delete NAME (the account and all its research)")
+    users.add_argument("username", nargs="?", help="for reset, claim and delete: whose account")
+    users.add_argument("--yes", action="store_true", help="claim, delete: don't ask for confirmation")
 
     ask = commands.add_parser("ask", help="ask a question; the answer comes from the saved research")
     ask.add_argument("question", nargs="?", help="the question, in quotes")
@@ -140,10 +140,12 @@ def main(argv: list[str] | None = None, say: Say = print, ask_user: Callable[[st
     if args.command == "settings":
         return settings_command(say)
     if args.command == "users":
-        if args.action in ("reset", "claim") and not args.username:
+        if args.action in ("reset", "claim", "delete") and not args.username:
             parser.error(f"{args.action} needs a username, e.g. users {args.action} ram")
         if args.action == "claim":
             return claim_command(args.username, args.yes, say, ask_user)
+        if args.action == "delete":
+            return delete_user_command(args.username, args.yes, say, ask_user)
         return users_command(args.action, args.username, say, ask_password or getpass.getpass)
     if args.command == "show" and not args.write:
         return show_command(args.choice, False, say)
@@ -197,6 +199,62 @@ def users_command(action: str, username: str | None, say: Say, ask_password: Cal
         say(f"{error} Nothing changed.")
         return 1
     say(f"New password set for {username.strip().lower()}; they were logged out everywhere.")
+    return 0
+
+
+def delete_user_command(username: str, yes: bool, say: Say, ask_user: Callable[[str], str],
+                        server_running: bool | None = None, client=None) -> int:
+    """Delete a website account and everything in it: research, reports, pages, names and pins,
+    its knowledge base, sessions and daily counts (D-099). Asks first; cannot be undone.
+
+    Refuses the command line's own account (settings.toml) and while the server runs (it keeps
+    the knowledge base open). Tests pass `server_running` and an in-memory ChromaDB `client`.
+    """
+    import shutil
+    from research_agent.accounts import UserStore, clean_username
+    from research_agent.api.spaces import collection_name, user_folder
+
+    users = UserStore()
+    user = users.find(username)
+    if user is None:
+        say(f"No account called {clean_username(username)!r}. '.\\agent users' lists them.")
+        return 1
+    if config.CLI_USER and clean_username(config.CLI_USER) == user.username:
+        say(f"{user.username!r} is the command line's own account (settings.toml [command_line] user). "
+            "Not deleted: change that setting first if you really mean it.")
+        return 1
+    if server_running is None:
+        server_running = not port_is_free(config.API_HOST, config.API_PORT)
+    if server_running:
+        say(f"The web server is running ({config.API_HOST}:{config.API_PORT}). Stop it first, then run this again.")
+        return 1
+    folder = user_folder(user)
+    if folder.resolve().parent != config.USERS_DATA_DIR.resolve():
+        say(f"Unexpected account folder {folder}. Nothing deleted.")      # never rmtree anything else
+        return 1
+    if client is None:
+        import chromadb
+        client = chromadb.PersistentClient(path=str(config.KNOWLEDGE_DIR))
+    collection = collection_name(user)
+    existing = {c.name if hasattr(c, "name") else c for c in client.list_collections()}
+    items = client.get_collection(collection).count() if collection in existing else 0
+    runs = len(list((folder / "runs").glob("*.json"))) if (folder / "runs").is_dir() else 0
+    say(f"The account {user.username!r} will be deleted with everything in it: {runs} research run(s), "
+        f"their reports and pages ({folder}) and {items} knowledge-base item(s). This cannot be undone.")
+    if not yes:
+        if ask_user is input and not sys.stdin.isatty():
+            say("Not deleted: add --yes to delete without asking.")
+            return 1
+        if ask_user(f"Delete {user.username!r}? [y/N] ").strip().lower() not in ("y", "yes"):
+            say("Not deleted.")
+            return 1
+    # The account goes last: if a step fails, it is still there and the command can run again.
+    if collection in existing:
+        client.delete_collection(collection)
+    if folder.exists():
+        shutil.rmtree(folder)
+    users.delete(user.username)
+    say(f"Deleted the account {user.username!r} and all its research.")
     return 0
 
 

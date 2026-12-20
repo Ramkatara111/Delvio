@@ -57,6 +57,9 @@ CREATE TABLE IF NOT EXISTS login_failures (
     username TEXT NOT NULL,
     at REAL NOT NULL
 );
+CREATE TABLE IF NOT EXISTS retired_ids (
+    id INTEGER PRIMARY KEY
+);
 """
 
 
@@ -134,12 +137,16 @@ class UserStore:
         salt = secrets.token_bytes(16)
         try:
             with closing(self._connect()) as db, db:
-                cursor = db.execute(
-                    "INSERT INTO users (username, password_hash, salt, created) VALUES (?, ?, ?, ?)",
-                    (name, hash_password(password, salt), salt, self.clock()))
+                # Never the number of a deleted account: folders and knowledge bases are named
+                # after it (user-3, research_user_3), so a new user must not inherit one (D-099).
+                new_id = db.execute("SELECT MAX(COALESCE((SELECT MAX(id) FROM users), 0), "
+                                    "COALESCE((SELECT MAX(id) FROM retired_ids), 0)) + 1").fetchone()[0]
+                db.execute(
+                    "INSERT INTO users (id, username, password_hash, salt, created) VALUES (?, ?, ?, ?, ?)",
+                    (new_id, name, hash_password(password, salt), salt, self.clock()))
         except sqlite3.IntegrityError:
             raise AccountError("That username is taken. Pick another one.") from None
-        return User(cursor.lastrowid, name)
+        return User(new_id, name)
 
     def find(self, username: str) -> User | None:
         with closing(self._connect()) as db:
@@ -164,6 +171,20 @@ class UserStore:
             db.execute("UPDATE users SET password_hash = ?, salt = ? WHERE id = ?",
                        (hash_password(password, salt), salt, user.id))
             db.execute("DELETE FROM sessions WHERE user_id = ?", (user.id,))
+
+    def delete(self, username: str) -> None:
+        """Remove the account, its sessions and its daily counts; its number is never used again.
+        Its research is removed by the caller first (cli.py users delete)."""
+        user = self.find(username)
+        if user is None:
+            raise AccountError(f"No user called {clean_username(username)!r}.")
+        with closing(self._connect()) as db, db:
+            db.execute("DELETE FROM sessions WHERE user_id = ?", (user.id,))
+            db.execute("DELETE FROM login_failures WHERE username = ?", (user.username,))
+            if db.execute("SELECT 1 FROM sqlite_master WHERE name = 'daily_use'").fetchone():
+                db.execute("DELETE FROM daily_use WHERE user_id = ?", (user.id,))
+            db.execute("INSERT OR IGNORE INTO retired_ids (id) VALUES (?)", (user.id,))
+            db.execute("DELETE FROM users WHERE id = ?", (user.id,))
 
     # --- logging in -------------------------------------------------------
 
