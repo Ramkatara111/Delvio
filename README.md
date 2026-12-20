@@ -93,6 +93,7 @@ cd ..
 | `.\agent usage` | the free quota used today and this month |
 | `.\agent settings` | the settings you can change, and their values now |
 | `.\agent users` / `.\agent users reset NAME` | the website's accounts; give one a new password if it was forgotten (asked twice, never shown) |
+| `.\agent users claim NAME` | move the research saved before accounts into that account (copied and checked first; the old files go to `data/backup-before-accounts/`). Stop `.\agent serve` first |
 | `.\agent serve` | starts the web server for the website |
 
 You can also just type a question or a topic to `.\agent ask`. The agent decides whether to answer from what it knows or to offer new research. **Research always asks you first**, because it uses free quota.
@@ -109,7 +110,11 @@ You need two terminals, both in the project folder:
 cd frontend; npm run dev
 ```
 
-Then open **http://localhost:5173**. The first time, choose **Create account** and pick a username and a password (no email). Each account sees only its own research; your name and **Log out** are at the bottom of the sidebar. Forgot a password? `.\agent users reset NAME` sets a new one. The website passes its calls on to `.\agent serve` (Vite's proxy), so keep both running.
+Then open **http://localhost:5173**. The first time, choose **Create account** and pick a username and a password (no email). Each account sees only its own research; your name and **Log out** are at the bottom of the sidebar. Forgot a password? `.\agent users reset NAME` sets a new one. To make the command line work in your account too (so research appears in both places), add to `settings.toml`:
+```toml
+[command_line]
+user = "your-name"
+``` The website passes its calls on to `.\agent serve` (Vite's proxy), so keep both running.
 
 Type into the big box in the middle: with the switch inside it on **Research** you start a research and watch its progress live, then read the report; on **Ask** you chat with your saved research. Enter sends, Shift+Enter makes a new line, and the microphone button lets you speak instead of typing (Chrome and Edge), and the **+** button adds a photo (JPG, PNG or WebP, up to 5 MB) to ask about it. The sidebar on the left lists past research (⋯ menu: rename, pin, delete); on a phone it opens with the ☰ button.
 

@@ -36,3 +36,6 @@
 
 [server]
 # port = 8000    # port of .\agent serve (1024-65535)
+
+[command_line]
+# user = ""    # website account the command line works in (unset = the old shared folders)

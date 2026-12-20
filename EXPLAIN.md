@@ -3073,6 +3073,22 @@ plus her own chat conversations. `api/spaces.py` builds a space the first time a
 
 **A mistake I made and caught (C-036):** while passing the user's folders through the research code, I made it always pass a folder, even when none was given. That overrode a test's temporary folder, and the test saved made-up "Is coffee healthy?" research into the real `data/` folder. I removed exactly those 7 files (after checking each one was the test's), fixed the code, and the tests now point every data folder at a temporary one, so this can't happen again.
 
+
+### 9d. Moving the old research into an account
+
+Before accounts, everything lived in shared folders. **`.\agent users claim NAME`** moves it into one account, carefully, in four steps, like moving house with a checklist:
+
+1. **Check first.** Is there anything to move? Does the account already have a *different* file with the same name? Is the backup folder empty? Any problem stops it before a single file changes.
+2. **Copy.** The files are copied into `data/users/user-<n>/`. The knowledge-base items are copied *with their saved embeddings* (the numbers that represent each passage's meaning), so nothing has to be re-embedded: no quota, no waiting.
+3. **Check the copy.** Every file is compared byte for byte, and every knowledge-base item id must be in the account's collection.
+4. **Only then** the old files go to `data/backup-before-accounts/`, and the old collection is kept under a new name. Nothing is deleted: if anything looks wrong later, the backup is still there.
+
+If it stops half-way (a crash, a full disk), the old research is still where it was, and running the command again skips what was already copied.
+
+**The command line in an account.** With `[command_line] user = "NAME"` in settings.toml, `list`, `show`, `research`, `ask` and `delete` work in that account: `use_account()` points the research folders and the knowledge-base collection at the account's own, for that run of the program only. So research made in the terminal shows on the website, and the other way round.
+
+**A second slip, and a stronger guard (C-037).** A new setting, the backup folder, wasn't redirected for tests, and a test moved its made-up research into the real backup folder. I removed exactly those 7 files and added a test that fails whenever *any* data folder setting isn't redirected for tests. The first guard only covered the settings I remembered; this one covers settings that don't exist yet.
+
 ## 6. Glossary
 
 | Term | Simple meaning |

@@ -34,9 +34,39 @@ Say = Callable[[str], None]
 
 
 def open_knowledge_base():
-    """The knowledge base (loads ChromaDB and, on first search, the embedding model)."""
+    """The knowledge base (loads ChromaDB and, on first search, the embedding model):
+    the account's own collection when the command line works in an account (D-095)."""
     from research_agent.knowledge.store import KnowledgeBase
-    return KnowledgeBase()
+    return KnowledgeBase(collection_name=config.KNOWLEDGE_COLLECTION, pages_dir=config.PAGES_DIR)
+
+
+# The commands that read or write research; they work in the account named in settings.toml.
+RESEARCH_COMMANDS = ("list", "show", "research", "ask", "delete")
+
+
+def use_account(name: str) -> str:
+    """Make this run of the command line work in website account `name` (D-095).
+
+    The research folders and the knowledge-base collection in config are pointed at
+    the account's own (data/users/user-<n>/...), for this program only: the same way
+    settings.toml changes settings. Returns the account's name; raises SetupError if
+    there is no such account.
+    """
+    from research_agent.accounts import UserStore
+    from research_agent.api.spaces import collection_name, user_folder
+
+    user = UserStore().find(name)
+    if user is None:
+        raise config.SetupError(
+            f"settings.toml says [command_line] user = {name!r}, but there is no such account. "
+            "Create it on the website (or check the spelling: .\\agent users), or remove that line.")
+    folder = user_folder(user)
+    config.RUNS_DIR, config.REPORTS_DIR, config.PAGES_DIR = folder / "runs", folder / "reports", folder / "pages"
+    for path in (config.RUNS_DIR, config.REPORTS_DIR, config.PAGES_DIR):
+        path.mkdir(parents=True, exist_ok=True)
+    config.LIBRARY_FILE = folder / "library.json"
+    config.KNOWLEDGE_COLLECTION = collection_name(user)
+    return user.username
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -66,8 +96,11 @@ def build_parser() -> argparse.ArgumentParser:
     delete.add_argument("--yes", action="store_true", help="don't ask for confirmation")
 
     users = commands.add_parser("users", help="list the website's accounts, or reset a forgotten password")
-    users.add_argument("action", nargs="?", choices=["list", "reset"], default="list")
-    users.add_argument("username", nargs="?", help="for reset: whose password")
+    users.add_argument("action", nargs="?", choices=["list", "reset", "claim"], default="list",
+                       help="list | reset NAME (new password) | claim NAME (move the research saved "
+                            "before accounts into that account)")
+    users.add_argument("username", nargs="?", help="for reset and claim: whose account")
+    users.add_argument("--yes", action="store_true", help="claim: don't ask for confirmation")
 
     ask = commands.add_parser("ask", help="ask a question; the answer comes from the saved research")
     ask.add_argument("question", nargs="?", help="the question, in quotes")
@@ -94,6 +127,12 @@ def main(argv: list[str] | None = None, say: Say = print, ask_user: Callable[[st
     if args.command == "ask" and args.passages and not args.question:
         parser.error("--passages needs a question")
 
+    if args.command in RESEARCH_COMMANDS and config.CLI_USER:
+        try:
+            say(f"Account: {use_account(config.CLI_USER)}")
+        except config.SetupError as error:
+            say(f"Setup problem: {error}")
+            return 2
     if args.command == "list":
         return list_command(say)
     if args.command == "usage":
@@ -101,8 +140,10 @@ def main(argv: list[str] | None = None, say: Say = print, ask_user: Callable[[st
     if args.command == "settings":
         return settings_command(say)
     if args.command == "users":
-        if args.action == "reset" and not args.username:
-            parser.error("reset needs a username, e.g. users reset ram")
+        if args.action in ("reset", "claim") and not args.username:
+            parser.error(f"{args.action} needs a username, e.g. users {args.action} ram")
+        if args.action == "claim":
+            return claim_command(args.username, args.yes, say, ask_user)
         return users_command(args.action, args.username, say, ask_password or getpass.getpass)
     if args.command == "show" and not args.write:
         return show_command(args.choice, False, say)
@@ -156,6 +197,64 @@ def users_command(action: str, username: str | None, say: Say, ask_password: Cal
         say(f"{error} Nothing changed.")
         return 1
     say(f"New password set for {username.strip().lower()}; they were logged out everywhere.")
+    return 0
+
+
+def claim_command(username: str, yes: bool, say: Say, ask_user: Callable[[str], str],
+                  server_running: bool | None = None, client=None) -> int:
+    """Copy the research saved before accounts into `username`'s account (D-095).
+
+    The old files go to a backup folder and the old knowledge-base collection is
+    renamed, only after the copy has been checked. Tests pass `server_running` and
+    an in-memory ChromaDB `client`.
+    """
+    from research_agent.accounts import UserStore
+    from research_agent.api.spaces import collection_name, user_folder
+    from research_agent.claim import ClaimError, Folders, claim_research, files_to_claim
+    from research_agent.knowledge.store import KnowledgeBase
+
+    user = UserStore().find(username)
+    if user is None:
+        say(f"No account called {username!r}. Create it on the website first ('.\\agent users' lists them).")
+        return 1
+    if server_running is None:
+        server_running = not port_is_free(config.API_HOST, config.API_PORT)
+    if server_running:
+        # The server keeps the knowledge base open in its own memory: stop it while files move.
+        say(f"The web server is running ({config.API_HOST}:{config.API_PORT}). Stop it first, then run this again.")
+        return 1
+    old = Folders(config.RUNS_DIR, config.REPORTS_DIR, config.PAGES_DIR, config.LIBRARY_FILE)
+    folder = user_folder(user)
+    new = Folders(folder / "runs", folder / "reports", folder / "pages", folder / "library.json")
+    if client is None:
+        import chromadb
+        client = chromadb.PersistentClient(path=str(config.KNOWLEDGE_DIR))
+    old_kb = KnowledgeBase(client=client, collection_name=config.KNOWLEDGE_COLLECTION, pages_dir=old.pages)
+    new_kb = KnowledgeBase(client=client, collection_name=collection_name(user), pages_dir=new.pages)
+
+    pairs = files_to_claim(old, new)
+    runs = sum(1 for path, _ in pairs if path.parent == old.runs)
+    say(f"{runs} research run(s), {len(pairs) - runs} other file(s) and {old_kb.collection.count()} "
+        f"knowledge-base item(s) will be copied into the account {user.username!r} ({folder}).\n"
+        f"After the copy is checked, the old files move to {config.CLAIM_BACKUP_DIR} and the old "
+        "knowledge base is kept under another name, so nothing is lost.")
+    if not yes:
+        if ask_user is input and not sys.stdin.isatty():
+            say("Not moved: add --yes to move without asking.")
+            return 1
+        if ask_user("Move them? [y/N] ").strip().lower() not in ("y", "yes"):
+            say("Nothing moved.")
+            return 1
+    try:
+        result = claim_research(old, new, old_kb, new_kb, config.CLAIM_BACKUP_DIR)
+    except ClaimError as error:
+        say(f"Not moved: {error}.")
+        return 1
+    say(f"Moved into {user.username!r}: {result.runs} runs, {result.reports} reports, {result.pages} saved pages"
+        f"{', names and pins' if result.library else ''}, {result.passages} knowledge-base items.\n"
+        f"Backup of the old files: {result.backup}\n"
+        "To make the command line work in this account too, add to settings.toml:\n"
+        f"    [command_line]\n    user = \"{user.username}\"")
     return 0
 
 
@@ -358,7 +457,8 @@ def research_command(topic: str, questions: int, pages: int, kb, say: Say) -> bo
     start = time.time()
     tracker = ProgressTracker(ProgressPrinter(say), stages=["plan", "research", "store", "report"])
     try:
-        done = research_and_report(topic, questions=questions, pages=pages, progress=tracker, kb=kb)
+        done = research_and_report(topic, questions=questions, pages=pages, progress=tracker, kb=kb,
+                                   runs_dir=config.RUNS_DIR, pages_dir=config.PAGES_DIR, reports_dir=config.REPORTS_DIR)
     except NotEnoughQuota as error:
         say(f"Research not started: {error}")
         return False
@@ -506,7 +606,8 @@ class Asker:
 
         try:
             outcome = research_topic(question, questions=config.QA_RESEARCH_QUESTIONS,
-                                     pages=config.QA_RESEARCH_PAGES, progress=self.say, kb=self.chat.kb)
+                                     pages=config.QA_RESEARCH_PAGES, progress=self.say, kb=self.chat.kb,
+                                     runs_dir=config.RUNS_DIR, pages_dir=config.PAGES_DIR)
         except NotEnoughQuota as error:
             self.say(f"Research not started: {error}")
             return Answer(question=question)

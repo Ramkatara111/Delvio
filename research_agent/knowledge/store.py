@@ -296,6 +296,7 @@ class KnowledgeBase:
             import chromadb   # slow import: only when a knowledge base is used
 
             client = chromadb.PersistentClient(path=str(path))
+        self.client = client                 # the ChromaDB client (other collections: claim.py)
         self.embedder = embedder or Embedder()
         self.pages_dir = pages_dir
         self.chunk_length = chunk_length     # tests: count_words; default: model tokens

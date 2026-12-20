@@ -60,6 +60,7 @@ SETTINGS: dict[str, Setting] = {
     "answers.research_questions": Setting("QA_RESEARCH_QUESTIONS", int, "sub-questions of the small research offered by ask", 1, 10),
     "answers.research_pages": Setting("QA_RESEARCH_PAGES", int, "pages per round of that small research", 1, 10),
     "server.port": Setting("API_PORT", int, "port of .\\agent serve", 1024, 65535),
+    "command_line.user": Setting("CLI_USER", str, "website account the command line works in (unset = the old shared folders)"),
 }
 
 

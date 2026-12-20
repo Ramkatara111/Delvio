@@ -19,5 +19,6 @@ def separate_library_file(tmp_path, monkeypatch):
     monkeypatch.setattr(config, "KNOWLEDGE_DIR", tmp_path / "knowledge")
     # A safety net (C-036): code that reads these settings while running writes to the test's
     # temporary folder, never to the real data/ and reports/ folders.
-    for name, folder in (("RUNS_DIR", "runs"), ("PAGES_DIR", "pages"), ("REPORTS_DIR", "reports")):
+    for name, folder in (("RUNS_DIR", "runs"), ("PAGES_DIR", "pages"), ("REPORTS_DIR", "reports"),
+                         ("CLAIM_BACKUP_DIR", "backup-before-accounts")):
         monkeypatch.setattr(config, name, tmp_path / folder)

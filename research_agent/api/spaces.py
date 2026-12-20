@@ -93,6 +93,11 @@ def collection_name(user: User) -> str:
     return f"research_user_{int(user.id)}"
 
 
+def user_folder(user: User, root: Path | None = None) -> Path:
+    """The user's folder, data/users/user-<id>/ (holds runs/, reports/, pages/, library.json)."""
+    return Path(root or config.USERS_DATA_DIR) / f"user-{int(user.id)}"
+
+
 class Spaces:
     """Finds (and on first use makes) the space of each user, and keeps it while the server runs."""
 
@@ -111,7 +116,7 @@ class Spaces:
         return cls(shared=space)
 
     def folder(self, user: User) -> Path:
-        return Path(self.root or config.USERS_DATA_DIR) / f"user-{int(user.id)}"
+        return user_folder(user, self.root)
 
     def get(self, user: User) -> Space:
         if self.shared is not None:
