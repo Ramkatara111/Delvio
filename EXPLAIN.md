@@ -3085,6 +3085,8 @@ Before accounts, everything lived in shared folders. **`.\agent users claim NAME
 
 If it stops half-way (a crash, a full disk), the old research is still where it was, and running the command again skips what was already copied.
 
+**Done on the real research (2026-12-20):** 15 runs, 12 reports, 251 page texts and 5,464 knowledge-base items moved into the user's account in one go, and all checked. The backup is in `data/backup-before-accounts/`; once you're happy, you can delete that folder to free about 5 MB (the old knowledge base's copy is the `research_backup_before_accounts` collection).
+
 **The command line in an account.** With `[command_line] user = "NAME"` in settings.toml, `list`, `show`, `research`, `ask` and `delete` work in that account: `use_account()` points the research folders and the knowledge-base collection at the account's own, for that run of the program only. So research made in the terminal shows on the website, and the other way round.
 
 **A second slip, and a stronger guard (C-037).** A new setting, the backup folder, wasn't redirected for tests, and a test moved its made-up research into the real backup folder. I removed exactly those 7 files and added a test that fails whenever *any* data folder setting isn't redirected for tests. The first guard only covered the settings I remembered; this one covers settings that don't exist yet.
