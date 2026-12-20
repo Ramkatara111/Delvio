@@ -947,6 +947,13 @@ Records important choices: what was decided, what else was considered, and why. 
 - **Safety headers:** `X-Frame-Options: DENY` (no other site may show ours in a frame, against tricking clicks), `X-Content-Type-Options: nosniff`, `Referrer-Policy: same-origin`.
 - **Privacy note** on the login screen (folded, opens on click): what is stored, what goes to Gemini and Tavily, photos not saved, voice handled by the browser, the daily limits.
 
+## D-099: Going online with ngrok; deleting accounts
+- **Date:** 2026-12-20 (9d, the user's choices)
+- **Tunnel, options:** ngrok's free plan (a fixed address, a free account, ~1 GB and 20,000 requests a month, a one-time warning page) or Cloudflare's quick tunnel (no account, a new random address at every start). **Choice: ngrok.** Its program (`ngrok.exe`, v3.39.16, signed by ngrok, Inc.) lives in the git-ignored `tools\ngrok\`; nothing installed system-wide. The user created the account and added the authtoken in their own terminal. Public address: a fixed `*.ngrok-free.dev` address.
+- **Fitting the free plan:** every call from the website sends `ngrok-skip-browser-warning` (else ngrok's warning page would answer the website's own calls); the status check runs every 120 s and only while the page is visible (C-040). ngrok's warning page shows visitors the home connection's IP address: part of the free plan.
+- **Deleting accounts, `.\agent users delete NAME [--yes]`:** removes the account's knowledge base, its folder, then the account with its sessions and daily counts (the account last, so a failed step can be run again). Refuses the command line's own account and while the server runs. Asked for by the user to remove the test accounts.
+- **Account numbers are never reused** (`retired_ids` table): folders and knowledge bases are named after the number, and SQLite would otherwise give a deleted account's number to the next sign-up, who could then inherit anything a failed deletion left.
+
 ## Open questions (need the user's approval — NOT decided)
 
 Phase 9 (D-080), each asked with options and pros/cons when its task starts:

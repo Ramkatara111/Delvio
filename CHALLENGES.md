@@ -377,3 +377,9 @@ Copy this template, give it the next number, and fill it in:
 - **Cause:** since the website goes through Vite's proxy (D-094), a stopped server no longer makes the browser's call fail; Vite answers 502 Bad Gateway itself.
 - **Solution:** `errorMessage()` treats 502 and 504 (which our server never sends) as "Can't reach the agent's server. Is it running? Start it with .\agent serve".
 - **Verified:** unit test; and on the real website with the server stopped, the page shows the new message.
+
+## C-040: The website's status check would have used up the tunnel's monthly requests
+- **Symptom:** found while reading ngrok's free-plan terms before going online: 20,000 HTTP requests a month in total. The website asked `/api/health` every 15 s: 240 requests an hour per open tab, so one tab left open would use the whole month in about 3½ days, after which ngrok answers every request with an error until the next month.
+- **Cause:** the 15 s check (D-071) was designed for a local server, where requests cost nothing.
+- **Solution:** check every 120 s, only while the page is visible, and once when it becomes visible again (30 an hour per visible tab). Research progress already uses one long stream, not repeated requests.
+- **Verified:** type check, lint and website tests; on the public address the page connected and stayed connected.

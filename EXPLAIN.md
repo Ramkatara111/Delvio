@@ -3133,6 +3133,15 @@ At the limit, the server answers **429 Too Many Requests** with a plain sentence
 
 **API keys** were already safe: only the server reads `.env`, and the website never sees the keys.
 
+
+### 9d. Online (D-099)
+
+**The tunnel.** `tools\ngrok\ngrok.exe http 8000` opens a connection from the laptop to ngrok, and ngrok gives the site a fixed public address ending in `ngrok-free.dev`. The free plan has rules we had to fit: first-time visitors see an ngrok warning page once (it shows the laptop's internet address, part of the free plan), and the whole site gets 20,000 requests a month. The website's "is the server there?" check used to run every 15 seconds, which would have used the month up in 3½ days with one open tab (C-040); it now runs every 2 minutes, only while the page is on screen.
+
+**The test.** Two test accounts, test-alice and test-bob, went through the whole journey: sign up, ask, a tiny research, a report, the daily limits. Bob was then refused (404) every time he tried to open, follow or delete Alice's things, and couldn't get answers from her research.
+
+**Deleting an account.** `.\agent users delete NAME` removes an account and everything in it. Each account's folder and knowledge base are named after its number (`user-2`, `research_user_2`). SQLite normally gives the number of the last deleted account to the next new one, so a new user could have inherited leftovers. Now deleted numbers are written down (`retired_ids`) and never used again: the next account after 3 is 4, even if 2 and 3 were deleted.
+
 ## 6. Glossary
 
 | Term | Simple meaning |
