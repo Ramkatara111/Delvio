@@ -95,7 +95,8 @@ Theme (9a) → delete research (9b, plus the ⋯ sidebar menu) → live wait mes
 ## Git
 - **This project belongs to Ram (the user's friend), not to the user.** Never push it to the user's own GitHub account.
 - Local git only. **Do not push to GitHub** and do not add a remote until the user says the project is final. Even then, ask which GitHub account and repository to use; never pick one yourself.
-- Commits are authored with the git identity configured on this laptop (Ram Katara).
+- Commits are authored with the git identity configured on this laptop (Ram Katara). **No `Co-Authored-By: Claude` line (or any other Claude attribution) in commit messages:** GitHub then lists Claude as a contributor, which the user does not want (2026-12-20; all earlier commits were rewritten without it).
+- The project is public on GitHub: `Ramkatara111/Delvio` (remote `origin`, branch `main`). Push only when the user asks.
 - Commit after each completed task. Never commit `.env` or the knowledge-base data folder.
 
 ## Coding standards
