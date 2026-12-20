@@ -3142,6 +3142,11 @@ At the limit, the server answers **429 Too Many Requests** with a plain sentence
 
 **Deleting an account.** `.\agent users delete NAME` removes an account and everything in it. Each account's folder and knowledge base are named after its number (`user-2`, `research_user_2`). SQLite normally gives the number of the last deleted account to the next new one, so a new user could have inherited leftovers. Now deleted numbers are written down (`retired_ids`) and never used again: the next account after 3 is 4, even if 2 and 3 were deleted.
 
+
+### Fix: research that looked stuck (C-041)
+
+A research on the public site seemed frozen at "Saving to the knowledge base", clock at 1 min 47 s. The log showed it was working the whole time: turning 534 texts into embeddings (lists of numbers) on the laptop's processor takes almost two minutes. Two small changes make that visible: the knowledge base now stores 64 texts at a time and sends a message after each batch ("128 of 534 passages added…"), and the page's clock keeps counting between messages instead of showing the time of the last one.
+
 ## 6. Glossary
 
 | Term | Simple meaning |

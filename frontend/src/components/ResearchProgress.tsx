@@ -1,5 +1,7 @@
+import { useState } from 'react'
 import type { Job, ProgressEvent } from '../api'
-import { buildTimeline, currentWait, formatSeconds, STAGE_LABELS, summarize } from '../progress'
+import { buildTimeline, currentWait, formatSeconds, liveElapsed, STAGE_LABELS, summarize } from '../progress'
+import { useNow } from '../useNow'
 import WaitNotice from './WaitNotice'
 
 interface Props {
@@ -14,11 +16,17 @@ export default function ResearchProgress({ job, events }: Props) {
   const running = job.status === 'queued' || job.status === 'running'
   const wait = running ? currentWait(events) : null // Gemini is busy right now (9c)
 
+  // When the latest event arrived here: the clock counts on from it (C-041).
+  const now = useNow()
+  const [latest, setLatest] = useState({ count: events.length, at: now })
+  if (latest.count !== events.length) setLatest({ count: events.length, at: now }) // to within a second
+  const elapsed = summary ? liveElapsed(summary.elapsed, latest.at, now, running) : null
+
   return (
     <section className="rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-4">
       <div className="flex items-baseline justify-between gap-4">
         <h2 className="font-medium">{job.topic}</h2>
-        <span className="shrink-0 text-sm text-slate-500 dark:text-slate-400">{summary ? formatSeconds(summary.elapsed) : ''}</span>
+        <span className="shrink-0 text-sm text-slate-500 dark:text-slate-400">{elapsed === null ? '' : formatSeconds(elapsed)}</span>
       </div>
 
       {running && (

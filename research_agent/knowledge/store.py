@@ -36,7 +36,7 @@ from research_agent.knowledge.embeddings import Embedder, similarity
 
 logger = logging.getLogger(__name__)
 
-UPSERT_BATCH = 500     # items sent to ChromaDB at once
+UPSERT_BATCH = 64      # items embedded and stored at once: a progress step after each (C-041)
 
 
 @dataclass
@@ -306,8 +306,12 @@ class KnowledgeBase:
             collection_name, embedding_function=None, configuration={"hnsw": {"space": "cosine"}},
         )
 
-    def add_run(self, run: ResearchResult, run_name: str = "") -> AddResult:
-        """Embed and store every note of `run`, and chunks of its saved pages."""
+    def add_run(self, run: ResearchResult, run_name: str = "", progress=None) -> AddResult:
+        """Embed and store every note of `run`, and chunks of its saved pages.
+
+        `progress` (optional) hears "[i/n] ..." after each batch: embedding hundreds of texts
+        on the laptop's processor can take minutes, and the page must not look stuck (C-041).
+        """
         items, result = run_items(run, run_name or run.created_at, self.pages_dir, self.chunk_length)
         # A page's chunks are replaced as a whole: if the page changed, no old pieces stay.
         for url in {item.metadata["url"] for item in items if item.metadata["type"] == "chunk"}:
@@ -317,7 +321,8 @@ class KnowledgeBase:
         unique, result.copies = self._merge_copies(unique)
         result.notes = sum(item.metadata["type"] == "note" for item in unique)
         result.chunks = sum(item.metadata["type"] == "chunk" for item in unique)
-        for start in range(0, len(unique), UPSERT_BATCH):
+        batches = (len(unique) + UPSERT_BATCH - 1) // UPSERT_BATCH
+        for number, start in enumerate(range(0, len(unique), UPSERT_BATCH), start=1):
             batch = unique[start:start + UPSERT_BATCH]
             self.collection.upsert(
                 ids=[item.id for item in batch],
@@ -325,6 +330,9 @@ class KnowledgeBase:
                 embeddings=self.embedder.embed([item.text for item in batch]),
                 metadatas=[item.metadata for item in batch],
             )
+            if progress:
+                progress(f"[{number}/{batches}] {start + len(batch)} of {len(unique)} passages "
+                         "added to the knowledge base")
         logger.info("knowledge base: run %r added: %d notes, %d chunks from %d page(s); %d page(s) "
                     "without saved text; %d exact copies stored once", run.topic, result.notes,
                     result.chunks, result.pages_with_text, len(result.pages_without_text), result.copies)

@@ -82,7 +82,7 @@ def research_topic(
             if kb is None:
                 from research_agent.knowledge.store import KnowledgeBase   # loads ChromaDB (slow)
                 kb = KnowledgeBase()
-            progress("Adding it to the knowledge base...")
-            outcome.added = kb.add_run(result, run_name=run_file.stem)
+            progress("Adding it to the knowledge base (turning each passage into numbers; can take a minute or two)...")
+            outcome.added = kb.add_run(result, run_name=run_file.stem, progress=progress)
             logger.info("added to the knowledge base: %s", outcome.added)
         return outcome

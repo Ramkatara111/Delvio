@@ -99,3 +99,18 @@ describe('streamed replies', () => {
     expect(splitLines('')).toEqual({ lines: [], rest: '' })
   })
 })
+
+import { liveElapsed } from './progress'
+
+describe('the clock keeps going between messages (C-041)', () => {
+  it('adds the seconds since the last message while the job runs', () => {
+    expect(liveElapsed(107, 1000, 1063, true)).toBe(170)
+  })
+  it('stops at the last message once the job has finished', () => {
+    expect(liveElapsed(107, 1000, 1063, false)).toBe(107)
+  })
+  it('never goes backwards if the page clock jumps', () => {
+    expect(liveElapsed(107, 1000, 990, true)).toBe(107)
+  })
+})
+

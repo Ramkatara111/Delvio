@@ -383,3 +383,9 @@ Copy this template, give it the next number, and fill it in:
 - **Cause:** the 15 s check (D-071) was designed for a local server, where requests cost nothing.
 - **Solution:** check every 120 s, only while the page is visible, and once when it becomes visible again (30 an hour per visible tab). Research progress already uses one long stream, not repeated requests.
 - **Verified:** type check, lint and website tests; on the public address the page connected and stayed connected.
+
+## C-041: A research looked stuck at "Saving to the knowledge base" with a frozen clock
+- **Symptom:** the user's research "tell me the best points about the indian government" on the public site showed "Stage 3 of 4: Saving to the knowledge base" with the clock standing at 1 min 47 s "for a long time".
+- **Cause:** nothing was stuck. The log shows the knowledge-base step took 1 min 50 s (07:33:35-07:35:25): it embedded 534 texts (121 notes, 413 page chunks) on the laptop's processor, right after the server restarted (the model loaded first). That step sent no progress message at all, and the page's clock showed the time of the *last message*, so both stood still.
+- **Solution:** `KnowledgeBase.add_run(..., progress=)` embeds and stores 64 texts at a time and reports "[i/n] 128 of 534 passages added to the knowledge base" after each batch; the step's first message says it can take a minute or two. The website's clock counts on from the last message while the job runs (`liveElapsed()` in `progress.ts`, measured with the page's own clock).
+- **Verified:** a test for the batch messages; website tests for the clock; in the browser, a fake research with a 15 s silent step showed 1, 3, 5, 7, 10, 11 s instead of a frozen number.

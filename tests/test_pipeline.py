@@ -36,7 +36,7 @@ class FakeKB:
     def __init__(self) -> None:
         self.added: list[tuple[str, str]] = []
 
-    def add_run(self, run: ResearchResult, run_name: str = "") -> str:
+    def add_run(self, run: ResearchResult, run_name: str = "", progress=None) -> str:
         self.added.append((run.topic, run_name))
         return "added"
 

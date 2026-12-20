@@ -95,3 +95,13 @@ export function waitText(wait: WaitInfo, nowSeconds: number): string {
   if (left > 0) return `${wait.reason}, waiting… retrying in ${left} s (${wait.attempt})`
   return `${wait.reason}: trying again now (${wait.attempt})…`
 }
+
+/**
+ * The time shown while a job runs (C-041): the last event's time plus the seconds since it
+ * arrived here, so the clock keeps going through a long step without messages. Measured
+ * from this page's own clock, so a visitor's clock that is wrong doesn't matter.
+ */
+export function liveElapsed(lastElapsed: number, receivedAt: number, now: number, running: boolean): number {
+  return running ? lastElapsed + Math.max(0, now - receivedAt) : lastElapsed
+}
+

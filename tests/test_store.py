@@ -385,3 +385,15 @@ def test_a_free_place_is_filled_without_dropping_a_chunk() -> None:
 def test_a_filter_chromadb_rejects_gives_no_results_instead_of_an_error(kb) -> None:
     kb.add_run(make_run(), run_name="run1")
     assert kb.search("DeepSeek", where={"$bogus": "x"}) == []
+
+
+def test_storing_reports_progress_after_each_batch(kb, monkeypatch):
+    # Embedding hundreds of passages takes minutes: the page hears about each batch (C-041).
+    from research_agent.knowledge import store
+    monkeypatch.setattr(store, "UPSERT_BATCH", 2)
+    heard = []
+    added = kb.add_run(make_run(), run_name="run-1", progress=heard.append)
+    total = added.notes + added.chunks
+    assert heard and heard[-1].startswith(f"[{len(heard)}/{len(heard)}] {total} of {total} passages")
+    assert heard[0].startswith(f"[1/{len(heard)}] 2 of {total}")
+
