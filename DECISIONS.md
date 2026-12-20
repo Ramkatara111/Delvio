@@ -958,6 +958,7 @@ Records important choices: what was decided, what else was considered, and why. 
 - **Date:** 2026-12-20 (the user's request: "like Claude and ChatGPT")
 - **What:** after a research finishes, under its report, and under a saved research or report opened from the sidebar, the input box sits at the bottom of the window (`BottomComposer`, the same box as at the bottom of the chat). Pages are at least as tall as the window, so the box is at the bottom even under a short page.
 - **Which page shows** now follows what was last *sent* (a research or a question), not the Research | Ask switch. Otherwise flipping the switch under a report to type a question would make the report vanish before anything was asked. On the empty start screen the switch still picks the page (so Ask returns to an open conversation).
+- **Changed the same day (C-042):** the box no longer floats over the page. The window itself doesn't scroll: beside the sidebar there is a scrolling area for the page (`#page-scroll`) and, below it, the box in its own strip (`BottomComposer`, drawn by App, not by the pages). Scrolling to the end stops at the top of the box, so it can never cover the research, a report or the chat (the user's wish: "the search bar can't overlap the research").
 
 ## Open questions (need the user's approval — NOT decided)
 

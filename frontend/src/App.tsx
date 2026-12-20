@@ -296,7 +296,9 @@ function Workspace({ me, onLogOut, theme, toggleTheme }: WorkspaceProps) {
     status.state === 'checking' ? "Connecting to the agent's server…" : status.state === 'offline' ? 'Not connected.' : undefined
 
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-800 dark:bg-slate-950 dark:text-slate-200 md:flex">
+    // The window itself never scrolls (C-042): the sidebar, and beside it a column with the
+    // page's own scrolling area and, under some pages, the input box's strip below it.
+    <div className="h-dvh overflow-hidden bg-slate-50 text-slate-800 dark:bg-slate-950 dark:text-slate-200 md:flex">
       {/* Keyboard users: the first Tab stop jumps past the sidebar's list (hidden until focused). */}
       <a
         href="#main"
@@ -332,9 +334,9 @@ function Workspace({ me, onLogOut, theme, toggleTheme }: WorkspaceProps) {
       {/* Phones: a dim layer behind the open sidebar; a tap on it closes the sidebar. */}
       {drawerOpen && <div className="fixed inset-0 z-30 bg-black/40 md:hidden" onClick={closeDrawer} aria-hidden="true" />}
 
-      <div className="min-w-0 flex-1">
+      <div className="flex h-full min-w-0 flex-1 flex-col">
         {/* Phones: a slim bar with the ☰ button that opens the sidebar. */}
-        <div className="sticky top-0 z-20 flex items-center gap-2 border-b border-slate-200 bg-white/95 px-3 py-2 dark:border-slate-800 dark:bg-slate-900/95 md:hidden">
+        <div className="z-20 flex shrink-0 items-center gap-2 border-b border-slate-200 bg-white/95 px-3 py-2 dark:border-slate-800 dark:bg-slate-900/95 md:hidden">
           <button
             ref={menuButton}
             type="button"
@@ -348,6 +350,7 @@ function Workspace({ me, onLogOut, theme, toggleTheme }: WorkspaceProps) {
           </button>
           <span className="font-semibold">AI Research Agent</span>
         </div>
+        <div id="page-scroll" className="min-h-0 flex-1 overflow-y-auto">
         <main id="main" tabIndex={-1} className="mx-auto max-w-5xl px-6 py-6 focus:outline-none">
           {status.state === 'checking' && <p className="text-slate-500 dark:text-slate-400">Connecting to the agent's server…</p>}
 
@@ -388,9 +391,7 @@ function Workspace({ me, onLogOut, theme, toggleTheme }: WorkspaceProps) {
           {status.state === 'connected' && (
             <div className="min-w-0">
               {(openTopic || openReport) && (
-                // At least as tall as the window, so the input box sits at the bottom even under a short page.
-                <div className="flex min-h-[calc(100vh-3rem)] flex-col">
-                <div className="flex-1">
+                <>
                 {openReport && (
                   <ReportView name={openReport} onBack={() => setOpenReport(null)} backLabel={openTopic ? 'Back to the research' : 'Back'} />
                 )}
@@ -398,16 +399,14 @@ function Workspace({ me, onLogOut, theme, toggleTheme }: WorkspaceProps) {
                   // A new key after a rename makes the details load again, with the new name.
                   <TopicView key={`${openTopic}|${status.topics.find((t) => t.name === openTopic)?.title}`} name={openTopic} onOpenReport={setOpenReport} />
                 )}
-                </div>
-                <BottomComposer {...composer} />
-                </div>
+                </>
               )}
 
               {!openTopic && !openReport && (
                 shown === 'research' && research.job ? (
-                  <ResearchPage research={research} composer={composer} />
+                  <ResearchPage research={research} />
                 ) : shown === 'ask' && chat.messages.length > 0 ? (
-                  <ChatPage chat={chat} onResearch={researchOffer} composer={composer} />
+                  <ChatPage chat={chat} onResearch={researchOffer} />
                 ) : (
                   <>
                     {/* A research that couldn't start (e.g. one is already running) says why here. */}
@@ -421,6 +420,12 @@ function Workspace({ me, onLogOut, theme, toggleTheme }: WorkspaceProps) {
             </div>
           )}
         </main>
+        </div>
+        {/* Under a research, a report, a saved research or the chat: the input box in its own
+            strip, so the page above ends at its top edge and is never covered (D-100, C-042). */}
+        {status.state === 'connected' && !onStartScreen && (
+          <BottomComposer {...composer} placeholder={shown === 'ask' && !openTopic && !openReport ? 'Ask a follow-up…' : undefined} />
+        )}
       </div>
     </div>
   )

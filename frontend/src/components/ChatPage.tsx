@@ -1,34 +1,30 @@
-import { useEffect, useRef, type ComponentProps } from 'react'
+import { useEffect, useRef } from 'react'
 import type { ResearchOffer } from '../api'
 import type { ChatState } from '../useChat'
 import ChatReply from './ChatReply'
 import ImageReplyView from './ImageReplyView'
-import BottomComposer from './BottomComposer'
-import type Composer from './Composer'
 import WaitNotice from './WaitNotice'
 
-/** The Ask conversation (D-054, D-061), like a chat app (9e): the messages, and the
- *  big input box stuck to the bottom of the page. Its state lives in App (`useChat`). */
+/** The Ask conversation (D-054, D-061), like a chat app (9e): the messages. The input
+ *  box is App's strip below the page (C-042). Its state lives in App (`useChat`). */
 interface Props {
   chat: ChatState
   onResearch?: (offer: ResearchOffer) => void
-  composer: Omit<ComponentProps<typeof Composer>, 'placeholder'> // the box's switch and send handlers
 }
 
-export default function ChatPage({ chat, onResearch, composer }: Props) {
+export default function ChatPage({ chat, onResearch }: Props) {
   // Each new question or answer scrolls into view, like a chat app.
   const end = useRef<HTMLDivElement>(null)
   const last = chat.messages[chat.messages.length - 1]
   const lastState = last ? `${last.id}:${last.reply || last.imageReply ? 'reply' : last.error ? 'error' : last.wait ? 'wait' : 'asked'}` : ''
   useEffect(() => {
-    // To the very bottom of the page, not just "into view": a short last message can be inside
-    // the window yet hidden behind the sticky input box, and then scrollIntoView doesn't move (C-038).
-    if (!end.current) return
-    window.scrollTo?.({ top: document.documentElement.scrollHeight, behavior: 'smooth' })
+    // The box no longer covers the page (C-042), so "into view" is enough again (was C-038).
+    // Instant: a smooth scroll can stall in a background tab and leave the answer out of sight.
+    end.current?.scrollIntoView?.({ block: 'end' })
   }, [lastState])
 
   return (
-    <div className="mx-auto flex min-h-[calc(100vh-3rem)] max-w-3xl flex-col">
+    <div className="mx-auto flex max-w-3xl flex-col">
       <div className="mb-4 flex justify-end">
         <button
           type="button"
@@ -66,8 +62,6 @@ export default function ChatPage({ chat, onResearch, composer }: Props) {
         <div ref={end} />
       </div>
 
-      {/* The input box stays at the bottom of the window while the messages scroll. */}
-      <BottomComposer {...composer} placeholder="Ask a follow-up…" />
     </div>
   )
 }

@@ -1,5 +1,6 @@
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
+import BottomComposer from './components/BottomComposer'
 import Composer from './components/Composer'
 import StartScreen from './components/StartScreen'
 import { canSend, MODES, researchCost, shouldSend } from './composer'
@@ -93,17 +94,14 @@ describe('after sending (9e)', () => {
     expect(failed).toContain('No quota')
     expect(failed).not.toContain('Loading the report')
   })
-  it('puts the chat input box at the bottom, asking for a follow-up', () => {
+  it('shows the conversation; the input box is App\'s strip below it (C-042)', () => {
     const chat: ChatState = {
       messages: [{ id: 'm1', question: 'Who founded it?', error: 'Server offline' }], waiting: false, send: async () => {}, reset: () => {},
     }
-    const html = renderToStaticMarkup(
-      <ChatPage chat={chat} composer={{ mode: 'ask', onModeChange: noop, onResearch: noop, onAsk: noop }} />,
-    )
-    expect(html.indexOf('Who founded it?')).toBeLessThan(html.indexOf('Ask a follow-up'))
-    expect(html).toContain('sticky bottom-0')
+    const html = renderToStaticMarkup(<ChatPage chat={chat} />)
+    expect(html).toContain('Who founded it?')
     expect(html).toContain('New conversation')
-    expect(html).toContain('aria-label="Mode"') // the switch is in the bottom box too
+    expect(html).not.toContain('<textarea') // no box inside the scrolling page, so none can cover it
   })
 })
 
@@ -137,21 +135,15 @@ describe('the photo button (9f)', () => {
 })
 
 
-describe('the input box under a research (like a chat app)', () => {
-  const job: Job = {
-    id: 'j1', topic: 'Frogs', questions: 1, pages: 1, status: 'failed', error: 'made up', started: '', finished: '',
-    event_count: 0, events: [], result: null,
-  }
-  const research = { job, events: [], error: '', notice: '', connection: 'ok' as const, starting: false, start: async () => {}, reset: () => {} }
+describe('the input box strip below the page (C-042)', () => {
   const composer = { mode: 'research' as const, onModeChange: () => {}, onResearch: () => {}, onAsk: () => {} }
 
-  it('shows the box at the bottom of a finished research', () => {
-    const html = renderToStaticMarkup(<ResearchPage research={research} composer={composer} />)
+  it('is its own strip, not floating over the page', () => {
+    const html = renderToStaticMarkup(<BottomComposer {...composer} mode="ask" placeholder="Ask a follow-up…" />)
     expect(html).toContain('<textarea')
-    expect(html).toContain('sticky bottom-0')
-  })
-
-  it('has no box when none is given', () => {
-    expect(renderToStaticMarkup(<ResearchPage research={research} />)).not.toContain('<textarea')
+    expect(html).toContain('Ask a follow-up…')
+    expect(html).toContain('shrink-0')
+    expect(html).not.toContain('sticky')
+    expect(html).not.toContain('fixed')
   })
 })

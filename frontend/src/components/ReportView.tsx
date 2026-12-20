@@ -21,7 +21,7 @@ export default function ReportView({ name, onBack, backLabel = 'Back', scrollToT
       (report) => !ignore && setLoaded({ state: 'ready', report }),
       (error) => !ignore && setLoaded({ state: 'failed', message: error instanceof Error ? error.message : String(error) }),
     )
-    if (scrollToTop) window.scrollTo(0, 0)
+    if (scrollToTop) (document.getElementById('page-scroll') ?? window).scrollTo(0, 0) // the page's scrolling area (C-042)
     return () => {
       ignore = true
     }
