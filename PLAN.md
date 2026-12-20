@@ -1,6 +1,6 @@
 # PLAN.md — Delvio (AI research agent)
 
-> **Status:** Phases 0–9 complete; the user declared the project final on 2026-12-20. Left: the push to GitHub (Ram's account). Renamed to **Delvio** on 2026-12-20 (D-101).
+> **Status:** Complete. Phases 0–9 done; the project was declared final and pushed to GitHub (Ram's account, `Ramkatara111/Delvio`) on 2026-12-20. Renamed to **Delvio** on 2026-12-20 (D-101).
 > **Last updated:** 2026-12-20
 
 ## 1. What we are building
@@ -176,7 +176,7 @@ Legend: `[ ]` not started · `[~]` in progress · `[x]` done and tested
 - [x] Final review of `CHALLENGES.md`, `DECISIONS.md` and `EXPLAIN.md` — automatic checks (numbering, references, links, and every function, setting and script named exists in the code: all passed), then reading for outdated statements: moved the Phase 8 sections (they had landed after the Glossary), updated EXPLAIN's status, stack table and diagram (Groq was never used), marked five "waits for the quota" checks as done, updated the statuses of C-001, C-004, C-019, D-004, D-011, D-012 and the open questions, and recorded three real problems from today (C-025, C-026, and C-027 open: the first question takes ~30 s, 26 s of it importing the embedding library)
 - [x] Fix C-027: the first question took ~23 s — measured: importing PyTorch/sentence-transformers, not the model; the same model now runs with ONNX Runtime (`knowledge/local_model.py`, the user's choice, D-078): identical vectors for all 4,744 stored texts, same retrieval numbers, first question 6–7 s
 - [x] Remove PyTorch, transformers and sentence-transformers (the user's choice, D-079) — PyTorch's vectors saved as a test reference first; 18 unused packages removed; environment 1.6 GB → 515 MB; a fresh install from `requirements.txt` passes all 502 tests
-- [ ] Push to GitHub — after Phase 9 (only when the user says the project is final; this is Ram's project, never push to the user's own account — ask which account and repository first)
+- [x] Push to GitHub — 2026-12-20: the user declared the project final and chose Ram's account: public repository `Ramkatara111/Delvio`, branch `main` (125 commits, 188 files; checked first that no keys, `.env`, `settings.toml`, data, logs, reports or `tools/` were in any commit)
 
 ### Phase 9 — Four changes before going public (planned 2026-12-18, D-080)
 The user's list, in the user's order: each part builds on the one before, and the accounts change the architecture most, so they come last. Usual workflow: one task at a time, tested, docs updated, committed, then stop for review. **❓ = a decision the user makes first**, from options with pros and cons. Nothing is pushed to GitHub.
