@@ -139,10 +139,21 @@ Delvio runs on this laptop; a free **ngrok** tunnel gives it a public `https://`
 Keep the token to yourself: it is like a password for your ngrok account.
 
 **Each time:**
-1. Build the website (only needed after its code changed): `cd frontend; npm run build; cd ..`
-2. Start Delvio: `.\agent serve`. It delivers the website and its data at http://127.0.0.1:8000.
-3. In a second window, start the tunnel: `.\tools\ngrok\ngrok.exe http 8000`. The `Forwarding` line shows your public address (`https://….ngrok-free.dev`; it stays the same each time).
-4. Share that address. To stop, press Ctrl+C in both windows.
+1. Build the website (only needed the first time and after its code changed):
+   ```powershell
+   cd frontend; npm run build; cd ..
+   ```
+2. Start Delvio. It delivers the website and its data at http://127.0.0.1:8000:
+   ```powershell
+   .\agent serve
+   ```
+3. In a second window, start the tunnel:
+   ```powershell
+   .\tools\ngrok\ngrok.exe http 8000
+   ```
+   The `Forwarding` line shows your public address (`https://<your-name>.ngrok-free.dev`; it stays the same each time).
+4. Open that address, click **Visit Site** on ngrok's page, and log in. The very first time, choose **Create account** for yourself, then add your username under `[limits] unlimited` (and `[command_line] user`) in `settings.toml` and restart `.\agent serve`.
+5. Share the address. To stop, press Ctrl+C in both windows: the site is offline until you start both again.
 
 **What visitors see:**
 - The first time, ngrok shows a warning page ("You are about to visit …"); they click **Visit Site**. This is ngrok's free plan, not a problem with the site.

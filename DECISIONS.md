@@ -965,7 +965,7 @@ Records important choices: what was decided, what else was considered, and why. 
 - **What changes:** only the name people see: the browser tab title (`Delvio`), the sidebar, the phone bar, the login screen (name and tagline), the start screen (a small "Delvio – tagline" line above the heading), the server's API docs title and "website not built" page, the command line's help text, the README, and the docs' titles. Tagline: "Researches any topic and remembers what it learned." The name and tagline live in `frontend/src/brand.ts`.
 - **Logo:** a simple white "D" on a blue rounded square (blue-600, the website's button colour), drawn by us as an SVG: `frontend/public/favicon.svg` (replacing Vite's default lightning logo) and the same drawing in `Logo.tsx`. No copied logos.
 - **What does not change (the user's rule):** the Python package `research_agent`, the folders, the `.\agent` command, the data folders, `data/users.db`, and the ChromaDB collection names. Renaming them would break saved research and paths for nothing visible. Old history entries in these docs keep the old name.
-- **GitHub repository name:** `delvio` (the account is still to be chosen by the user).
+- **GitHub repository:** `Delvio` on Ram's account, public (the user's choice, 2026-12-20).
 
 ## Open questions (need the user's approval — NOT decided)
 

@@ -4,7 +4,7 @@ This file explains the whole project in simple language: what we are building, t
 
 It is updated after every completed task. Sections for phases that are not built yet say so; nothing here describes code that does not exist.
 
-> **Current status (2026-12-20):** Phases 0–9 built; the GitHub push is left. The project is now called **Delvio** (D-101). It researches topics, writes sourced reports, stores what it learned, and answers follow-up questions, from the command line and from a React website with user accounts, which can be put online from this laptop through a free tunnel. 715 Python and 99 website tests pass.
+> **Current status (2026-12-20):** Phases 0–9 built and the public site tested (you logged in through the public address); the project is final and goes to GitHub. The project is now called **Delvio** (D-101). It researches topics, writes sourced reports, stores what it learned, and answers follow-up questions, from the command line and from a React website with user accounts, which can be put online from this laptop through a free tunnel. 715 Python and 99 website tests pass.
 
 ---
 
