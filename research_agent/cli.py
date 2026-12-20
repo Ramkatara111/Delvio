@@ -71,7 +71,7 @@ def use_account(name: str) -> str:
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        prog="agent", description="AI research agent: research topics, then ask questions about them.")
+        prog="agent", description="Delvio: research topics, then ask questions about them.")
     commands = parser.add_subparsers(dest="command", required=True, metavar="COMMAND")
 
     research = commands.add_parser("research", help="research a topic on the web and write a report")

@@ -1,3 +1,5 @@
+import { APP_NAME } from '../brand'
+import Logo from './Logo'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import type { TopicSummary } from '../api'
 import { count, formatWhen, sidebarGroups } from '../library'
@@ -107,7 +109,10 @@ export default function Sidebar({
     >
       {/* Top: the title and the collapse button */}
       <div className={`flex items-center gap-2 px-3 pt-3 ${collapsed ? 'md:justify-center md:px-2' : 'justify-between'}`}>
-        <h1 className={`whitespace-nowrap text-lg font-semibold ${collapsed ? 'md:hidden' : ''}`}>AI Research Agent</h1>
+        <h1 className={`flex items-center gap-2 whitespace-nowrap text-lg font-semibold ${collapsed ? 'md:hidden' : ''}`}>
+          <Logo />
+          {APP_NAME}
+        </h1>
         {onToggleCollapsed && (
           <button
             type="button"

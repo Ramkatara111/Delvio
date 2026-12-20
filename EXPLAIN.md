@@ -1,10 +1,10 @@
-# EXPLAIN.md — Learning guide to the AI Research Agent
+# EXPLAIN.md — Learning guide to Delvio, the AI research agent
 
 This file explains the whole project in simple language: what we are building, the ideas behind it, the tools we chose, and — phase by phase — the code we actually wrote and how it works.
 
 It is updated after every completed task. Sections for phases that are not built yet say so; nothing here describes code that does not exist.
 
-> **Current status (2026-12-18):** Phases 0–7 complete; Phase 8 done except the GitHub push. Phase 9 (theme, deleting research, live wait messages and faster research, user accounts) is planned and waits for your OK. The agent researches topics, writes sourced reports, stores what it learned, and answers follow-up questions, from the command line and from a React website. 502 Python and 24 website tests pass.
+> **Current status (2026-12-20):** Phases 0–9 built; the GitHub push is left. The project is now called **Delvio** (D-101). It researches topics, writes sourced reports, stores what it learned, and answers follow-up questions, from the command line and from a React website with user accounts, which can be put online from this laptop through a free tunnel. 715 Python and 99 website tests pass.
 
 ---
 
@@ -3153,6 +3153,11 @@ A research on the public site seemed frozen at "Saving to the knowledge base", c
 Like Claude or ChatGPT, the input box now stays at the bottom of the window under a finished research and its report, and under a saved research opened from the sidebar, not only in the chat. You can ask about what you just read or start a new research without going back to the start screen. The page you see follows what you last *sent*: flipping the Research | Ask switch under a report only changes what the next message does, so the report stays on screen while you type.
 
 The box doesn't float over the page (C-042). The page has its own scrolling area, like a window inside the window, and the box sits in a strip underneath it, the way a chat app keeps its typing area apart from the messages. Scrolling to the end of a long report stops right at the top of the box, so nothing slides underneath it. In CSS terms: the outer page is exactly one screen tall and doesn't scroll (`h-dvh overflow-hidden`); the area above the box gets `overflow-y-auto`, which means "scroll here if the content is too tall".
+
+
+### The name: Delvio (D-101)
+
+Before going public the project got a name: **Delvio** (from *delve*, to dig into something), with the tagline "Researches any topic and remembers what it learned." Only the name *people see* changed: the browser tab, the sidebar, the login and start screens, a small "D" logo (also the tab's icon), the server's docs page and the README. The code keeps its old names on purpose: renaming the Python package `research_agent`, the folders, the `.\agent` command or the database collections would touch hundreds of lines and every saved file for no gain to anyone using the site, and could break the saved research. The name lives in one small file, `frontend/src/brand.ts`, so changing it again later is one edit.
 
 ## 6. Glossary
 

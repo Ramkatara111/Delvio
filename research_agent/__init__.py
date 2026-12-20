@@ -1,4 +1,4 @@
-"""AI Research Agent.
+"""Delvio, the AI research agent (Python package: research_agent, D-101).
 
 Researches a topic on the web, writes a sourced report, and stores what it
 read in a knowledge base (RAG) so follow-up questions can be answered.

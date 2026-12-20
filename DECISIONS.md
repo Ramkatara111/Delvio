@@ -960,6 +960,13 @@ Records important choices: what was decided, what else was considered, and why. 
 - **Which page shows** now follows what was last *sent* (a research or a question), not the Research | Ask switch. Otherwise flipping the switch under a report to type a question would make the report vanish before anything was asked. On the empty start screen the switch still picks the page (so Ask returns to an open conversation).
 - **Changed the same day (C-042):** the box no longer floats over the page. The window itself doesn't scroll: beside the sidebar there is a scrolling area for the page (`#page-scroll`) and, below it, the box in its own strip (`BottomComposer`, drawn by App, not by the pages). Scrolling to the end stops at the top of the box, so it can never cover the research, a report or the chat (the user's wish: "the search bar can't overlap the research").
 
+## D-101: The project is called Delvio
+- **Date:** 2026-12-20 (the user's choice, before the README and the GitHub push)
+- **What changes:** only the name people see: the browser tab title (`Delvio`), the sidebar, the phone bar, the login screen (name and tagline), the start screen (a small "Delvio – tagline" line above the heading), the server's API docs title and "website not built" page, the command line's help text, the README, and the docs' titles. Tagline: "Researches any topic and remembers what it learned." The name and tagline live in `frontend/src/brand.ts`.
+- **Logo:** a simple white "D" on a blue rounded square (blue-600, the website's button colour), drawn by us as an SVG: `frontend/public/favicon.svg` (replacing Vite's default lightning logo) and the same drawing in `Logo.tsx`. No copied logos.
+- **What does not change (the user's rule):** the Python package `research_agent`, the folders, the `.\agent` command, the data folders, `data/users.db`, and the ChromaDB collection names. Renaming them would break saved research and paths for nothing visible. Old history entries in these docs keep the old name.
+- **GitHub repository name:** `delvio` (the account is still to be chosen by the user).
+
 ## Open questions (need the user's approval — NOT decided)
 
 Phase 9 (D-080), each asked with options and pros/cons when its task starts:

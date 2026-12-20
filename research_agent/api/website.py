@@ -12,7 +12,7 @@ from fastapi.responses import FileResponse, HTMLResponse
 
 from research_agent import config
 
-NOT_BUILT = """<!doctype html><meta charset="utf-8"><title>AI Research Agent</title>
+NOT_BUILT = """<!doctype html><meta charset="utf-8"><title>Delvio</title>
 <p style="font-family: sans-serif">The website isn't built yet. In the project folder run
 <code>cd frontend</code> and <code>npm run build</code>, then reload this page.
 (The server's API works: <a href="/docs">/docs</a>.)</p>"""

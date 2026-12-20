@@ -1,3 +1,5 @@
+import { APP_NAME } from './brand'
+import Logo from './components/Logo'
 import { useEffect, useRef, useState } from 'react'
 import {
   API_URL,
@@ -348,7 +350,10 @@ function Workspace({ me, onLogOut, theme, toggleTheme }: WorkspaceProps) {
           >
             <span aria-hidden="true" className="block h-5 w-5 text-center text-xl leading-5">☰</span>
           </button>
-          <span className="font-semibold">AI Research Agent</span>
+          <span className="flex items-center gap-2 font-semibold">
+            <Logo className="h-6 w-6" />
+            {APP_NAME}
+          </span>
         </div>
         <div id="page-scroll" className="min-h-0 flex-1 overflow-y-auto">
         <main id="main" tabIndex={-1} className="mx-auto max-w-5xl px-6 py-6 focus:outline-none">

@@ -1,3 +1,5 @@
+import { APP_NAME, TAGLINE } from '../brand'
+import Logo from './Logo'
 import { useState, type FormEvent } from 'react'
 import { logIn, signUp, type Me } from '../api'
 import { cleanUsername, formProblem, PASSWORD_MIN, type LoginMode } from '../login'
@@ -69,8 +71,12 @@ export default function LoginScreen({ onLoggedIn, theme, onToggleTheme, notice }
         <ThemeSwitch theme={theme} onToggle={onToggleTheme} />
       </div>
       <main className="w-full max-w-sm">
-        <h1 className="text-center text-2xl font-semibold text-slate-900 dark:text-slate-100">AI Research Agent</h1>
-        <p className="mt-1 text-center text-sm text-slate-600 dark:text-slate-300">
+        <h1 className="flex items-center justify-center gap-2 text-2xl font-semibold text-slate-900 dark:text-slate-100">
+          <Logo className="h-9 w-9" />
+          {APP_NAME}
+        </h1>
+        <p className="mt-1 text-center text-sm text-slate-600 dark:text-slate-300">{TAGLINE}</p>
+        <p className="mt-4 text-center text-sm text-slate-600 dark:text-slate-300">
           {signup ? 'Create an account to keep your own research.' : 'Log in to see your research.'}
         </p>
 

@@ -192,7 +192,7 @@ describe('the full-height sidebar (9e)', () => {
 
   it('has the title, a New research button and its footer', () => {
     const html = render({ onNewResearch: () => {}, footer: <span>FOOTER</span> })
-    expect(html).toContain('AI Research Agent')
+    expect(html).toContain('Delvio')
     expect(html).toContain('New research')
     expect(html).toContain('FOOTER')
   })

@@ -1,4 +1,6 @@
-# AI Research Agent
+# Delvio
+
+**Researches any topic and remembers what it learned.**
 
 Give it a topic, and it researches the web on its own, writes a detailed report with a source on every fact, and remembers what it learned, so you can ask follow-up questions later.
 
@@ -125,6 +127,33 @@ The website passes its calls on to `.\agent serve` (Vite's proxy), so keep both 
 **One terminal instead of two:** build the website once (`cd frontend; npm run build`), and `.\agent serve` delivers it itself at **http://127.0.0.1:8000**. This is how the public version runs (through a tunnel to this one address). After changing the website's code, run `npm run build` again.
 
 Type into the big box in the middle: with the switch inside it on **Research** you start a research and watch its progress live, then read the report; on **Ask** you chat with your saved research. Enter sends, Shift+Enter makes a new line, and the microphone button lets you speak instead of typing (Chrome and Edge), and the **+** button adds a photo (JPG, PNG or WebP, up to 5 MB) to ask about it. The sidebar on the left lists past research (⋯ menu: rename, pin, delete); on a phone it opens with the ☰ button.
+
+## Putting it online (the public version)
+
+Delvio runs on this laptop; a free **ngrok** tunnel gives it a public `https://` address so other people can use the website (D-097, D-099). It is online only while the laptop is on and both windows below are running.
+
+**Once:** create a free account at ngrok.com (no card), download `ngrok.exe` into `tools\ngrok\` (git-ignored), and give it your authtoken from the ngrok dashboard:
+```powershell
+.\tools\ngrok\ngrok.exe config add-authtoken YOUR_TOKEN
+```
+Keep the token to yourself: it is like a password for your ngrok account.
+
+**Each time:**
+1. Build the website (only needed after its code changed): `cd frontend; npm run build; cd ..`
+2. Start Delvio: `.\agent serve`. It delivers the website and its data at http://127.0.0.1:8000.
+3. In a second window, start the tunnel: `.\tools\ngrok\ngrok.exe http 8000`. The `Forwarding` line shows your public address (`https://….ngrok-free.dev`; it stays the same each time).
+4. Share that address. To stop, press Ctrl+C in both windows.
+
+**What visitors see:**
+- The first time, ngrok shows a warning page ("You are about to visit …"); they click **Visit Site**. This is ngrok's free plan, not a problem with the site.
+- The login screen, with a privacy note. They choose **Create account** (a username and a password, no email). Each person sees only their own research and chats.
+- Each account may start **2 researches** and ask **30 questions** a day (the free Gemini and Tavily quota is shared by everyone). The line under the input box shows what's left. Accounts listed under `[limits] unlimited` in `settings.toml` (yours) have no daily limits.
+
+**As the site's owner:**
+- `.\agent users` lists accounts; `.\agent users reset NAME` sets a new password for someone who forgot theirs (there is no email); `.\agent users delete NAME` deletes an account with all its research (stop `.\agent serve` first).
+- Login cookies only travel encrypted when visitors come over `https://`, and passwords are stored only as scrypt hashes (D-094, D-098).
+- ngrok's free plan allows about 1 GB of traffic and 20,000 requests a month; the website checks the server every 2 minutes only while it is visible, to stay well inside that.
+- Only share the address with people you trust: their topics and questions go to Google Gemini's free tier, and everyone's research shares your free quota.
 
 ## Changing settings
 

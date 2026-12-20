@@ -131,7 +131,7 @@ def create_app(jobs: JobManager | None = None, poll_seconds: float = 0.5,
             limits.use(user, kind)
         except LimitReached as error:
             raise HTTPException(status_code=429, detail=str(error)) from None
-    app = FastAPI(title="AI Research Agent", version="0.1",
+    app = FastAPI(title="Delvio", version="0.1",
                   description="Research topics on the web, then ask questions about them.")
 
     @app.exception_handler(config.SetupError)
