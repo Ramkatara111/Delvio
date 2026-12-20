@@ -39,3 +39,8 @@
 
 [command_line]
 # user = ""    # website account the command line works in (unset = the old shared folders)
+
+[limits]
+# research_per_day = 2    # research runs each website user may start per day (0-100)
+# questions_per_day = 30    # questions (photo questions too) each website user may ask per day (0-1000)
+# unlimited = []    # website accounts with no daily limits, e.g. ["ram"]

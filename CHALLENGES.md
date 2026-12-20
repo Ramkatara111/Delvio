@@ -365,3 +365,15 @@ Copy this template, give it the next number, and fill it in:
 - **Cause:** the new setting `CLAIM_BACKUP_DIR` wasn't in the tests' safety net in `conftest.py` (made for C-036), so the first test moved its made-up research into the real backup folder; every later test then found it full. The same kind of slip as C-036: a new folder setting that the net didn't know about.
 - **Solution:** the 7 files were checked (all the test's own) and removed with the empty folders; `CLAIM_BACKUP_DIR` is now redirected; and a new test, `tests/test_test_safety.py`, fails whenever any path setting inside `data/` or `reports/` isn't redirected for tests (or knowingly listed as left alone), so a third new setting can't slip through.
 - **Verified:** the real 15 runs, 251 pages and 12 reports were counted before and after; with a marker file made before the run, no file in `data/` or `reports/` changed during the full test run (683 tests).
+
+## C-038: A short last chat message stayed hidden behind the input box
+- **Symptom:** in the daily-limit check, the fourth question's refusal ("You have used today's 3 questions…") was on the page but couldn't be seen: the sticky input box covered it, and the chat didn't scroll.
+- **Cause:** the chat scrolled with `scrollIntoView({block: 'end'})` on a marker after the last message. The marker was already inside the window, just behind the sticky input box, so the browser saw nothing to scroll. Any short last message could hide this way (the layout redesign, 9e, made the box sticky).
+- **Solution:** scroll the page to its very bottom instead (`window.scrollTo(... scrollHeight)`), where the sticky box sits below the last message.
+- **Verified:** in the browser (pane on screen, so smooth scrolling runs): after the refusal, its bottom edge was 56 px above the input box.
+
+## C-039: A stopped server showed as "the server had a problem (error 502)"
+- **Symptom:** with `.\agent serve` stopped, the website said "The agent's server had a problem (error 502). The newest file in logs/ has the details." — pointing at logs that have nothing to say.
+- **Cause:** since the website goes through Vite's proxy (D-094), a stopped server no longer makes the browser's call fail; Vite answers 502 Bad Gateway itself.
+- **Solution:** `errorMessage()` treats 502 and 504 (which our server never sends) as "Can't reach the agent's server. Is it running? Start it with .\agent serve".
+- **Verified:** unit test; and on the real website with the server stopped, the page shows the new message.

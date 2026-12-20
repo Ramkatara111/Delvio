@@ -36,7 +36,7 @@ class Setting:
     """One setting a user may change: where it lives in config.py and what is allowed."""
 
     name: str              # the config.py name it changes, e.g. "PLAN_MAX_QUESTIONS"
-    kind: type             # int, float or str
+    kind: type             # int, float, str or list (a list of names in quotes)
     help: str              # shown by `.\\agent settings`
     low: float | None = None
     high: float | None = None
@@ -61,6 +61,9 @@ SETTINGS: dict[str, Setting] = {
     "answers.research_pages": Setting("QA_RESEARCH_PAGES", int, "pages per round of that small research", 1, 10),
     "server.port": Setting("API_PORT", int, "port of .\\agent serve", 1024, 65535),
     "command_line.user": Setting("CLI_USER", str, "website account the command line works in (unset = the old shared folders)"),
+    "limits.research_per_day": Setting("DAILY_RESEARCH_LIMIT", int, "research runs each website user may start per day", 0, 100),
+    "limits.questions_per_day": Setting("DAILY_QUESTION_LIMIT", int, "questions (photo questions too) each website user may ask per day", 0, 1000),
+    "limits.unlimited": Setting("UNLIMITED_USERS", list, "website accounts with no daily limits, e.g. [\"ram\"]"),
 }
 
 
@@ -96,6 +99,11 @@ def checked(full: str, setting: Setting, value: object, file_name: str) -> objec
     if setting.kind is int and (isinstance(value, bool) or not isinstance(value, int)):
         raise SettingsError(f"{file_name}: '{full}' must be a whole number, like {full.split('.')[1]} = 3 "
                             f"(got {value!r}).")
+    if setting.kind is list:
+        if not isinstance(value, list) or not all(isinstance(item, str) and item.strip() for item in value):
+            raise SettingsError(f"{file_name}: '{full}' must be a list of names in quotes, like "
+                                f"{full.split('.')[1]} = [\"ram\"].")
+        return [item.strip().lower() for item in value]
     if setting.kind is str and (not isinstance(value, str) or not value.strip()):
         raise SettingsError(f"{file_name}: '{full}' must be text in quotes, like model = \"gemini-2.5-flash\".")
     if setting.low is not None and setting.high is not None and not setting.low <= value <= setting.high:

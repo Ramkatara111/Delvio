@@ -44,3 +44,16 @@ export function shouldSend(key: string, shiftKey: boolean, isComposing: boolean)
 export function researchCost(questions: number, pages: number): string {
   return `Uses free quota: about ${questions}-${Math.min(12, questions * 3)} web searches and ${questions * (pages + 2) + 1}+ Gemini calls.`
 }
+
+/** What the user has left today (D-096), for the line under the input box; '' without limits. */
+export function allowanceText(limits: { research: { left: number }; question: { left: number } } | null | undefined, mode: Mode): string {
+  if (!limits) return ''
+  const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`
+  if (mode === 'research') {
+    const left = limits.research.left
+    return left > 0 ? `Today you can start ${plural(left, 'more research run')}.` : 'No research runs left today (more from midnight Pacific time).'
+  }
+  const left = limits.question.left
+  return left > 0 ? `Today you can ask ${plural(left, 'more question')}.` : 'No questions left today (more from midnight Pacific time).'
+}
+

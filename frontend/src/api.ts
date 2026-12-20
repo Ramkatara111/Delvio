@@ -70,6 +70,8 @@ export function errorMessage(status: number, data: { detail?: unknown }): string
   const text = typeof detail === 'string' && detail ? detail.charAt(0).toUpperCase() + detail.slice(1) : ''
   if (status === 409) return `Only one research can run at a time. ${text}`.trim()
   if (status === 503 && text) return text // e.g. "GEMINI_API_KEY is not set. Open ...\.env ..."
+  // 502/504 come from Vite's proxy, not from our server: it isn't running (our server never sends them).
+  if (status === 502 || status === 504) return "Can't reach the agent's server. Is it running? Start it with .\\agent serve"
   if (status >= 500) return `The agent's server had a problem (error ${status}). The newest file in logs/ has the details.`
   return text || `The server answered with error ${status}.`
 }
@@ -110,6 +112,23 @@ export const getMe = () => request<Me>('/api/auth/me')
 export const logIn = (username: string, password: string) => request<Me>('/api/auth/login', { username, password })
 export const signUp = (username: string, password: string) => request<Me>('/api/auth/signup', { username, password })
 export const logOut = () => request<void>('/api/auth/logout', {})
+
+// --- Daily limits per user (GET /api/limits, D-096) -------------------------------------------
+
+export interface Allowance {
+  used: number
+  limit: number
+  left: number
+}
+
+/** What the user has left today; null for an account without limits (the site's owner). */
+export interface DailyLimits {
+  research: Allowance
+  question: Allowance
+  resets_at: string // the next midnight Pacific time, as ISO text in UTC
+}
+
+export const getLimits = () => request<{ limits: DailyLimits | null }>('/api/limits').then((answer) => answer.limits)
 /** A server from before D-085 sends no shown name or pin: use the original title, not pinned. */
 export function withShownName<T extends TopicSummary>(topic: T): T {
   return { ...topic, title: topic.title ?? topic.topic, pinned: topic.pinned ?? false }

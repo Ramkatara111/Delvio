@@ -36,3 +36,11 @@ describe('errorMessage for setup problems', () => {
     expect(errorMessage(500, { detail: 'Internal Server Error' })).toContain('logs/')
   })
 })
+
+describe("the server isn't running (Vite's proxy answers 502)", () => {
+  it('says to start the server, not to read the logs', () => {
+    expect(errorMessage(502, {})).toContain('Start it with .\\agent serve')
+    expect(errorMessage(504, {})).toContain('Is it running?')
+    expect(errorMessage(500, {})).toContain('error 500')
+  })
+})

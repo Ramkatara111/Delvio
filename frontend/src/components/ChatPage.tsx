@@ -20,7 +20,10 @@ export default function ChatPage({ chat, onResearch, composer }: Props) {
   const last = chat.messages[chat.messages.length - 1]
   const lastState = last ? `${last.id}:${last.reply || last.imageReply ? 'reply' : last.error ? 'error' : last.wait ? 'wait' : 'asked'}` : ''
   useEffect(() => {
-    end.current?.scrollIntoView?.({ block: 'end', behavior: 'smooth' })
+    // To the very bottom of the page, not just "into view": a short last message can be inside
+    // the window yet hidden behind the sticky input box, and then scrollIntoView doesn't move (C-038).
+    if (!end.current) return
+    window.scrollTo?.({ top: document.documentElement.scrollHeight, behavior: 'smooth' })
   }, [lastState])
 
   return (

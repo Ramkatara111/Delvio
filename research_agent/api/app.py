@@ -32,6 +32,7 @@ from pydantic import BaseModel, Field
 
 from research_agent import config
 from research_agent.accounts import User, UserStore
+from research_agent.limits import QUESTION, RESEARCH, DailyLimits, LimitReached
 from research_agent.api.auth import auth_routes, current_user
 from research_agent.api.chat import ChatStore, stream_answer
 from research_agent.api.spaces import (  # noqa: F401  (SharedKnowledgeBase, make_research_runner: used by tests)
@@ -89,7 +90,8 @@ def _no_default_runner(topic, questions, pages, progress):
 def create_app(jobs: JobManager | None = None, poll_seconds: float = 0.5,
                chats: ChatStore | None = None, runs_dir=None, reports_dir=None, pages_dir=None,
                allowed_origins: list[str] | None = None, knowledge_base=None, labels_file=None,
-               image_llm=None, users: UserStore | None = None, spaces: Spaces | None = None) -> FastAPI:
+               image_llm=None, users: UserStore | None = None, spaces: Spaces | None = None,
+               limits: DailyLimits | None = None) -> FastAPI:
     """Build the app. Tests pass a JobManager with a fake runner (and a short poll)
     and a ChatStore with a fake knowledge base and Gemini; delete tests pass folders
     and `knowledge_base`, a function returning a test knowledge base; image tests
@@ -100,6 +102,7 @@ def create_app(jobs: JobManager | None = None, poll_seconds: float = 0.5,
     only in that user's space: their folders, knowledge base and chats (D-094).
     """
     users = users or UserStore()                       # accounts and sessions (D-094)
+    limits = limits or DailyLimits(users.path)         # each user's research and questions per day (D-096)
     use_space_runner = jobs is None                    # tests' own JobManager keeps its fake runner
     jobs = jobs or JobManager(_no_default_runner)
     if spaces is None and any(x is not None for x in (chats, runs_dir, reports_dir, pages_dir, knowledge_base, labels_file)):
@@ -120,6 +123,13 @@ def create_app(jobs: JobManager | None = None, poll_seconds: float = 0.5,
 
     def space_of(user: User) -> Space:
         return spaces.get(user)
+
+    def count(user: User, kind: str) -> None:
+        """Count one research or question for the user, or 429 if today's are used up (D-096)."""
+        try:
+            limits.use(user, kind)
+        except LimitReached as error:
+            raise HTTPException(status_code=429, detail=str(error)) from None
     app = FastAPI(title="AI Research Agent", version="0.1",
                   description="Research topics on the web, then ask questions about them.")
 
@@ -150,9 +160,11 @@ def create_app(jobs: JobManager | None = None, poll_seconds: float = 0.5,
         """Start research in the background; returns the job at once (202 Accepted)."""
         topic = " ".join(request.topic.split())
         runner = space_of(user).runner if use_space_runner else None
+        count(user, RESEARCH)
         try:
             job = jobs.start(topic, request.questions, request.pages, owner=user.id, runner=runner)
         except JobBusyError as error:
+            limits.give_back(user, RESEARCH)     # it never started
             raise HTTPException(status_code=409, detail=str(error)) from error
         return job.to_dict()
 
@@ -199,6 +211,7 @@ def create_app(jobs: JobManager | None = None, poll_seconds: float = 0.5,
         wait for a busy Gemini, then the answer (api/chat.py stream_answer; 9c).
         """
         question = " ".join(request.question.split())
+        count(user, QUESTION)
         chats = space_of(user).chats             # the user's own conversations and knowledge base
         if request.stream:
             return StreamingResponse(
@@ -221,6 +234,7 @@ def create_app(jobs: JobManager | None = None, poll_seconds: float = 0.5,
             raise HTTPException(400, "The photo could not be read (not valid base64).") from None
         except ImageError as error:
             raise HTTPException(413 if "too large" in str(error) else 400, str(error)) from None
+        count(user, QUESTION)                    # a photo question is a question (after the photo is checked)
 
         def answer() -> dict:
             return answer_about_image(request.question, data, llm=image_llm).to_dict()
@@ -228,6 +242,11 @@ def create_app(jobs: JobManager | None = None, poll_seconds: float = 0.5,
         if request.stream:
             return StreamingResponse(stream_answer(answer), media_type="application/x-ndjson")
         return answer()
+
+    @app.get("/api/limits")
+    def my_limits(user: User = Depends(logged_in)) -> dict:
+        """What the user has left today (`limits` is null for an account without limits)."""
+        return {"limits": limits.summary(user)}
 
     @app.get("/api/topics")
     def topics(user: User = Depends(logged_in)) -> list[dict]:

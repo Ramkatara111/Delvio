@@ -29,3 +29,25 @@ describe('the login form (9d)', () => {
     expect(formProblem('login', 'old.name', 'short', '')).toBeNull() // the server decides
   })
 })
+
+import { allowanceText } from './composer'
+
+describe('what is left today (D-096)', () => {
+  const left = (research: number, question: number) => ({ research: { left: research }, question: { left: question } })
+
+  it('says nothing for an account without limits', () => {
+    expect(allowanceText(null, 'research')).toBe('')
+    expect(allowanceText(undefined, 'ask')).toBe('')
+  })
+
+  it('shows the count for the chosen mode, singular and plural', () => {
+    expect(allowanceText(left(2, 30), 'research')).toBe('Today you can start 2 more research runs.')
+    expect(allowanceText(left(1, 30), 'research')).toBe('Today you can start 1 more research run.')
+    expect(allowanceText(left(2, 1), 'ask')).toBe('Today you can ask 1 more question.')
+  })
+
+  it('says when none are left and when they come back', () => {
+    expect(allowanceText(left(0, 5), 'research')).toContain('No research runs left today')
+    expect(allowanceText(left(2, 0), 'ask')).toContain('midnight Pacific time')
+  })
+})

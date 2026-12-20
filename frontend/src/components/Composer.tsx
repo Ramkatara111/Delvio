@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
 import { MAX_PAGES, MAX_QUESTIONS, type ResearchLimits } from '../api'
-import { canSend, MODES, researchCost, shouldSend, type Mode } from '../composer'
+import { allowanceText, canSend, MODES, researchCost, shouldSend, type Mode } from '../composer'
+import type { DailyLimits } from '../api'
 import { fileSize, IMAGE_ACCEPT, imageProblem } from '../image'
 import { findRecogniser, Listener, type Recogniser } from '../speech'
 
@@ -21,6 +22,7 @@ interface Props {
   askBusy?: boolean // a question is being answered: Ask can't send
   placeholder?: string // instead of the mode's own, e.g. "Ask a follow-up…" in the chat
   recogniser?: (new () => Recogniser) | null // the browser's by default; tests pass a fake or null
+  allowance?: DailyLimits | null // what the user has left today (D-096); null: no limits
 }
 
 /**
@@ -29,7 +31,7 @@ interface Props {
  * research size and the send button on the right. Enter sends, Shift+Enter makes
  * a new line.
  */
-export default function Composer({ mode, onModeChange, onResearch, onAsk, limits, researchBusy = false, askBusy = false, placeholder, recogniser = BROWSER_RECOGNISER }: Props) {
+export default function Composer({ mode, onModeChange, onResearch, onAsk, limits, researchBusy = false, askBusy = false, placeholder, recogniser = BROWSER_RECOGNISER, allowance }: Props) {
   const [text, setText] = useState('')
   const maxQuestions = limits?.maxQuestions ?? MAX_QUESTIONS
   const maxPages = limits?.maxPages ?? MAX_PAGES
@@ -223,6 +225,7 @@ export default function Composer({ mode, onModeChange, onResearch, onAsk, limits
             ? 'The photo goes to Gemini with your question (1 call) and is not saved.'
             : 'Answers use only your saved research, with a source for every sentence.'}
         {' '}Enter sends, Shift+Enter makes a new line.
+        {allowanceText(allowance, mode) && <span className="block">{allowanceText(allowance, mode)}</span>}
       </p>
     </form>
   )

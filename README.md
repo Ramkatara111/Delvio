@@ -110,7 +110,12 @@ You need two terminals, both in the project folder:
 cd frontend; npm run dev
 ```
 
-Then open **http://localhost:5173**. The first time, choose **Create account** and pick a username and a password (no email). Each account sees only its own research; your name and **Log out** are at the bottom of the sidebar. Forgot a password? `.\agent users reset NAME` sets a new one. To make the command line work in your account too (so research appears in both places), add to `settings.toml`:
+Then open **http://localhost:5173**. The first time, choose **Create account** and pick a username and a password (no email). Each account sees only its own research; your name and **Log out** are at the bottom of the sidebar. Forgot a password? `.\agent users reset NAME` sets a new one. Each account may start 2 researches and ask 30 questions a day (the free quota is shared); the line under the input box says what's left. Your own account can be freed from this in `settings.toml`:
+```toml
+[limits]
+unlimited = ["your-name"]
+```
+To make the command line work in your account too (so research appears in both places), add to `settings.toml`:
 ```toml
 [command_line]
 user = "your-name"

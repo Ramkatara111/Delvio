@@ -3,10 +3,12 @@ import {
   API_URL,
   ApiError,
   getHealth,
+  getLimits,
   getMe,
   getTopics,
   logOut,
   onLoggedOut,
+  type DailyLimits,
   type Me,
   MAX_PAGES,
   MAX_QUESTIONS,
@@ -149,6 +151,17 @@ function Workspace({ me, onLogOut, theme, toggleTheme }: WorkspaceProps) {
   const chat = useChat()
   const researchBusy = research.starting || research.job?.status === 'queued' || research.job?.status === 'running'
 
+  // What the user has left today (D-096): loaded at the start, and again after each
+  // research starts and each answer arrives (not while waiting: the server may not
+  // have counted the question yet). null: no limits; undefined: not known.
+  const [allowance, setAllowance] = useState<DailyLimits | null | undefined>(undefined)
+  const jobId = research.job?.id
+  const waiting = chat.waiting
+  useEffect(() => {
+    if (waiting) return
+    getLimits().then(setAllowance, () => {}) // an older server has no /api/limits: show nothing
+  }, [jobId, waiting])
+
   /** The chat's "Research it" button: the click is the user's yes (D-061). */
   function researchOffer(offer: ResearchOffer) {
     showMode('research')
@@ -250,6 +263,7 @@ function Workspace({ me, onLogOut, theme, toggleTheme }: WorkspaceProps) {
     limits: status.state === 'connected' ? status.limits : undefined,
     researchBusy,
     askBusy: chat.waiting,
+    allowance,
   }
 
   const sidebarMessage =

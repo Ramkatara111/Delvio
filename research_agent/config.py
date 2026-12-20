@@ -196,6 +196,14 @@ USERS_DATA_DIR: Path = DATA_DIR / "users"   # data/users/user-<id>/: each user's
 # The website account the command line works in (D-095), so research made in the terminal shows
 # on the website too. Empty: the old shared folders (data/runs, reports/, ...). settings.toml: [command_line] user.
 CLI_USER: str = ""
+# Daily limits per website user (9d, D-096), so everyone together stays inside the shared free
+# quota: one key for the whole site, 500 Gemini calls a day and only 1,000 web searches a MONTH
+# (a full research uses up to 12 searches and 52 Gemini calls; a question 1-2 calls). A "day" is
+# Google's quota day, from midnight Pacific time. Accounts in UNLIMITED_USERS (the site's owner)
+# have none; the site-wide quota check (check_quota, D-074) still protects everyone.
+DAILY_RESEARCH_LIMIT: int = 2
+DAILY_QUESTION_LIMIT: int = 30     # questions and photo questions together
+UNLIMITED_USERS: list[str] = []
 # Where `.\agent users claim` puts the old shared research after copying it into an account (D-095).
 CLAIM_BACKUP_DIR: Path = DATA_DIR / "backup-before-accounts"
 SESSION_DAYS: int = 14                 # a login lasts this long, then the user logs in again

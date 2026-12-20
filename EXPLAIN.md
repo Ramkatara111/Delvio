@@ -3091,6 +3091,26 @@ If it stops half-way (a crash, a full disk), the old research is still where it 
 
 **A second slip, and a stronger guard (C-037).** A new setting, the backup folder, wasn't redirected for tests, and a test moved its made-up research into the real backup folder. I removed exactly those 7 files and added a test that fails whenever *any* data folder setting isn't redirected for tests. The first guard only covered the settings I remembered; this one covers settings that don't exist yet.
 
+
+### 9d. Daily limits per user
+
+**Why:** the whole site has one free Gemini key and one Tavily key. The tightest is Tavily: **1,000 web searches a month**, and a full research can use 12. That's only about 80 full researches a month *for everyone together*. Without limits, one keen visitor could use it all in an afternoon.
+
+**What each user gets** (your choice): **2 research runs and 30 questions per day** (a photo question counts as a question). The day starts at midnight Pacific time, the same moment Google resets its own count. Your account is listed in settings.toml as `unlimited`, and the command line has no per-user limits.
+
+**How it counts** (`limits.py`): one small table in `data/users.db`, one row per user, day and kind:
+```
+user_id  day         kind      count
+1        2026-12-20  question  3
+```
+Before an endpoint does any work, it calls `limits.use(user, "question")`. That checks the count and adds one **in a single database transaction**: SQLite lets only one writer in at a time (`BEGIN IMMEDIATE`), so ten requests arriving at the same instant can't all see "2 used" and all slip through. A test fires 12 at once with a limit of 3, and exactly 3 get through.
+
+At the limit, the server answers **429 Too Many Requests** with a plain sentence: *"You have used today's 30 questions. The free quota is shared by everyone on this site; more from midnight Pacific time (in about 7 hours)."* A research refused because another one is running gives its count back.
+
+**On the website**, the line under the input box says what's left, e.g. "Today you can start 2 more research runs" or "Today you can ask 1 more question". It refreshes after each research starts and each answer arrives.
+
+**Two small fixes found while checking it in the browser:** the chat now scrolls all the way down, so a short last message can't hide behind the sticky input box (C-038); and when `.\agent serve` isn't running, the website now says so plainly instead of "error 502" (C-039).
+
 ## 6. Glossary
 
 | Term | Simple meaning |
