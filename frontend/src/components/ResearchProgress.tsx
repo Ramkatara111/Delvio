@@ -23,7 +23,7 @@ export default function ResearchProgress({ job, events }: Props) {
   const elapsed = summary ? liveElapsed(summary.elapsed, latest.at, now, running) : null
 
   return (
-    <section className="rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-4">
+    <section className="rounded-lg border border-slate-200 bg-white glass p-4">
       <div className="flex items-baseline justify-between gap-4">
         <h2 className="font-medium">{job.topic}</h2>
         <span className="shrink-0 text-sm text-slate-500 dark:text-slate-400">{elapsed === null ? '' : formatSeconds(elapsed)}</span>

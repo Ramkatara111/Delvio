@@ -41,7 +41,7 @@ export default function ConfirmDelete({ topic, onDeleted, onClose }: Props) {
       ref={dialog}
       onCancel={onClose /* the Esc key */}
       aria-labelledby="delete-title"
-      className="m-auto w-[min(28rem,calc(100%-2rem))] rounded-lg border border-slate-200 bg-white p-5 text-slate-800 shadow-xl backdrop:bg-black/50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+      className="m-auto w-[min(28rem,calc(100%-2rem))] rounded-lg border border-slate-200 bg-white p-5 text-slate-800 shadow-xl backdrop:bg-black/50 glass dark:text-slate-200"
     >
       <h2 id="delete-title" className="text-lg font-semibold">
         Delete “{topic.title}”?

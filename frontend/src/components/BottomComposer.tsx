@@ -10,7 +10,7 @@ type Props = ComponentProps<typeof Composer>
  */
 export default function BottomComposer(props: Props) {
   return (
-    <div className="shrink-0 bg-slate-50 px-6 pt-2 pb-4 dark:bg-slate-950" data-bottom-composer>
+    <div className="shrink-0 bg-slate-50 px-6 pt-2 pb-4 dark:bg-transparent" data-bottom-composer>
       <div className="mx-auto max-w-3xl">
         <Composer {...props} />
       </div>

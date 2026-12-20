@@ -6,3 +6,36 @@
    which src/theme.ts sets from the user's choice (instead of Tailwind's default,
    which follows only the computer's setting). */
 @custom-variant dark (&:where(.dark, .dark *));
+
+/* Dark mode's space background (D-102). The page itself is near-black under it. */
+html.dark,
+html.dark body {
+  background-color: #050505;
+}
+.space-grid {
+  background-image:
+    linear-gradient(to right, rgb(255 255 255 / 0.035) 1px, transparent 1px),
+    linear-gradient(to bottom, rgb(255 255 255 / 0.035) 1px, transparent 1px);
+  background-size: 56px 56px;
+  mask-image: radial-gradient(ellipse at center, black 30%, transparent 80%);
+}
+.space-prism {
+  background: conic-gradient(from 200deg, #ff5f6d, #ffc371, #7cf29a, #5ac8fa, #a78bfa, #ff5f6d);
+  filter: blur(120px);
+  opacity: 0.09;
+}
+
+/* Dark panels that float on the space background: very dark, slightly see-through,
+   a thin light border and a blur, so particles show around them but not under the text.
+   Written outside Tailwind's layers on purpose: plain CSS beats every Tailwind class,
+   so the light-mode `bg-white` / `border-slate-200` on the same element can't win in dark mode (C-043). */
+.dark .glass {
+  background-color: rgb(12 13 17 / 0.88);
+  border-color: rgb(255 255 255 / 0.1);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+}
+/* The input box keeps its blue border while you type in it. */
+.dark .glass.glass-focus:focus-within {
+  border-color: rgb(96 165 250);
+}

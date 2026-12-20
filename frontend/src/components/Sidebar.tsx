@@ -105,7 +105,7 @@ export default function Sidebar({
       // out of sight it is also invisible, so Tab can't reach its buttons. Only closing animates
       // the visibility (it turns hidden after the slide); opening makes it visible at once, so the
       // focus can move into it straight away. Wider screens: sticky, full height.
-      className={`flex shrink-0 flex-col border-r border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900 max-md:fixed max-md:inset-y-0 max-md:left-0 max-md:z-40 max-md:w-72 max-md:max-w-[85vw] max-md:shadow-xl max-md:duration-200 md:h-full ${mobileOpen ? 'max-md:transition-[translate]' : 'max-md:invisible max-md:-translate-x-full max-md:transition-[translate,visibility]'} ${collapsed ? 'md:w-14' : 'md:w-72'}`}
+      className={`flex shrink-0 flex-col border-r border-slate-200 bg-white glass max-md:fixed max-md:inset-y-0 max-md:left-0 max-md:z-40 max-md:w-72 max-md:max-w-[85vw] max-md:shadow-xl max-md:duration-200 md:h-full ${mobileOpen ? 'max-md:transition-[translate]' : 'max-md:invisible max-md:-translate-x-full max-md:transition-[translate,visibility]'} ${collapsed ? 'md:w-14' : 'md:w-72'}`}
     >
       {/* Top: the title and the collapse button */}
       <div className={`flex items-center gap-2 px-3 pt-3 ${collapsed ? 'md:justify-center md:px-2' : 'justify-between'}`}>

@@ -127,7 +127,7 @@ export default function Composer({ mode, onModeChange, onResearch, onAsk, limits
 
   return (
     <form onSubmit={submit} className="w-full">
-      <div className="rounded-3xl border border-slate-300 bg-white shadow-sm focus-within:border-blue-500 dark:border-slate-600 dark:bg-slate-900 dark:focus-within:border-blue-400">
+      <div className="rounded-3xl border border-slate-300 bg-white shadow-sm focus-within:border-blue-500 glass glass-focus">
         {withImage && preview && (
           <div className="flex items-center gap-3 px-5 pt-4">
             <img src={preview} alt="The photo to ask about" className="h-16 w-16 rounded-lg border border-slate-200 object-cover dark:border-slate-700" />
@@ -259,7 +259,7 @@ function NumberChoice(props: { label: string; short: string; value: number; max:
         value={props.value}
         aria-label={props.label}
         onChange={(event) => props.onChange(Number(event.target.value))}
-        className="rounded-md border border-slate-300 bg-white px-1.5 py-1 text-slate-800 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-200"
+        className="rounded-md border border-slate-300 bg-white px-1.5 py-1 text-slate-800 glass dark:text-slate-200"
       >
         {Array.from({ length: props.max }, (_, i) => i + 1).map((n) => (
           <option key={n} value={n}>

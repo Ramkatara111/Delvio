@@ -39,7 +39,7 @@ export default function ReportView({ name, onBack, backLabel = 'Back', scrollToT
         <p className="rounded-md border border-red-200 dark:border-red-900 bg-red-50 dark:bg-red-950/40 px-3 py-2 text-sm text-red-800 dark:text-red-300">{loaded.message}</p>
       )}
       {loaded.state === 'ready' && (
-        <div className="rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-6">
+        <div className="rounded-lg border border-slate-200 bg-white glass p-6">
           <ReportMarkdown markdown={loaded.report.markdown} />
         </div>
       )}

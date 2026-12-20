@@ -967,6 +967,14 @@ Records important choices: what was decided, what else was considered, and why. 
 - **What does not change (the user's rule):** the Python package `research_agent`, the folders, the `.\agent` command, the data folders, `data/users.db`, and the ChromaDB collection names. Renaming them would break saved research and paths for nothing visible. Old history entries in these docs keep the old name.
 - **GitHub repository:** `Delvio` on Ram's account, public (the user's choice, 2026-12-20).
 
+## D-102: A space background in dark mode
+- **Date:** 2026-12-20 (the user's request, inspired by a reference image; nothing copied from it)
+- **What:** dark mode only. Behind everything (`SpaceBackground.tsx`, `position: fixed`, under the page, `pointer-events: none`, `aria-hidden`): a near-black page (#050505), a very faint 56 px grid fading towards the edges, one soft prism glow (a blurred conic gradient at 9% opacity, top right), and a `<canvas>` of tiny white particles drifting at 2–8 px a second, about 12% of them with a soft halo.
+- **Light mode (❓ asked):** options were an inverted starfield (white page, grey particles) or keeping today's plain look. The user chose the plain look: light mode draws no background layer at all.
+- **Why a canvas, and how light it is:** one canvas draws all particles in one go; DOM elements or CSS animations for each particle would cost far more. About one particle per 9,000 px², 40 to 160 (`starfield.ts`), drawn about 30 times a second, at most at 2× resolution; the halo is a small picture drawn once and reused, cheaper than canvas shadows. It stops in a hidden tab (`visibilitychange`) and stands still, drawn once, when the computer asks for reduced motion (`prefers-reduced-motion`).
+- **Panels:** one shared `glass` style (`index.css`): very dark and slightly see-through (rgb 12 13 17 at 88%), a thin light border (white at 10%), a 12 px blur. The particles show around the panels and only as a faint blur behind them, never sharply under text. The page and the input box's strip are transparent in dark mode so the background shows.
+- **Rejected:** a looping video or a big background image (heavier, can't pause cleanly, and would mean copying a look); a CSS-only starfield with hundreds of shadows (hard to animate cheaply, no reduced-motion control).
+
 ## Open questions (need the user's approval — NOT decided)
 
 Phase 9 (D-080), each asked with options and pros/cons when its task starts:

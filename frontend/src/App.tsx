@@ -1,5 +1,6 @@
 import { APP_NAME } from './brand'
 import Logo from './components/Logo'
+import SpaceBackground from './components/SpaceBackground'
 import { useEffect, useRef, useState } from 'react'
 import {
   API_URL,
@@ -91,10 +92,21 @@ export default function App() {
     setLogin({ state: 'out' })
   }
 
-  if (login.state === 'checking') return <div className="min-h-screen bg-slate-50 dark:bg-slate-900" />
-  if (login.state === 'out')
-    return <LoginScreen onLoggedIn={(me) => setLogin({ state: 'in', me })} theme={theme} onToggleTheme={toggleTheme} notice={login.notice} />
-  return <Workspace me={login.me} onLogOut={logOutNow} theme={theme} toggleTheme={toggleTheme} />
+  // Dark mode draws on the space background (D-102); light mode keeps its plain page.
+  const page =
+    login.state === 'checking' ? (
+      <div className="min-h-screen bg-slate-50 dark:bg-transparent" />
+    ) : login.state === 'out' ? (
+      <LoginScreen onLoggedIn={(me) => setLogin({ state: 'in', me })} theme={theme} onToggleTheme={toggleTheme} notice={login.notice} />
+    ) : (
+      <Workspace me={login.me} onLogOut={logOutNow} theme={theme} toggleTheme={toggleTheme} />
+    )
+  return (
+    <>
+      {theme === 'dark' && <SpaceBackground />}
+      {page}
+    </>
+  )
 }
 
 interface WorkspaceProps {
@@ -300,7 +312,7 @@ function Workspace({ me, onLogOut, theme, toggleTheme }: WorkspaceProps) {
   return (
     // The window itself never scrolls (C-042): the sidebar, and beside it a column with the
     // page's own scrolling area and, under some pages, the input box's strip below it.
-    <div className="h-dvh overflow-hidden bg-slate-50 text-slate-800 dark:bg-slate-950 dark:text-slate-200 md:flex">
+    <div className="relative z-10 h-dvh overflow-hidden bg-slate-50 text-slate-800 dark:bg-transparent dark:text-slate-200 md:flex">
       {/* Keyboard users: the first Tab stop jumps past the sidebar's list (hidden until focused). */}
       <a
         href="#main"
@@ -338,7 +350,7 @@ function Workspace({ me, onLogOut, theme, toggleTheme }: WorkspaceProps) {
 
       <div className="flex h-full min-w-0 flex-1 flex-col">
         {/* Phones: a slim bar with the ☰ button that opens the sidebar. */}
-        <div className="z-20 flex shrink-0 items-center gap-2 border-b border-slate-200 bg-white/95 px-3 py-2 dark:border-slate-800 dark:bg-slate-900/95 md:hidden">
+        <div className="z-20 flex shrink-0 items-center gap-2 border-b border-slate-200 bg-white/95 px-3 py-2 glass md:hidden">
           <button
             ref={menuButton}
             type="button"

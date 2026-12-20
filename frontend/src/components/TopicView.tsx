@@ -39,7 +39,7 @@ export default function TopicView({ name, onOpenReport }: Props) {
         </p>
       </div>
 
-      <section className="rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-4">
+      <section className="rounded-lg border border-slate-200 bg-white glass p-4">
         <h3 className="font-medium">Report</h3>
         {topic.reports.length === 0 ? (
           <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">

@@ -239,6 +239,9 @@ The usual chat-app layout, with our own name, icons and colours. Part 1 of the u
 - [x] `start.cmd`: double-click to start the server and the ngrok tunnel in two windows (2026-12-20; tested: both already running → starts nothing; on a scratch copy with stand-ins → builds the website, opens both windows, waits for the server; ngrok missing → server only, with a message)
 - [x] Update README: using and running the public version — 2026-12-20: the section "Putting it online" (build, serve, ngrok, what visitors see, limits, accounts, stopping it); README renamed to Delvio with its tagline (D-101)
 
+### After going public
+- [x] Dark mode's space background (D-102), 2026-12-20: near-black (#050505), a canvas of slowly drifting particles (some glowing), a very faint grid and one barely visible prism glow; panels (sidebar, input box, menus, dialog, chat, reports, progress, login card) became dark "glass" panels. Light mode unchanged (the user's choice). Tested: WCAG AA contrast on every dark screen (start, saved research, report, running and finished research, chat, menu, dialog: 0 problems); stops in a hidden tab and for reduced motion; phone (about 40 particles, sharp on a 2× screen); 102 website tests.
+
 ### Future ideas (not planned yet)
 - [ ] Scheduled re-research to keep topics up to date
 - [ ] Export reports to PDF

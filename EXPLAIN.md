@@ -3164,6 +3164,17 @@ Before going public the project got a name: **Delvio** (from *delve*, to dig int
 
 `start.cmd` is a Windows *batch file*: a list of commands Windows runs when you double-click it. It does what you'd otherwise type in two terminals. It builds the website if needed, then starts the server in a window of its own (`start "Delvio server" cmd /k …`: `start` opens a new window, `cmd /k` keeps it open so you can read its messages). It asks the server's `/api/health` address with `curl` until it answers, so the tunnel doesn't start pointing at nothing, and then starts ngrok in a second window. Before starting each part it checks whether that part is already running, so a second double-click can't start a second server, which would fail on the busy port.
 
+
+### Dark mode's space background (D-102)
+
+In dark mode Delvio sits on a near-black "space" background: a faint grid, a barely visible rainbow glow and tiny drifting dots. Light mode is unchanged.
+
+**How the dots move.** A `<canvas>` is a blank picture that code can draw on. About 30 times a second, `SpaceBackground.tsx` moves every dot a tiny step (`moveParticle()` in `starfield.ts`: position + speed × time; a dot leaving one edge comes back at the opposite one), clears the canvas and draws each dot again. `requestAnimationFrame` asks the browser for "the next good moment to draw", which it gives only while the page is on screen. The count depends on the screen size, so a phone draws about 40 dots and a big screen at most 160.
+
+**Being kind to people and batteries.** If the tab is hidden, the animation stops. If someone has asked their computer for *reduced motion* (an accessibility setting for people who get dizzy from movement), the dots are drawn once and stand still.
+
+**Panels, glass and a CSS lesson.** Every panel (sidebar, input box, menus, chat, reports) uses one `glass` style: very dark, slightly see-through, a thin light border, and `backdrop-filter: blur()`, which blurs whatever is behind the panel. That way the dots show around the panels, but never sharp under the text. Getting the style to win taught a CSS lesson (C-043). Tailwind sorts its classes into *layers*, and any CSS written outside those layers beats everything inside them. That's why `glass` is plain CSS.
+
 ## 6. Glossary
 
 | Term | Simple meaning |

@@ -76,7 +76,7 @@ export default function ResearchMenu({ topic, onDelete, onRename, onTogglePin }:
         aria-label={`Options for: ${topic.title}`}
         onToggle={opened}
         onKeyDown={onKeyDown}
-        className="fixed inset-auto m-0 w-36 rounded-md border border-slate-200 bg-white p-1 text-sm text-slate-800 shadow-lg dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+        className="fixed inset-auto m-0 w-36 rounded-md border border-slate-200 bg-white p-1 text-sm text-slate-800 shadow-lg glass dark:text-slate-200"
       >
         <button role="menuitem" className={itemClass} disabled={!onRename} onClick={() => choose(onRename)}>
           Rename

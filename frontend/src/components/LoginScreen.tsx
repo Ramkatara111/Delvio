@@ -66,7 +66,7 @@ export default function LoginScreen({ onLoggedIn, theme, onToggleTheme, notice }
     }`
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-slate-50 px-4 py-10 dark:bg-slate-900">
+    <div className="relative z-10 flex min-h-screen items-center justify-center bg-slate-50 px-4 py-10 dark:bg-transparent">
       <div className="absolute right-4 top-4">
         <ThemeSwitch theme={theme} onToggle={onToggleTheme} />
       </div>
@@ -95,7 +95,7 @@ export default function LoginScreen({ onLoggedIn, theme, onToggleTheme, notice }
           </button>
         </div>
 
-        <form onSubmit={submit} noValidate className="mt-4 space-y-4 rounded-xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-700 dark:bg-slate-900">
+        <form onSubmit={submit} noValidate className="mt-4 space-y-4 rounded-xl border border-slate-200 bg-white p-5 shadow-sm glass">
           <label className="block text-sm font-medium text-slate-700 dark:text-slate-200">
             Username
             <input

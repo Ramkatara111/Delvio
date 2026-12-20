@@ -85,7 +85,7 @@ export default function RenameBox({ current, onSave, onDone }: Props) {
         }}
         onKeyDown={onKeyDown}
         onBlur={onBlur}
-        className="w-full rounded border border-blue-500 bg-white px-1.5 py-1 text-sm font-medium text-slate-900 outline-none focus:ring-2 focus:ring-blue-500/40 read-only:opacity-60 dark:bg-slate-900 dark:text-slate-100"
+        className="w-full rounded border border-blue-500 bg-white px-1.5 py-1 text-sm font-medium text-slate-900 outline-none focus:ring-2 focus:ring-blue-500/40 read-only:opacity-60 dark:bg-[#0c0d11] dark:text-slate-100"
       />
       {problem ? (
         <p id="rename-problem" role="alert" className="mt-1 text-xs text-red-700 dark:text-red-300">

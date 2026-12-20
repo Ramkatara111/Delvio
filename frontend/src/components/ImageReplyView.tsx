@@ -4,7 +4,7 @@ import { OfferBox } from './ChatReply'
 /** The answer about a photo (9f, D-093): from the picture itself, so it has no web sources, and says so. */
 export default function ImageReplyView({ reply, onResearch }: { reply: ImageReply; onResearch?: (offer: ResearchOffer) => void }) {
   return (
-    <div className="rounded-lg border border-slate-200 bg-white p-4 text-sm dark:border-slate-700 dark:bg-slate-900">
+    <div className="rounded-lg border border-slate-200 bg-white p-4 text-sm glass">
       {reply.answered ? (
         <>
           <p className="mb-2 text-xs font-medium uppercase tracking-wide text-slate-500 dark:text-slate-400">From the image · no web sources</p>

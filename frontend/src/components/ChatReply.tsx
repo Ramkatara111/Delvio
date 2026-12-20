@@ -24,7 +24,7 @@ export default function ChatReply({ reply, messageId, onResearch }: Props) {
   }
 
   return (
-    <div className="rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-4 text-sm">
+    <div className="rounded-lg border border-slate-200 bg-white glass p-4 text-sm">
       {rewritten && <p className="mb-2 text-xs text-slate-500 dark:text-slate-400">Understood as: {rewritten}</p>}
 
       {look.kind === 'answer' ? (
