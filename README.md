@@ -138,7 +138,15 @@ Delvio runs on this laptop; a free **ngrok** tunnel gives it a public `https://`
 ```
 Keep the token to yourself: it is like a password for your ngrok account.
 
-**Each time:**
+**Each time, the easy way:** double-click **`start.cmd`** in the project folder. It:
+- builds the website first if it isn't built yet;
+- opens a **"Delvio server"** window running `.\agent serve`, and waits until the server answers;
+- opens a **"Delvio tunnel"** window running ngrok; your public address is on its `Forwarding` line;
+- skips whatever is already running, so double-clicking it twice does no harm.
+
+To stop Delvio, press Ctrl+C in both windows (or close them). If ngrok isn't installed yet, `start.cmd` starts only the server and says so; the website then works on this computer at http://127.0.0.1:8000.
+
+**Each time, step by step** (what `start.cmd` does for you):
 1. Build the website (only needed the first time and after its code changed):
    ```powershell
    cd frontend; npm run build; cd ..

@@ -96,6 +96,7 @@ Theme (9a) → delete research (9b, plus the ⋯ sidebar menu) → live wait mes
 - **This project belongs to Ram (the user's friend), not to the user.** Never push it to the user's own GitHub account.
 - Local git only. **Do not push to GitHub** and do not add a remote until the user says the project is final. Even then, ask which GitHub account and repository to use; never pick one yourself.
 - Commits are authored with the git identity configured on this laptop (Ram Katara). **No `Co-Authored-By: Claude` line (or any other Claude attribution) in commit messages:** GitHub then lists Claude as a contributor, which the user does not want (2026-12-20; all earlier commits were rewritten without it).
+- `start.cmd` (double-click): builds the website if `frontend\dist` is missing, opens a "Delvio server" window (`agent.cmd serve`), waits for `/api/health`, then a "Delvio tunnel" window (`tools\ngrok\ngrok.exe http 8000`); skips what already runs (health answers / ngrok.exe in tasklist). Test overrides: `DELVIO_PORT`, `DELVIO_NGROK`. Waits with `ping` (`timeout` fails when input is redirected).
 - The project is public on GitHub: `Ramkatara111/Delvio` (remote `origin`, branch `main`). Push only when the user asks.
 - Commit after each completed task. Never commit `.env` or the knowledge-base data folder.
 

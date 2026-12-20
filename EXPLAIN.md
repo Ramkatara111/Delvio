@@ -3159,6 +3159,11 @@ The box doesn't float over the page (C-042). The page has its own scrolling area
 
 Before going public the project got a name: **Delvio** (from *delve*, to dig into something), with the tagline "Researches any topic and remembers what it learned." Only the name *people see* changed: the browser tab, the sidebar, the login and start screens, a small "D" logo (also the tab's icon), the server's docs page and the README. The code keeps its old names on purpose: renaming the Python package `research_agent`, the folders, the `.\agent` command or the database collections would touch hundreds of lines and every saved file for no gain to anyone using the site, and could break the saved research. The name lives in one small file, `frontend/src/brand.ts`, so changing it again later is one edit.
 
+
+### One double-click to go online: start.cmd
+
+`start.cmd` is a Windows *batch file*: a list of commands Windows runs when you double-click it. It does what you'd otherwise type in two terminals. It builds the website if needed, then starts the server in a window of its own (`start "Delvio server" cmd /k …`: `start` opens a new window, `cmd /k` keeps it open so you can read its messages). It asks the server's `/api/health` address with `curl` until it answers, so the tunnel doesn't start pointing at nothing, and then starts ngrok in a second window. Before starting each part it checks whether that part is already running, so a second double-click can't start a second server, which would fail on the busy port.
+
 ## 6. Glossary
 
 | Term | Simple meaning |
