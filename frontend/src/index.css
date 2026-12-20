@@ -35,7 +35,18 @@ html.dark body {
   -webkit-backdrop-filter: blur(12px);
   backdrop-filter: blur(12px);
 }
-/* The input box keeps its blue border while you type in it. */
+/* The input box keeps its purple border while you type in it. */
 .dark .glass.glass-focus:focus-within {
-  border-color: rgb(96 165 250);
+  border-color: rgb(167 139 250); /* violet-400 */
+}
+
+/* The logo's purple gradient (D-103): the original colours on the dark page; a slightly
+   darker purple on the light page so the "d" keeps at least 3.5:1 contrast there. */
+:root {
+  --logo-from: #a665f0;
+  --logo-to: #7e2fd6;
+}
+.dark {
+  --logo-from: #e0a8ff;
+  --logo-to: #9747ec;
 }

@@ -57,7 +57,7 @@ export default function LoginScreen({ onLoggedIn, theme, onToggleTheme, notice }
   }
 
   const field =
-    'mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-slate-900 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/30 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-100'
+    'mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-slate-900 focus:border-violet-500 focus:outline-none focus:ring-2 focus:ring-violet-500/30 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-100'
   const tab = (active: boolean) =>
     `flex-1 rounded-md px-3 py-1.5 text-sm font-medium ${
       active
@@ -147,7 +147,7 @@ export default function LoginScreen({ onLoggedIn, theme, onToggleTheme, notice }
           <button
             type="submit"
             disabled={sending}
-            className="w-full rounded-lg bg-blue-600 px-4 py-2 font-medium text-white hover:bg-blue-700 disabled:opacity-60"
+            className="w-full rounded-lg bg-violet-600 px-4 py-2 font-medium text-white hover:bg-violet-700 disabled:opacity-60"
           >
             {sending ? 'One moment…' : signup ? 'Create account' : 'Log in'}
           </button>

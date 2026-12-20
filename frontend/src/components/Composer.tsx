@@ -127,7 +127,7 @@ export default function Composer({ mode, onModeChange, onResearch, onAsk, limits
 
   return (
     <form onSubmit={submit} className="w-full">
-      <div className="rounded-3xl border border-slate-300 bg-white shadow-sm focus-within:border-blue-500 glass glass-focus">
+      <div className="rounded-3xl border border-slate-300 bg-white shadow-sm focus-within:border-violet-500 glass glass-focus">
         {withImage && preview && (
           <div className="flex items-center gap-3 px-5 pt-4">
             <img src={preview} alt="The photo to ask about" className="h-16 w-16 rounded-lg border border-slate-200 object-cover dark:border-slate-700" />
@@ -195,7 +195,7 @@ export default function Composer({ mode, onModeChange, onResearch, onAsk, limits
               disabled={!ready}
               title={words.send}
               aria-label={words.send}
-              className="rounded-full bg-blue-600 p-2 text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:bg-slate-300 dark:disabled:bg-slate-700"
+              className="rounded-full bg-violet-600 p-2 text-white hover:bg-violet-700 disabled:cursor-not-allowed disabled:bg-slate-300 dark:disabled:bg-slate-700"
             >
               <SendIcon />
             </button>

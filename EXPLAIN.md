@@ -3175,6 +3175,17 @@ In dark mode Delvio sits on a near-black "space" background: a faint grid, a bar
 
 **Panels, glass and a CSS lesson.** Every panel (sidebar, input box, menus, chat, reports) uses one `glass` style: very dark, slightly see-through, a thin light border, and `backdrop-filter: blur()`, which blurs whatever is behind the panel. That way the dots show around the panels, but never sharp under the text. Getting the style to win taught a CSS lesson (C-043). Tailwind sorts its classes into *layers*, and any CSS written outside those layers beats everything inside them. That's why `glass` is plain CSS.
 
+
+### Delvio's logo and purple colours (D-103)
+
+Delvio now uses its owner's logo, a purple "d", and purple instead of blue for buttons, links and highlights.
+
+**From a picture to a drawing.** The logo arrived as a picture: a grid of coloured dots. Shrunk to a 16-pixel tab icon or blown up on a big screen, a picture gets blurry. So the "d" was redrawn as an **SVG**, a drawing made of instructions like "go to here, draw an arc to there". The browser re-draws it sharp at any size. The "d" is just two shapes: a straight stem with rounded corners, and the left half of an oval ring. To check the copy is faithful, the drawing was laid over the original picture with a thin outline.
+
+**One logo, two backgrounds.** On the page the "d" has nothing behind it, so it sits on the starfield in dark mode and on the plain light page in light mode. Light purple on white is hard to see, so in light mode the gradient uses darker purples. The colours come from two CSS variables that change with the theme. Icons for the browser tab and phone home screens need a background of their own, so there the "d" sits on a near-black square, the same colour as the dark page.
+
+**Swapping blue for violet safely.** Tailwind's colour scales are designed so that the same number has a similar lightness in every colour: `violet-600` is about as dark as `blue-600`. That's why every `blue-…` class could become `violet-…` with the same number and stay readable. It was still measured on every screen in both themes, and one grey label just below the minimum was darkened.
+
 ## 6. Glossary
 
 | Term | Simple meaning |

@@ -1,0 +1,14 @@
+{
+  "name": "Delvio",
+  "short_name": "Delvio",
+  "description": "Researches any topic and remembers what it learned.",
+  "icons": [
+    { "src": "/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml" }
+  ],
+  "background_color": "#050505",
+  "theme_color": "#050505",
+  "display": "standalone",
+  "start_url": "/"
+}

@@ -42,7 +42,7 @@ export default function ChatPage({ chat, onResearch }: Props) {
             {message.image && (
               <img src={message.image} alt="The photo you asked about" className="ml-auto block h-32 max-w-[60%] rounded-2xl object-cover" />
             )}
-            <p className="ml-auto w-fit max-w-[80%] whitespace-pre-wrap rounded-2xl bg-blue-600 px-4 py-2 text-sm text-white">{message.question}</p>
+            <p className="ml-auto w-fit max-w-[80%] whitespace-pre-wrap rounded-2xl bg-violet-600 px-4 py-2 text-sm text-white">{message.question}</p>
             {message.reply && <ChatReply reply={message.reply} messageId={message.id} onResearch={onResearch} />}
             {message.imageReply && <ImageReplyView reply={message.imageReply} onResearch={onResearch} />}
             {message.error && (

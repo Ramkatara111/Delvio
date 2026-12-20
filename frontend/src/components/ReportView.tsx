@@ -30,7 +30,7 @@ export default function ReportView({ name, onBack, backLabel = 'Back', scrollToT
   return (
     <div>
       {onBack && (
-        <button onClick={onBack} className="mb-4 text-sm text-blue-700 dark:text-blue-400 hover:underline">
+        <button onClick={onBack} className="mb-4 text-sm text-violet-700 dark:text-violet-400 hover:underline">
           ← {backLabel}
         </button>
       )}

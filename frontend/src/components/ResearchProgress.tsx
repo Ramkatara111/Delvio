@@ -42,16 +42,16 @@ export default function ResearchProgress({ job, events }: Props) {
             </div>
           )}
           <div className="mt-2 h-2 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
-            <div className="h-full bg-blue-600 transition-all duration-500" style={{ width: `${summary?.percent ?? 2}%` }} />
+            <div className="h-full bg-violet-600 transition-all duration-500" style={{ width: `${summary?.percent ?? 2}%` }} />
           </div>
           <ol className="mt-3 flex flex-wrap gap-2 text-xs">
             {Object.entries(STAGE_LABELS).map(([stage, label], index) => {
               const number = index + 1
               const look =
                 !summary || number > summary.stageNumber
-                  ? 'bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400'
+                  ? 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400'
                   : number === summary.stageNumber
-                    ? 'bg-blue-100 dark:bg-blue-900/40 text-blue-800 dark:text-blue-300'
+                    ? 'bg-violet-100 dark:bg-violet-900/40 text-violet-800 dark:text-violet-300'
                     : 'bg-green-100 dark:bg-green-900/40 text-green-800 dark:text-green-300'
               return (
                 <li key={stage} className={`rounded-full px-2.5 py-1 ${look}`}>

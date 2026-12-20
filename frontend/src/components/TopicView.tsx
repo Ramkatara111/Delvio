@@ -54,7 +54,7 @@ export default function TopicView({ name, onOpenReport }: Props) {
                 onClick={() => onOpenReport(report.name)}
                 className={
                   i === 0
-                    ? 'rounded-md bg-blue-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-blue-700'
+                    ? 'rounded-md bg-violet-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-violet-700'
                     : 'rounded-md border border-slate-300 dark:border-slate-600 px-3 py-1.5 text-sm hover:bg-slate-50 dark:hover:bg-slate-800/50'
                 }
               >
@@ -82,7 +82,7 @@ export default function TopicView({ name, onOpenReport }: Props) {
           {topic.source_list.map((source) => (
             <li key={source.id} className="text-slate-700 dark:text-slate-300">
               [{source.id}]{' '}
-              <a href={source.url} target="_blank" rel="noopener noreferrer" className="text-blue-700 dark:text-blue-400 hover:underline">
+              <a href={source.url} target="_blank" rel="noopener noreferrer" className="text-violet-700 dark:text-violet-400 hover:underline">
                 {source.title || source.url}
               </a>{' '}
               <span className="text-slate-500 dark:text-slate-400">

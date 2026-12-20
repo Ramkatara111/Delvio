@@ -71,7 +71,7 @@ export default function Sidebar({
                 onSelect(topic.name)
               }}
               aria-current={topic.name === selected ? 'page' : undefined}
-              className={`min-w-0 flex-1 rounded-md px-2 py-1.5 text-left ${topic.name === selected ? 'bg-blue-100 dark:bg-blue-900/40 text-blue-900 dark:text-blue-200' : 'hover:bg-slate-100 dark:hover:bg-slate-800'}`}
+              className={`min-w-0 flex-1 rounded-md px-2 py-1.5 text-left ${topic.name === selected ? 'bg-violet-100 dark:bg-violet-900/40 text-violet-900 dark:text-violet-200' : 'hover:bg-slate-100 dark:hover:bg-slate-800'}`}
             >
               <span className="line-clamp-2 text-sm font-medium">
                 {topic.pinned && <PinIcon className="mr-1 inline-block align-[-2px]" />}

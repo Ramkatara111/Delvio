@@ -316,7 +316,7 @@ function Workspace({ me, onLogOut, theme, toggleTheme }: WorkspaceProps) {
       {/* Keyboard users: the first Tab stop jumps past the sidebar's list (hidden until focused). */}
       <a
         href="#main"
-        className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-50 focus:rounded-md focus:bg-blue-600 focus:px-3 focus:py-2 focus:text-sm focus:font-medium focus:text-white"
+        className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-50 focus:rounded-md focus:bg-violet-600 focus:px-3 focus:py-2 focus:text-sm focus:font-medium focus:text-white"
       >
         Skip to the main area
       </a>

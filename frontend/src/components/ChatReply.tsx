@@ -33,7 +33,7 @@ export default function ChatReply({ reply, messageId, onResearch }: Props) {
             <span key={i}>
               {sentence.text}{' '}
               {sentence.source_ids.map((n) => (
-                <a key={n} href={`#${sourceId(n)}`} onClick={(event) => jump(event, n)} className="font-medium text-blue-700 dark:text-blue-400">
+                <a key={n} href={`#${sourceId(n)}`} onClick={(event) => jump(event, n)} className="font-medium text-violet-700 dark:text-violet-400">
                   [{n}]
                 </a>
               ))}
@@ -58,7 +58,7 @@ export default function ChatReply({ reply, messageId, onResearch }: Props) {
           {reply.sources.map((source) => (
             <li key={source.id} id={sourceId(source.id)} className="rounded px-1 transition-colors">
               [{source.id}]{' '}
-              <a href={source.url} target="_blank" rel="noopener noreferrer" className="text-blue-700 dark:text-blue-400 hover:underline">
+              <a href={source.url} target="_blank" rel="noopener noreferrer" className="text-violet-700 dark:text-violet-400 hover:underline">
                 {source.title || source.url}
               </a>{' '}
               — {website(source.url)}
@@ -81,11 +81,11 @@ export function OfferBox({ offer, onResearch }: { offer: ResearchOffer; onResear
         ? 'Want a full report with web sources? The agent can research what the photo shows.'
         : 'The saved research has no answer to this. The agent can research it on the web.'
   return (
-    <div className="mt-3 rounded-md border border-blue-200 dark:border-blue-900 bg-blue-50 dark:bg-blue-950/40 p-3">
+    <div className="mt-3 rounded-md border border-violet-200 dark:border-violet-900 bg-violet-50 dark:bg-violet-950/40 p-3">
       <p className="text-slate-700 dark:text-slate-300">{text}</p>
       <button
         onClick={() => onResearch(offer)}
-        className="mt-2 rounded-md bg-blue-600 px-3 py-1.5 font-medium text-white hover:bg-blue-700"
+        className="mt-2 rounded-md bg-violet-600 px-3 py-1.5 font-medium text-white hover:bg-violet-700"
       >
         Research “{offer.topic}”
       </button>

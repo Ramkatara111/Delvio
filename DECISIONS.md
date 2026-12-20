@@ -975,7 +975,15 @@ Records important choices: what was decided, what else was considered, and why. 
 - **Panels:** one shared `glass` style (`index.css`): very dark and slightly see-through (rgb 12 13 17 at 88%), a thin light border (white at 10%), a 12 px blur. The particles show around the panels and only as a faint blur behind them, never sharply under text. The page and the input box's strip are transparent in dark mode so the background shows.
 - **Rejected:** a looping video or a big background image (heavier, can't pause cleanly, and would mean copying a look); a CSS-only starfield with hundreds of shadows (hard to animate cheaply, no reduced-motion control).
 
-## Open questions (need the user's approval — NOT decided)
+## D-103: Delvio's own logo and purple accent colours
+- **Date:** 2026-12-20 (the user's request; the logo is the user's own design)
+- **Logo:** the user's picture `frontend/public/delvio-logo.png` (a lowercase "d" with a lavender #E0A8FF → violet #9747EC gradient on a navy square) was redrawn as one SVG path in the picture's own 1080 × 1080 coordinates (a stem with rounded corners plus the left half of an oval ring), checked by drawing it on top of the original. An SVG stays sharp at every size; the picture would blur when shrunk or enlarged.
+- **Background, as the user asked:** on the page (`Logo.tsx`: sidebar, login and start screen) the "d" has no square: it sits on the page's own background. Tab, phone and bookmark icons (`favicon.svg`, `favicon-32.png`, `apple-touch-icon.png`, `icon-192.png`, `icon-512.png`, `site.webmanifest`) put it on a near-black square (#050505, the dark page's colour); phone icons are full squares because phones round the corners themselves. The PNGs were drawn from the same SVG (the browser can't use an SVG for phone home screens).
+- **Light mode:** the original lavender only reaches 1.9 : 1 on white, so on the light page the gradient runs #A665F0 → #7E2FD6 (CSS variables `--logo-from`, `--logo-to` in `index.css`, switched by the `dark` class).
+- **Accent colours:** every blue Tailwind class became the violet class with the same shade number (e.g. `bg-blue-600` → `bg-violet-600`, white text 5.7 : 1), because Tailwind's shades are built to have similar lightness, so the contrast checked for blue stays about the same. The input box's dark focus border is violet-400. Measured, not assumed: 0 contrast problems on every screen in both themes; the one failure found (a grey "waiting" stage label, 4.35 : 1) was darkened to slate-600.
+- **Rejected:** using the logo's exact #9747EC for buttons (4.7 : 1 with white is a pass but tight, and it would need custom colours everywhere instead of Tailwind's tested violet scale); keeping the navy square on the page (the user asked for the page's own background).
+
+ — NOT decided)
 
 Phase 9 (D-080), each asked with options and pros/cons when its task starts:
 
