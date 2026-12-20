@@ -929,10 +929,20 @@ Records important choices: what was decided, what else was considered, and why. 
 - **The owner, options:** no limits for the owner's account, or the same limits for everyone. **Choice: no limits** for accounts listed in settings.toml `[limits] unlimited = ["name"]`. The command line has no per-user limits (it is the owner's).
 - **How:** count *actions* (a research started, a question asked), not Gemini calls: easy to explain and to show ("2 more research runs today"). A day is Google's quota day, from midnight Pacific time. Counts live in `data/users.db` (table `daily_use`), checked and counted in one SQLite transaction (`BEGIN IMMEDIATE`) so requests at the same moment can't slip past the limit. A research refused because another one is running is given back. At the limit the server answers **429 Too Many Requests** with the time until more come. Settings: `limits.research_per_day`, `limits.questions_per_day`, `limits.unlimited` (the first list setting in settings.toml).
 
+## D-097: Public hosting: the laptop plus a free tunnel
+- **Date:** 2026-12-20 (9d, the user's choice)
+- **Measured first** (on a copy of the data, no quota): the server uses about **310 MB** of memory after the first search (peak 340 MB; ~750 MB of address space reserved), and the data that must survive restarts is about **115 MB** (accounts, research, knowledge base).
+- **Options checked** against each host's current terms (December 2026):
+  - **Hugging Face Spaces** (the user asked to check it first: Docker Space on free CPU Basic, 2 vCPU / 16 GB, data in a free Storage Bucket): official docs say *"Gradio and Docker Spaces run on compute and require a paid plan to create: PRO for personal accounts"*; a free account may only host Gradio Spaces on ZeroGPU. So not possible without paying. (Also unproven: SQLite and ChromaDB on a bucket mounted over NFS/FUSE, where the docs say nothing about file locking.)
+  - **Render free:** 512 MB memory (tight), sleeps after 15 min, and **no lasting disk**: every restart would wipe accounts and research. Some new accounts are asked for a card to verify.
+  - **Koyeb, Oracle Cloud Always Free, Google Cloud, Fly.io:** need a card. Ruled out by the project's rules.
+  - **PythonAnywhere free:** 512 MB disk (the project needs ~650 MB with its packages) and only allow-listed websites can be reached, so research can't fetch pages.
+  - **The laptop + a tunnel:** the server keeps running here (16 GB RAM, the data stays where it is); a tunnel program connects out to a tunnel service, which gives the site a public HTTPS address without opening the router. Free options: ngrok's free plan (one fixed `*.ngrok-free.app` address, a free account, about 1 GB of traffic and 20k requests a month, a one-time warning page for visitors) or Cloudflare's quick tunnel (no account, a random address that changes at every start).
+- **Choice: the laptop plus a tunnel.** It is the only option that is free, needs no card and keeps the data. **Downside:** the site is up only while the laptop is on and online. The tunnel service is picked in the deploy task.
+
 ## Open questions (need the user's approval — NOT decided)
 
 Phase 9 (D-080), each asked with options and pros/cons when its task starts:
-- **9d — hosting:** a free host with no card that runs the agent and keeps its data.
 
 Waiting for the user, not for a decision now:
 - **GitHub:** where to push, after Phase 9 and only when the user says the project is final (D-010). This is Ram's project: ask which account and repository; never the user's own.

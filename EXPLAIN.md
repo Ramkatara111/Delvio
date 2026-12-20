@@ -3111,6 +3111,15 @@ At the limit, the server answers **429 Too Many Requests** with a plain sentence
 
 **Two small fixes found while checking it in the browser:** the chat now scrolls all the way down, so a short last message can't hide behind the sticky input box (C-038); and when `.\agent serve` isn't running, the website now says so plainly instead of "error 502" (C-039).
 
+
+### 9d. Where the public site runs (D-097)
+
+**What "hosting" needs here:** a computer that runs our Python server all the time, with enough memory, internet access to fetch web pages, and a disk that **keeps** the accounts and research between restarts. I measured the server first: about **310 MB of memory**, and about **115 MB of data** to keep.
+
+**What I found:** every free cloud host fails one of the rules. Hugging Face only lets paying accounts create the kind of Space we need (Docker). Render's free plan forgets all files whenever it restarts or sleeps. Oracle, Koyeb, Google Cloud and Fly.io want a card. PythonAnywhere's free plan can't reach most websites, so research couldn't read pages.
+
+**Your choice:** the server stays on **this laptop**, and a **tunnel** makes it reachable from the internet. A tunnel is like a forwarding address: a small program on the laptop opens a connection *out* to the tunnel service (ngrok or Cloudflare), and visitors who go to the public `https://…` address are passed through that connection to `127.0.0.1:8000`. Nothing in the router has to be opened, and the service provides the HTTPS padlock. The cost: the site is only online while the laptop is on.
+
 ## 6. Glossary
 
 | Term | Simple meaning |
