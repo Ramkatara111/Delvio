@@ -135,3 +135,23 @@ describe('the photo button (9f)', () => {
     }
   })
 })
+
+
+describe('the input box under a research (like a chat app)', () => {
+  const job: Job = {
+    id: 'j1', topic: 'Frogs', questions: 1, pages: 1, status: 'failed', error: 'made up', started: '', finished: '',
+    event_count: 0, events: [], result: null,
+  }
+  const research = { job, events: [], error: '', notice: '', connection: 'ok' as const, starting: false, start: async () => {}, reset: () => {} }
+  const composer = { mode: 'research' as const, onModeChange: () => {}, onResearch: () => {}, onAsk: () => {} }
+
+  it('shows the box at the bottom of a finished research', () => {
+    const html = renderToStaticMarkup(<ResearchPage research={research} composer={composer} />)
+    expect(html).toContain('<textarea')
+    expect(html).toContain('sticky bottom-0')
+  })
+
+  it('has no box when none is given', () => {
+    expect(renderToStaticMarkup(<ResearchPage research={research} />)).not.toContain('<textarea')
+  })
+})

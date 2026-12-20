@@ -18,6 +18,7 @@ import {
   type ResearchOffer,
   type TopicSummary,
 } from './api'
+import BottomComposer from './components/BottomComposer'
 import ChatPage from './components/ChatPage'
 import ConfirmDelete from './components/ConfirmDelete'
 import LoginScreen from './components/LoginScreen'
@@ -151,6 +152,9 @@ function Workspace({ me, onLogOut, theme, toggleTheme }: WorkspaceProps) {
 
   // The input box's Research | Ask switch (9e: replaces the old tabs).
   const [mode, setMode] = useState<Mode>('research')
+  // Which page the main area shows: what was last sent (research or chat). Separate from the
+  // switch in the input box, so flipping it under a report doesn't make the report vanish.
+  const [shown, setShown] = useState<Mode>('research')
 
   // The research job and the conversation live here, so the start screen can begin
   // either one and the chat's offer can start research. When a job ends, the
@@ -179,6 +183,7 @@ function Workspace({ me, onLogOut, theme, toggleTheme }: WorkspaceProps) {
   /** Show the main area in this mode, closing any open research or report. */
   function showMode(name: Mode) {
     setMode(name)
+    setShown(name)
     setOpenTopic(null)
     setOpenReport(null)
   }
@@ -263,11 +268,24 @@ function Workspace({ me, onLogOut, theme, toggleTheme }: WorkspaceProps) {
   }
 
   // The input box's settings, the same on the start screen and at the bottom of the chat.
+  const onStartScreen =
+    !openTopic && !openReport && !(shown === 'research' && research.job) && !(shown === 'ask' && chat.messages.length > 0)
   const composer = {
     mode,
-    onModeChange: setMode,
-    onResearch: (topic: string, questions: number, pages: number) => void research.start(topic, questions, pages),
-    onAsk: (question: string, image?: File) => void chat.send(question, image),
+    // On the start screen the switch also picks the page (e.g. back to a conversation);
+    // under a research, a report or a chat it only changes what the next send does.
+    onModeChange: (name: Mode) => {
+      setMode(name)
+      if (onStartScreen) setShown(name)
+    },
+    onResearch: (topic: string, questions: number, pages: number) => {
+      showMode('research')
+      void research.start(topic, questions, pages)
+    },
+    onAsk: (question: string, image?: File) => {
+      showMode('ask')
+      void chat.send(question, image)
+    },
     limits: status.state === 'connected' ? status.limits : undefined,
     researchBusy,
     askBusy: chat.waiting,
@@ -369,18 +387,26 @@ function Workspace({ me, onLogOut, theme, toggleTheme }: WorkspaceProps) {
 
           {status.state === 'connected' && (
             <div className="min-w-0">
-              {openReport && (
-                <ReportView name={openReport} onBack={() => setOpenReport(null)} backLabel={openTopic ? 'Back to the research' : 'Back'} />
-              )}
-              {openTopic && !openReport && (
-                // A new key after a rename makes the details load again, with the new name.
-                <TopicView key={`${openTopic}|${status.topics.find((t) => t.name === openTopic)?.title}`} name={openTopic} onOpenReport={setOpenReport} />
+              {(openTopic || openReport) && (
+                // At least as tall as the window, so the input box sits at the bottom even under a short page.
+                <div className="flex min-h-[calc(100vh-3rem)] flex-col">
+                <div className="flex-1">
+                {openReport && (
+                  <ReportView name={openReport} onBack={() => setOpenReport(null)} backLabel={openTopic ? 'Back to the research' : 'Back'} />
+                )}
+                {openTopic && !openReport && (
+                  // A new key after a rename makes the details load again, with the new name.
+                  <TopicView key={`${openTopic}|${status.topics.find((t) => t.name === openTopic)?.title}`} name={openTopic} onOpenReport={setOpenReport} />
+                )}
+                </div>
+                <BottomComposer {...composer} />
+                </div>
               )}
 
               {!openTopic && !openReport && (
-                mode === 'research' && research.job ? (
-                  <ResearchPage research={research} />
-                ) : mode === 'ask' && chat.messages.length > 0 ? (
+                shown === 'research' && research.job ? (
+                  <ResearchPage research={research} composer={composer} />
+                ) : shown === 'ask' && chat.messages.length > 0 ? (
                   <ChatPage chat={chat} onResearch={researchOffer} composer={composer} />
                 ) : (
                   <>

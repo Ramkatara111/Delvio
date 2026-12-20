@@ -3,7 +3,8 @@ import type { ResearchOffer } from '../api'
 import type { ChatState } from '../useChat'
 import ChatReply from './ChatReply'
 import ImageReplyView from './ImageReplyView'
-import Composer from './Composer'
+import BottomComposer from './BottomComposer'
+import type Composer from './Composer'
 import WaitNotice from './WaitNotice'
 
 /** The Ask conversation (D-054, D-061), like a chat app (9e): the messages, and the
@@ -66,9 +67,7 @@ export default function ChatPage({ chat, onResearch, composer }: Props) {
       </div>
 
       {/* The input box stays at the bottom of the window while the messages scroll. */}
-      <div className="sticky bottom-0 mt-6 bg-slate-50 pt-2 pb-4 dark:bg-slate-950">
-        <Composer {...composer} placeholder="Ask a follow-up…" />
-      </div>
+      <BottomComposer {...composer} placeholder="Ask a follow-up…" />
     </div>
   )
 }

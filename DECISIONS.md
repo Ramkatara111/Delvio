@@ -954,6 +954,11 @@ Records important choices: what was decided, what else was considered, and why. 
 - **Deleting accounts, `.\agent users delete NAME [--yes]`:** removes the account's knowledge base, its folder, then the account with its sessions and daily counts (the account last, so a failed step can be run again). Refuses the command line's own account and while the server runs. Asked for by the user to remove the test accounts.
 - **Account numbers are never reused** (`retired_ids` table): folders and knowledge bases are named after the number, and SQLite would otherwise give a deleted account's number to the next sign-up, who could then inherit anything a failed deletion left.
 
+## D-100: The input box stays at the bottom under every page
+- **Date:** 2026-12-20 (the user's request: "like Claude and ChatGPT")
+- **What:** after a research finishes, under its report, and under a saved research or report opened from the sidebar, the input box sits at the bottom of the window (`BottomComposer`, the same box as at the bottom of the chat). Pages are at least as tall as the window, so the box is at the bottom even under a short page.
+- **Which page shows** now follows what was last *sent* (a research or a question), not the Research | Ask switch. Otherwise flipping the switch under a report to type a question would make the report vanish before anything was asked. On the empty start screen the switch still picks the page (so Ask returns to an open conversation).
+
 ## Open questions (need the user's approval — NOT decided)
 
 Phase 9 (D-080), each asked with options and pros/cons when its task starts:

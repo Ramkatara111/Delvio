@@ -3147,6 +3147,11 @@ At the limit, the server answers **429 Too Many Requests** with a plain sentence
 
 A research on the public site seemed frozen at "Saving to the knowledge base", clock at 1 min 47 s. The log showed it was working the whole time: turning 534 texts into embeddings (lists of numbers) on the laptop's processor takes almost two minutes. Two small changes make that visible: the knowledge base now stores 64 texts at a time and sends a message after each batch ("128 of 534 passages added…"), and the page's clock keeps counting between messages instead of showing the time of the last one.
 
+
+### The input box under every page (D-100)
+
+Like Claude or ChatGPT, the input box now stays at the bottom of the window under a finished research and its report, and under a saved research opened from the sidebar, not only in the chat. You can ask about what you just read or start a new research without going back to the start screen. The page you see follows what you last *sent*: flipping the Research | Ask switch under a report only changes what the next message does, so the report stays on screen while you type.
+
 ## 6. Glossary
 
 | Term | Simple meaning |
