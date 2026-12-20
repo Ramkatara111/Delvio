@@ -38,10 +38,23 @@ def current_user(request: Request, users: UserStore) -> User | None:
     return users.user_for(session_token(request))
 
 
-def _set_cookie(response: Response, token: str) -> None:
+def came_over_https(request: Request) -> bool:
+    """Did the visitor use HTTPS? Through the tunnel the browser talks HTTPS to the tunnel
+    service, which passes the request on to us over plain HTTP and says so in a header."""
+    forwarded = request.headers.get("x-forwarded-proto", "").split(",")[0].strip().lower()
+    return request.url.scheme == "https" or forwarded == "https"
+
+
+def cookie_secure(request: Request) -> bool:
+    """HTTPS-only cookie (D-098): always if the setting says so, else whenever the visitor came over
+    HTTPS. A header can only make the cookie stricter, so trusting it is safe."""
+    return config.SESSION_COOKIE_SECURE or came_over_https(request)
+
+
+def _set_cookie(request: Request, response: Response, token: str) -> None:
     response.set_cookie(
         COOKIE, token, max_age=config.SESSION_DAYS * 86400, httponly=True,
-        samesite="lax", secure=config.SESSION_COOKIE_SECURE, path="/")
+        samesite="lax", secure=cookie_secure(request), path="/")
 
 
 def auth_routes(users: UserStore) -> APIRouter:
@@ -49,30 +62,30 @@ def auth_routes(users: UserStore) -> APIRouter:
     router = APIRouter(prefix="/api/auth")
 
     @router.post("/signup", status_code=201)
-    def sign_up(credentials: Credentials, response: Response) -> dict:
+    def sign_up(credentials: Credentials, request: Request, response: Response) -> dict:
         """Create an account and log in at once."""
         try:
             user = users.sign_up(credentials.username, credentials.password)
         except AccountError as error:
             raise HTTPException(400, str(error)) from None
-        _set_cookie(response, users.start_session(user))
+        _set_cookie(request, response, users.start_session(user))
         return {"username": user.username}
 
     @router.post("/login")
-    def log_in(credentials: Credentials, response: Response) -> dict:
+    def log_in(credentials: Credentials, request: Request, response: Response) -> dict:
         try:
             user = users.check_password(credentials.username, credentials.password)
         except AccountError as error:
             # 429 "too many requests" when the name is locked; 401 for a wrong password.
             raise HTTPException(429 if "Too many" in str(error) else 401, str(error)) from None
-        _set_cookie(response, users.start_session(user))
+        _set_cookie(request, response, users.start_session(user))
         return {"username": user.username}
 
     @router.post("/logout", status_code=204)
     def log_out(request: Request, response: Response) -> None:
         users.log_out(session_token(request))
         response.delete_cookie(COOKIE, path="/", httponly=True, samesite="lax",
-                               secure=config.SESSION_COOKIE_SECURE)
+                               secure=cookie_secure(request))
 
     @router.get("/me")
     def me(request: Request) -> dict:

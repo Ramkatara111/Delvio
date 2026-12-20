@@ -940,6 +940,13 @@ Records important choices: what was decided, what else was considered, and why. 
   - **The laptop + a tunnel:** the server keeps running here (16 GB RAM, the data stays where it is); a tunnel program connects out to a tunnel service, which gives the site a public HTTPS address without opening the router. Free options: ngrok's free plan (one fixed `*.ngrok-free.app` address, a free account, about 1 GB of traffic and 20k requests a month, a one-time warning page for visitors) or Cloudflare's quick tunnel (no account, a random address that changes at every start).
 - **Choice: the laptop plus a tunnel.** It is the only option that is free, needs no card and keeps the data. **Downside:** the site is up only while the laptop is on and online. The tunnel service is picked in the deploy task.
 
+## D-098: Ready for the public: one address, HTTPS-only cookies, privacy note
+- **Date:** 2026-12-20 (9d)
+- **One address:** the tunnel forwards one address to one port. So `.\agent serve` now also delivers the built website (`frontend/dist`, made by `npm run build`; `api/website.py`): every GET that isn't `/api/...` gets a file of the built website, or `index.html` (the app has one page). Same address for pages and API, so the browser needs no CORS and the cookie stays same-site. Files are only ever read from inside the website folder (`website_file()` refuses `../`). During development, Vite's dev server (port 5173) still works as before. *Alternative:* run Vite's preview server and proxy behind the tunnel — two programs to keep running for nothing.
+- **HTTPS-only cookies:** a `Secure` cookie travels only over HTTPS. Behind the tunnel, the visitor's browser speaks HTTPS to the tunnel service, which passes the request on over plain HTTP and adds `X-Forwarded-Proto: https`. The cookie is `Secure` whenever that says https (or the `SESSION_COOKIE_SECURE` setting is on). On this computer over plain `http://127.0.0.1` the cookie stays usable. Trusting the header is safe: it can only make the cookie stricter. *Alternative:* always `Secure` — would break logging in at http://127.0.0.1:8000.
+- **Safety headers:** `X-Frame-Options: DENY` (no other site may show ours in a frame, against tricking clicks), `X-Content-Type-Options: nosniff`, `Referrer-Policy: same-origin`.
+- **Privacy note** on the login screen (folded, opens on click): what is stored, what goes to Gemini and Tavily, photos not saved, voice handled by the browser, the daily limits.
+
 ## Open questions (need the user's approval — NOT decided)
 
 Phase 9 (D-080), each asked with options and pros/cons when its task starts:

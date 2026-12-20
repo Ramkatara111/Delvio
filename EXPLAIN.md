@@ -3120,6 +3120,19 @@ At the limit, the server answers **429 Too Many Requests** with a plain sentence
 
 **Your choice:** the server stays on **this laptop**, and a **tunnel** makes it reachable from the internet. A tunnel is like a forwarding address: a small program on the laptop opens a connection *out* to the tunnel service (ngrok or Cloudflare), and visitors who go to the public `https://…` address are passed through that connection to `127.0.0.1:8000`. Nothing in the router has to be opened, and the service provides the HTTPS padlock. The cost: the site is only online while the laptop is on.
 
+
+### 9d. Ready for the public (D-098)
+
+**One address for everything.** Until now the website came from Vite's development server (port 5173), which passed `/api` calls on to our server (port 8000). A tunnel forwards **one** address to **one** port, so now our server can also hand out the website: `npm run build` turns the React code into a few plain files in `frontend/dist`, and any address that isn't `/api/...` gets one of those files (or the main page, `index.html`). A test makes sure tricks like `/../.env` can never read a file outside that folder.
+
+**Cookies that only travel encrypted.** The login cookie is like a key card. Marked **Secure**, the browser only sends it over HTTPS, so nobody on the café Wi-Fi can copy it. Behind the tunnel, the visitor's browser uses HTTPS to reach the tunnel service, which then passes the request to the laptop over plain HTTP and adds a note: `X-Forwarded-Proto: https`. The server reads that note and makes the cookie Secure. On the laptop itself, over plain `http://127.0.0.1`, the cookie stays normal, so logging in there still works.
+
+**Three safety headers** on every answer: other websites may not show ours inside a frame (a trick to make people click hidden buttons), browsers must not guess a file's type, and other sites aren't told which of our pages linked to them.
+
+**A privacy note** on the login screen says in five lines what is kept, what goes to Google and Tavily, and the daily limits, before anyone signs up.
+
+**API keys** were already safe: only the server reads `.env`, and the website never sees the keys.
+
 ## 6. Glossary
 
 | Term | Simple meaning |

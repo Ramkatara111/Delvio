@@ -33,6 +33,7 @@ from pydantic import BaseModel, Field
 from research_agent import config
 from research_agent.accounts import User, UserStore
 from research_agent.limits import QUESTION, RESEARCH, DailyLimits, LimitReached
+from research_agent.api.website import add_website
 from research_agent.api.auth import auth_routes, current_user
 from research_agent.api.chat import ChatStore, stream_answer
 from research_agent.api.spaces import (  # noqa: F401  (SharedKnowledgeBase, make_research_runner: used by tests)
@@ -91,7 +92,7 @@ def create_app(jobs: JobManager | None = None, poll_seconds: float = 0.5,
                chats: ChatStore | None = None, runs_dir=None, reports_dir=None, pages_dir=None,
                allowed_origins: list[str] | None = None, knowledge_base=None, labels_file=None,
                image_llm=None, users: UserStore | None = None, spaces: Spaces | None = None,
-               limits: DailyLimits | None = None) -> FastAPI:
+               limits: DailyLimits | None = None, website_dir=None) -> FastAPI:
     """Build the app. Tests pass a JobManager with a fake runner (and a short poll)
     and a ChatStore with a fake knowledge base and Gemini; delete tests pass folders
     and `knowledge_base`, a function returning a test knowledge base; image tests
@@ -147,6 +148,16 @@ def create_app(jobs: JobManager | None = None, poll_seconds: float = 0.5,
         allow_credentials=True,        # the login cookie may come along, from the allowed addresses only
     )
     app.include_router(auth_routes(users))
+
+    @app.middleware("http")
+    async def safety_headers(request, call_next):
+        # For the public site (D-098): no other site may show our pages in a frame (clickjacking),
+        # browsers must not guess file types, and other sites aren't told which page linked to them.
+        response = await call_next(request)
+        response.headers.setdefault("X-Frame-Options", "DENY")
+        response.headers.setdefault("X-Content-Type-Options", "nosniff")
+        response.headers.setdefault("Referrer-Policy", "same-origin")
+        return response
 
     @app.get("/api/health")
     def health() -> dict:
@@ -306,4 +317,5 @@ def create_app(jobs: JobManager | None = None, poll_seconds: float = 0.5,
             raise HTTPException(status_code=404, detail=f"no saved report {name!r}")
         return found
 
+    add_website(app, website_dir)            # last: every other GET address, e.g. /, gets the website
     return app

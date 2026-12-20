@@ -283,6 +283,10 @@ def serve_command(port: int, say: Say) -> int:
             f"(the website then needs VITE_API_URL=http://127.0.0.1:{port + 1} in frontend/.env.local).")
         return 1
     say(f"Web server: http://{config.API_HOST}:{port}  (API docs: http://{config.API_HOST}:{port}/docs)  Ctrl+C to stop")
+    if (config.WEBSITE_DIR / "index.html").is_file():
+        say(f"The website is served here too: http://{config.API_HOST}:{port}  (built copy; after changing it, run npm run build)")
+    else:
+        say("The website isn't built: run 'npm run build' in frontend/ to serve it here, or use 'npm run dev'.")
     uvicorn.run(create_app(), host=config.API_HOST, port=port, log_level="warning")
     return 0
 

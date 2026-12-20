@@ -152,7 +152,25 @@ export default function LoginScreen({ onLoggedIn, theme, onToggleTheme, notice }
             ? 'No email is needed, so there is no "forgot password" link: if you forget it, the site\'s owner can reset it.'
             : 'Forgot your password? The site\'s owner can reset it.'}
         </p>
+        <PrivacyNote />
       </main>
     </div>
   )
 }
+
+/** What happens to what you type (D-098): shown before anyone signs up. */
+export function PrivacyNote() {
+  return (
+    <details className="mt-6 rounded-md border border-slate-200 px-3 py-2 text-xs text-slate-600 dark:border-slate-700 dark:text-slate-400">
+      <summary className="cursor-pointer font-medium text-slate-700 dark:text-slate-300">Privacy: what happens to what you type</summary>
+      <ul className="mt-2 list-disc space-y-1 pl-4">
+        <li>Your username and a scrambled form of your password (never the password itself) are kept on this site's computer.</li>
+        <li>Your research and questions are kept in your own space; other users can't see them. You can delete your research.</li>
+        <li>Topics, questions and the web pages read are sent to Google's Gemini (free tier, which Google may use to improve its products) and searches to Tavily.</li>
+        <li>A photo you ask about goes to Gemini once and is not saved. Voice input is handled by your browser (Chrome sends the audio to Google).</li>
+        <li>Each account can start 2 researches and ask 30 questions a day, so the free quota lasts for everyone.</li>
+      </ul>
+    </details>
+  )
+}
+

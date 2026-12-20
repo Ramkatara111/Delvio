@@ -119,7 +119,10 @@ To make the command line work in your account too (so research appears in both p
 ```toml
 [command_line]
 user = "your-name"
-``` The website passes its calls on to `.\agent serve` (Vite's proxy), so keep both running.
+```
+The website passes its calls on to `.\agent serve` (Vite's proxy), so keep both running.
+
+**One terminal instead of two:** build the website once (`cd frontend; npm run build`), and `.\agent serve` delivers it itself at **http://127.0.0.1:8000**. This is how the public version runs (through a tunnel to this one address). After changing the website's code, run `npm run build` again.
 
 Type into the big box in the middle: with the switch inside it on **Research** you start a research and watch its progress live, then read the report; on **Ask** you chat with your saved research. Enter sends, Shift+Enter makes a new line, and the microphone button lets you speak instead of typing (Chrome and Edge), and the **+** button adds a photo (JPG, PNG or WebP, up to 5 MB) to ask about it. The sidebar on the left lists past research (⋯ menu: rename, pin, delete); on a phone it opens with the ☰ button.
 
