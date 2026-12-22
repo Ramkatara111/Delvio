@@ -3,7 +3,7 @@
  *
  * Free, no new API key and no quota: the browser turns speech into text. But it is
  * not on this computer only: Chrome sends the audio to Google's servers to do it
- * (Edge to Microsoft's), which the privacy note in README.md says. Firefox has none,
+ * (Edge to Microsoft's), which the privacy note in SETUP.md says. Firefox has none,
  * so there the microphone button is hidden.
  *
  * TypeScript knows the error codes but not the recogniser itself, so the small

@@ -8,7 +8,7 @@ import { findRecogniser, Listener, type Recogniser } from '../speech'
 /** The browser's speech recogniser, if it has one (Chrome, Edge; not Firefox). */
 const BROWSER_RECOGNISER = typeof window === 'undefined' ? null : findRecogniser(window)
 
-/** Shown on the microphone button: what voice input does with the audio (privacy note in README.md). */
+/** Shown on the microphone button: what voice input does with the audio (privacy note in SETUP.md). */
 export const VOICE_PRIVACY =
   'Speak instead of typing (English). Your browser turns the speech into text; Chrome and Edge send the audio to Google or Microsoft to do this.'
 

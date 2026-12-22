@@ -15,7 +15,7 @@ echo Delvio - starting up
 echo.
 
 if not exist ".venv\Scripts\python.exe" (
-  echo Setup problem: the Python environment .venv is missing. See "Setup" in README.md.
+  echo Setup problem: the Python environment .venv is missing. See "Setup" in SETUP.md.
   goto :done
 )
 
@@ -50,7 +50,7 @@ if not errorlevel 1 (
 
 rem 3. The tunnel, unless ngrok is already running.
 if not exist "%DELVIO_NGROK%" (
-  echo ngrok isn't installed in tools\ngrok. See "Putting it online" in README.md.
+  echo ngrok isn't installed in tools\ngrok. See "Putting it online" in SETUP.md.
   echo The website still works on this computer: http://127.0.0.1:%DELVIO_PORT%
   goto :done
 )

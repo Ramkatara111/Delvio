@@ -242,6 +242,7 @@ The usual chat-app layout, with our own name, icons and colours. Part 1 of the u
 ### After going public
 - [x] Dark mode's space background (D-102), 2026-12-20: near-black (#050505), a canvas of slowly drifting particles (some glowing), a very faint grid and one barely visible prism glow; panels (sidebar, input box, menus, dialog, chat, reports, progress, login card) became dark "glass" panels. Light mode unchanged (the user's choice). Tested: WCAG AA contrast on every dark screen (start, saved research, report, running and finished research, chat, menu, dialog: 0 problems); stops in a hidden tab and for reduced motion; phone (about 40 particles, sharp on a 2× screen); 102 website tests.
 - [x] Delvio's own logo and purple colours (D-103), 2026-12-20: the user's "d" (`frontend/public/delvio-logo.png`) redrawn as an SVG path; on the page it has no square behind it (original lavender → violet in dark mode, a darker purple in light mode); the tab, phone and bookmark icons put it on a near-black rounded square. Every blue accent is now violet. Tested: WCAG AA contrast on every screen in light and dark (0 problems; one grey label darkened), no blue left on any screen, phone width, 102 website tests.
+- [x] README rewritten by the user as a short overview for recruiters, 2026-12-22; the detailed guides (setup, usage, hosting, settings, privacy) moved to `SETUP.md`, and `start.cmd` and the missing-key message now point there. Backend coverage re-measured: 95%.
 
 ### Future ideas (not planned yet)
 - [ ] Scheduled re-research to keep topics up to date

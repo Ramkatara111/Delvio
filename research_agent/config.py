@@ -240,7 +240,7 @@ def get_api_key(name: str) -> str:
         where = KEY_SOURCES.get(name, "")
         raise MissingAPIKeyError(
             f"{name} is not set. Open {ENV_FILE} and add a line like "
-            f"'{name}=your-key' (see .env.example and README.md)."
+            f"'{name}=your-key' (see .env.example and SETUP.md)."
             + (f" Get a free key at {where}." if where else "")
         )
     return value

@@ -29,7 +29,7 @@ Type a topic, for example *"Tell me everything about DeepSeek"*. Delvio then:
 - **Web app:** live research progress, user accounts, voice input, image questions, and dark/light mode.
 - **Secure:** salted password hashes, each user sees only their own research, daily limits.
 - **Free to run:** built entirely on free API tiers, with a rate limiter that stays within them.
-- **Well tested:** 800+ automated tests and 97% backend coverage.
+- **Well tested:** 800+ automated tests and 95% backend coverage.
 
 ## How it works
 
@@ -73,6 +73,7 @@ Run the tests with `.\.venv\Scripts\python.exe -m pytest` (and `npm test` in `fr
 
 ## Learn more
 
+- [SETUP.md](SETUP.md): the full guide to installing, using and hosting it, settings, and privacy
 - [EXPLAIN.md](EXPLAIN.md): how every part works, in simple language
 - [DECISIONS.md](DECISIONS.md): technical choices and why they were made
 - [CHALLENGES.md](CHALLENGES.md): real problems and how they were solved
