@@ -10,6 +10,12 @@
   Python · FastAPI · React · TypeScript · Tailwind · ChromaDB · Gemini API · RAG
 </p>
 
+<p align="center">
+  <a href="docs/delvio-demo.mp4"><img src="docs/delvio-demo.png" alt="Delvio showing a finished research and its report" width="720" /></a>
+  <br />
+  <a href="docs/delvio-demo.mp4"><b>▶ Watch the 80-second demo</b></a>
+</p>
+
 ---
 
 ## What it does
